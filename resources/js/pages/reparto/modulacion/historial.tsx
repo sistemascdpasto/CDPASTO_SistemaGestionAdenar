@@ -364,8 +364,12 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
     const handleDeleteModulacion = (id: number, fecha: string) => {
         if (confirm(`¿Está seguro de eliminar la planeación del ${formatFecha(fecha)}? Esta acción no se puede deshacer.`)) {
             router.delete(route('reparto.modulacion.destroy', id), {
-                data: conCentro(),
-                onSuccess: () => router.get(rutaHistorial(), {}, { preserveState: false }),
+                data: conCentro({
+                    fecha_desde: fechaDesde,
+                    fecha_hasta: fechaHasta,
+                    placa,
+                    doc_transporte: docTransporte,
+                }),
             });
         }
     };

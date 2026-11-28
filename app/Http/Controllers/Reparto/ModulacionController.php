@@ -286,7 +286,8 @@ class ModulacionController extends Controller
         $modulacion = $this->buscarModulacion($fecha, $centro);
 
         // Si ya existe, se pre-cargan los fijos del mismo centro
-        if ($modulacion && $centro) {
+        // Solo sincronizar si la planeación todavía no tiene novedades fijas propias
+        if ($modulacion && $centro && ! $modulacion->novedades->contains(fn ($n) => $n->fijo || $n->fijo_rescate || $n->fijo_taller)) {
             $this->sincronizarFijosAnteriores($modulacion, $fecha, $centro);
         }
 
@@ -624,6 +625,7 @@ class ModulacionController extends Controller
             'novedades.*.no_asitio'                    => 'nullable|boolean',
             'novedades.*.incapacidad'                  => 'nullable|boolean',
             'novedades.*.vacaciones'                   => 'nullable|boolean',
+            'modulacion_id_origen'                     => 'nullable|integer|exists:modulaciones,id',
         ];
     }
 
@@ -731,7 +733,7 @@ class ModulacionController extends Controller
     {
         $ubicaciones->guardarUbicacionesDeRutas($validated['rutas']);
 
-        return DB::transaction(function () use ($request, $validated, $centro, $tripulacionService): Modulacion {
+        $modulacion = DB::transaction(function () use ($request, $validated, $centro, $tripulacionService): Modulacion {
             // ── Obtener o crear la planeación por (fecha, centro) — nunca mezclar ─
             if (!empty($validated['modulacion_id'])) {
                 $modulacion = Modulacion::findOrFail($validated['modulacion_id']);
@@ -825,6 +827,21 @@ class ModulacionController extends Controller
 
             return $modulacion;
         });
+
+        // Si se envió un id de origen distinto a la modulación guardada, eliminarla
+        $origenId = $validated['modulacion_id_origen'] ?? null;
+        if ($origenId && $origenId !== $modulacion->id) {
+            DB::transaction(function () use ($origenId): void {
+                $origen = Modulacion::find($origenId);
+                if ($origen) {
+                    $origen->items()->delete();
+                    $origen->novedades()->delete();
+                    $origen->forceDelete();
+                }
+            });
+        }
+
+        return $modulacion;
     }
 
     public function storeBatch(
@@ -1013,7 +1030,7 @@ class ModulacionController extends Controller
         return redirect()->route('reparto.modulacion.index', $parameters);
     }
 
-    public function destroyModulacion(int $id): RedirectResponse
+    public function destroyModulacion(int $id, Request $request): RedirectResponse
     {
         DB::transaction(function () use ($id): void {
             $modulacion = Modulacion::query()->lockForUpdate()->findOrFail($id);
@@ -1022,7 +1039,16 @@ class ModulacionController extends Controller
             $modulacion->forceDelete();
         });
 
-        return redirect()->route('reparto.modulacion.historial')
+        // Preservar los filtros activos para que la redirección vuelva al mismo contexto
+        $params = array_filter([
+            'centro'          => $this->normalizarCentro($request->input('centro')),
+            'fecha_desde'     => $request->input('fecha_desde'),
+            'fecha_hasta'     => $request->input('fecha_hasta'),
+            'placa'           => $request->input('placa'),
+            'doc_transporte'  => $request->input('doc_transporte'),
+        ], fn ($v) => $v !== null && $v !== '');
+
+        return redirect()->route('reparto.modulacion.historial', $params)
             ->with('success', 'Planeación de ruta eliminada exitosamente.');
     }
 

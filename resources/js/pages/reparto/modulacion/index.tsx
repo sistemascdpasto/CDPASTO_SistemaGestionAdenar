@@ -1260,7 +1260,8 @@ export default function ModulacionIndex({
     const [fechaTexto, setFechaTexto] = useState<string>(() =>
         modulacion?.fecha ? String(modulacion.fecha) : initialFecha ? String(initialFecha) : fechaLocalHoy(),
     );
-    const [fechaResetKey, setFechaResetKey] = useState(0);
+    // ID de la modulación original antes de un cambio de fecha (para borrarla tras guardar en la nueva)
+    const modulacionOrigenRef = useRef<number | null>(null);
 
     // Modal de combinación de fechas
     interface PendienteCombinacion {
@@ -1588,6 +1589,8 @@ export default function ModulacionIndex({
                 });
             } else {
                 // La fecha destino está vacía → conservar rutas actuales y mover la fecha
+                // Guardar el id de origen para borrarlo después de guardar en la nueva fecha
+                modulacionOrigenRef.current = activeModulacionId;
                 setFechaTexto(newFecha);
                 setActiveModulacionId(null);
                 // Limpiar ids de BD para que se creen nuevos registros en la nueva fecha
@@ -1600,7 +1603,6 @@ export default function ModulacionIndex({
         } catch (err) {
             if (controller.signal.aborted) return;
             console.error('Error al consultar la planeación:', err);
-            setFechaResetKey((k) => k + 1);
         }
     };
 
@@ -1632,6 +1634,11 @@ export default function ModulacionIndex({
 
         const rutasCombinadas = combinarRutasFecha(rutasOrigen, rutasDestino);
 
+        // Si la modulación origen es distinta a la de destino, marcarla para borrar tras guardar
+        if (activeModulacionId && activeModulacionId !== modulacionDestinoId) {
+            modulacionOrigenRef.current = activeModulacionId;
+        }
+
         setFechaTexto(nuevaFecha);
         setActiveModulacionId(modulacionDestinoId);
         setRutas(rutasCombinadas);
@@ -1648,7 +1655,6 @@ export default function ModulacionIndex({
 
     const cancelarCombinacion = () => {
         setPendienteCombinacion(null);
-        setFechaResetKey((k) => k + 1);
     };
 
     const handleCentroChange = async (val: string) => {
@@ -1682,6 +1688,51 @@ export default function ModulacionIndex({
 
     const handleCurrentRouteFieldChange = (field: keyof RutaFormState, value: RutaFormState[keyof RutaFormState]) => {
         actualizarRutaActual({ [field]: value } as Partial<RutaFormState>);
+    };
+
+    // BOTÓN EDITAR RUTA COMPLETA EN LA TABLA
+    const handleEditRuta = (rutaIndex: number) => {
+        const routeToEdit = rutas[rutaIndex];
+        if (!routeToEdit) return;
+        setCurrentRoute({
+            ...routeToEdit,
+            doc_tras: routeToEdit.doc_tras ?? '',
+            cargo: routeToEdit.cargo ?? '',
+            tripulacion: [...(routeToEdit.tripulacion ?? [])],
+            viajes: [...(routeToEdit.viajes ?? [])],
+        });
+        setCurrentViajeForm(crearViajeVacio());
+        setDestinosViajePendientes([]);
+        setHoraDestinoPendiente('');
+        setEditingIndex(rutaIndex);
+        setEditingViajeIndex(null);
+        setIsEditing(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // BOTÓN ELIMINAR RUTA COMPLETA EN LA TABLA
+    const handleDeleteRuta = (rutaIndex: number) => {
+        const ruta = rutas[rutaIndex];
+        if (!ruta) return;
+        if (!confirm(`¿Eliminar la ruta de la placa ${ruta.placa}?`)) return;
+
+        const aplicarEliminacion = () => {
+            setRutas((prev) => prev.filter((_, i) => i !== rutaIndex));
+            if (editingIndex === rutaIndex) limpiarRutaEnEdicion();
+        };
+
+        // Si ya está guardada en BD, eliminarla en el servidor
+        if (ruta.id) {
+            router.delete(route('reparto.modulacion.destroyItem', { id: ruta.id }), {
+                data: { return_fecha: fechaTexto, return_read_only: readOnly, centro: filterCentro, return_centro: filterCentro },
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: aplicarEliminacion,
+            });
+            return;
+        }
+
+        aplicarEliminacion();
     };
 
     // BOTÓN EDITAR VIAJE INDIVIDUAL EN LA TABLA
@@ -2083,6 +2134,7 @@ export default function ModulacionIndex({
 
         const payload = {
             modulacion_id: activeModulacionId,
+            modulacion_id_origen: modulacionOrigenRef.current ?? null,
             fecha: fechaTexto,
             centro: filterCentro,
             ud_programado_por: udProgramadoPor,
@@ -2099,6 +2151,7 @@ export default function ModulacionIndex({
                 preserveScroll: true,
                 preserveState: false,
                 onSuccess: () => {
+                    modulacionOrigenRef.current = null;
                     setIsSubmitting(false);
                     alert('Planeación ruta guardada correctamente.');
                 },
@@ -2131,6 +2184,7 @@ export default function ModulacionIndex({
 
                 // Actualizar el ID de la modulación si fue creada por primera vez
                 if (data?.modulacion_id && !activeModulacionId) setActiveModulacionId(data.modulacion_id);
+                modulacionOrigenRef.current = null;
 
                 // Sincronizar rutas locales con los IDs y viajes del servidor
                 if (data?.modulacion?.items) {
@@ -2723,7 +2777,6 @@ export default function ModulacionIndex({
                             </Label>
                             <Input
                                 id="filtro-fecha"
-                                key={fechaResetKey}
                                 type="date"
                                 value={fechaTexto}
                                 onChange={(e) => {
@@ -3261,12 +3314,13 @@ export default function ModulacionIndex({
                                     <TableHead className="font-semibold">Doc. Transporte</TableHead>
                                     <TableHead className="font-semibold">Tripulación</TableHead>
                                     <TableHead className="font-semibold">Viajes</TableHead>
+                                    {isEditing && <TableHead className="w-20 text-center font-semibold">Acciones</TableHead>}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredRutasTable.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={5} className="py-12 text-center">
+                                        <TableCell colSpan={isEditing ? 6 : 5} className="py-12 text-center">
                                             <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                                 <FileText className="size-8 opacity-30" style={{ color: '#059669' }} />
                                                 <p className="text-sm">{mensajeTablaVacia}</p>
@@ -3373,6 +3427,37 @@ export default function ModulacionIndex({
                                                         <span className="text-muted-foreground">—</span>
                                                     )}
                                                 </TableCell>
+
+                                                {/* ── Acciones de ruta (siempre visibles en modo edición) ── */}
+                                                {isEditing && (
+                                                    <TableCell className="align-top">
+                                                        <div className="flex flex-col items-center gap-1 pt-0.5">
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                aria-label={`Editar ruta ${item.placa}`}
+                                                                title="Editar ruta"
+                                                                onClick={() => handleEditRuta(rutaIndex)}
+                                                                className="size-7 hover:bg-accent/10"
+                                                                style={{ color: '#059669' }}
+                                                            >
+                                                                <Pencil className="size-3.5" />
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                aria-label={`Eliminar ruta ${item.placa}`}
+                                                                title="Eliminar ruta"
+                                                                onClick={() => handleDeleteRuta(rutaIndex)}
+                                                                className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                            >
+                                                                <Trash2 className="size-3.5" />
+                                                            </Button>
+                                                        </div>
+                                                    </TableCell>
+                                                )}
                                             </TableRow>
                                         );
                                     })
