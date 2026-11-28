@@ -108,6 +108,16 @@ class UpdateColaboradorPaso3Request extends FormRequest
     {
         $validator->after(fn () => $this->logArchivosDocumentoRechazados($validator, ColaboradorDocumentoCampos::paso3()));
 
+        $validator->after(function (Validator $v) {
+            $necesitaFecha = $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial');
+            if ($necesitaFecha && empty($this->input('cargo_fecha_inicio'))) {
+                $v->errors()->add(
+                    'cargo_fecha_inicio',
+                    'No puedes dejar este campo sin fecha. La fecha de inicio del cargo es obligatoria.',
+                );
+            }
+        });
+
         $validator->after(fn (Validator $v) => $this->validarFechaInicioCargo(
             $v,
             $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial'),

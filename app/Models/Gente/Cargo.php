@@ -10,6 +10,7 @@ class Cargo extends Model
 
     protected $fillable = [
         'nombre',
+        'area',
         'perfil',
         'valor_cvd',
     ];

@@ -11,6 +11,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
@@ -36,6 +43,7 @@ interface CategoriaData {
 interface CargoItem {
     id: number;
     nombre: string;
+    area: string | null;
     valor_cvd: number | null;
 }
 
@@ -294,8 +302,9 @@ function TablaOpciones({
 function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
     const [editando, setEditando] = useState<CargoItem | null>(null);
 
-    const formEditar = useForm<{ nombre: string; valor_cvd: string }>({
+    const formEditar = useForm<{ nombre: string; area: string; valor_cvd: string }>({
         nombre: '',
+        area: '',
         valor_cvd: '',
     });
 
@@ -319,6 +328,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                 <TableHeader>
                     <TableRow className="bg-muted/40">
                         <TableHead className="font-semibold">Nombre del cargo</TableHead>
+                        <TableHead className="font-semibold w-36">Área</TableHead>
                         <TableHead className="font-semibold w-52">
                             Valor CVD
                             <span className="ml-1 text-[10px] font-normal text-muted-foreground">(COP/mes)</span>
@@ -337,6 +347,12 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                     {cargos.map((cargo) => (
                         <TableRow key={cargo.id}>
                             <TableCell className="font-medium text-sm">{cargo.nombre}</TableCell>
+                            <TableCell className="text-sm">
+                                {cargo.area
+                                    ? <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${cargo.area === 'Operativa' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{cargo.area}</span>
+                                    : <span className="text-xs text-muted-foreground">— sin área</span>
+                                }
+                            </TableCell>
                             <TableCell className="text-sm tabular-nums">
                                 {cargo.valor_cvd != null
                                     ? new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(cargo.valor_cvd)
@@ -353,6 +369,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                                                 setEditando(cargo);
                                                 formEditar.setData({
                                                     nombre: cargo.nombre,
+                                                    area: cargo.area ?? '',
                                                     valor_cvd: cargo.valor_cvd != null ? String(cargo.valor_cvd) : '',
                                                 });
                                             } else {
@@ -383,6 +400,26 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                                                         autoFocus
                                                     />
                                                     <InputError message={formEditar.errors.nombre} />
+                                                </div>
+                                                <div className="grid gap-2">
+                                                    <Label>Área</Label>
+                                                    <Select
+                                                        value={formEditar.data.area}
+                                                        onValueChange={(v) => formEditar.setData('area', v)}
+                                                        disabled={formEditar.processing}
+                                                    >
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona el área" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="Operativa">Operativa</SelectItem>
+                                                            <SelectItem value="Administrativa">Administrativa</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <p className="text-[11px] text-muted-foreground">
+                                                        Al guardar, se actualizará el área de todos los colaboradores que tengan este cargo.
+                                                    </p>
+                                                    <InputError message={formEditar.errors.area} />
                                                 </div>
                                                 <div className="grid gap-2">
                                                     <Label>

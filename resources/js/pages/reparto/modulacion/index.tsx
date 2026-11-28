@@ -1250,6 +1250,7 @@ export default function ModulacionIndex({
     const [fechaTexto, setFechaTexto] = useState<string>(() =>
         modulacion?.fecha ? String(modulacion.fecha) : initialFecha ? String(initialFecha) : fechaLocalHoy(),
     );
+    const [fechaResetKey, setFechaResetKey] = useState(0);
     const [activeModulacionId, setActiveModulacionId] = useState<number | null>(modulacion?.id ?? null);
     const [colaboradores, setColaboradores] = useState<ColaboradorOption[]>(colaboradoresIniciales);
     const [vehiculosState, setVehiculos] = useState<VehiculoOption[]>(vehiculos);
@@ -1402,16 +1403,12 @@ export default function ModulacionIndex({
         if (!modulacion) return;
 
         if (modulacion.fecha) setFechaTexto(String(modulacion.fecha));
-        aplicarEncabezado(leerEncabezado(readOnly ? modulacion : null, currentUser));
+        aplicarEncabezado(leerEncabezado(modulacion, currentUser));
 
         // Notificar SOLO cuando el usuario estaba creando o cambiando de fecha explícitamente
         if (modulacion.fecha && userInitiatedDateChange.current) {
             userInitiatedDateChange.current = false;
-            alert(
-                readOnly
-                    ? `La fecha ${modulacion.fecha} ya tiene una planeación registrada. Se han precargado los datos.`
-                    : `La fecha ${modulacion.fecha} ya tiene una planeación. La pantalla quedó vacía.`,
-            );
+            alert(`La fecha ${modulacion.fecha} ya tiene una planeación registrada. Se han precargado los datos.`);
         }
     }, [modulacion, currentUser, readOnly, aplicarEncabezado]);
 
@@ -1464,7 +1461,7 @@ export default function ModulacionIndex({
         setRutas((prev) => (prev.every(rutaEsDelCentro) ? prev : prev.filter(rutaEsDelCentro)));
     }, [rutas, centroSeleccionado, rutaEsDelCentro]);
 
-    // Mantener ?centro= en la URL para que recargar o compartir el enlace conserve el centro
+    // Mantener ?centro= y ?fecha= en la URL para que recargar o compartir el enlace conserve el contexto
     useEffect(() => {
         if (!centroSeleccionado || typeof window === 'undefined') return;
         const url = new URL(window.location.href);
@@ -1472,6 +1469,14 @@ export default function ModulacionIndex({
         url.searchParams.set('centro', filterCentro);
         window.history.replaceState(window.history.state, '', url);
     }, [centroSeleccionado, filterCentro]);
+
+    useEffect(() => {
+        if (!fechaTexto || typeof window === 'undefined') return;
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('fecha') === fechaTexto) return;
+        url.searchParams.set('fecha', fechaTexto);
+        window.history.replaceState(window.history.state, '', url);
+    }, [fechaTexto]);
 
     // ─── Carga de planeación (fecha + centro) ────────────────────────────────
     /** Deja la pantalla en blanco: todo lo que depende de fecha/centro se reinicia junto. */
@@ -1510,10 +1515,9 @@ export default function ModulacionIndex({
                     (r) => !esCentroAjeno(centro, vehiculoDePlaca(r.placa)?.centro),
                 );
                 aplicarPlaneacionExistente(data.modulacion, rutasDelCentro);
-                if (readOnly) {
-                    aplicarEncabezado(leerEncabezado(data.modulacion, currentUser));
-                    if (notificar) alert(`La fecha ${fecha} ya tiene una planeación registrada. Se han precargado los datos.`);
-                }
+                // Siempre restaurar el encabezado al cargar una planeación existente
+                aplicarEncabezado(leerEncabezado(data.modulacion, currentUser));
+                if (notificar) alert(`La fecha ${fecha} ya tiene una planeación registrada. Se han precargado los datos.`);
             } else {
                 aplicarSinPlaneacion(data);
             }
@@ -1526,6 +1530,13 @@ export default function ModulacionIndex({
     };
 
     const handleFechaChange = async (newFecha: string) => {
+        if (!newFecha) return;
+        // Confirmar antes de descartar rutas no guardadas al cambiar de fecha
+        const hayRutasNuevas = rutas.some((r) => !r.id);
+        if (hayRutasNuevas && !window.confirm('Al cambiar la fecha se descartarán las rutas aún no guardadas. ¿Desea continuar?')) {
+            setFechaResetKey((k) => k + 1); // fuerza re-render para revertir el input
+            return;
+        }
         setFechaTexto(newFecha);
         await cargarPlaneacion(newFecha, filterCentro, true);
     };
@@ -2601,11 +2612,13 @@ export default function ModulacionIndex({
                             </Label>
                             <Input
                                 id="filtro-fecha"
+                                key={fechaResetKey}
                                 type="date"
                                 value={fechaTexto}
                                 onChange={(e) => {
                                     if (!filterCentro) {
                                         alert('Seleccione primero el centro (UC o UD) antes de elegir la fecha.');
+                                        e.target.value = fechaTexto;
                                         return;
                                     }
                                     void handleFechaChange(e.target.value);

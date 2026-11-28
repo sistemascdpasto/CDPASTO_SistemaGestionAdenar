@@ -15,12 +15,14 @@ class CargoController extends Controller
     {
         $request->validate([
             'nombre'    => ['required', 'string', 'max:100'],
+            'area'      => ['nullable', 'string', 'in:Operativa,Administrativa'],
             'valor_cvd' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $anterior = $cargo->nombre;
         $cargo->update([
             'nombre'    => trim($request->nombre),
+            'area'      => $request->area,
             'valor_cvd' => $request->valor_cvd,
         ]);
 
@@ -28,6 +30,11 @@ class CargoController extends Controller
         if ($anterior !== $cargo->nombre) {
             Colaborador::where('cargo', $anterior)->update(['cargo' => $cargo->nombre]);
             ColaboradorCargo::where('cargo', $anterior)->update(['cargo' => $cargo->nombre]);
+        }
+
+        // Propagar el área del cargo a los colaboradores activos que lo usan
+        if ($request->filled('area')) {
+            Colaborador::where('cargo', $cargo->nombre)->update(['area' => $request->area]);
         }
 
         return back()->with('status', 'Cargo actualizado correctamente.');

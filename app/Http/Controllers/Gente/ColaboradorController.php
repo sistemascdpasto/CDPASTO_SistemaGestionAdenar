@@ -686,6 +686,21 @@ class ColaboradorController extends Controller
                 'observaciones' => 'Cambio de estado registrado junto con un nuevo contrato y cargo.',
                 'user_id' => $request->user()?->id,
             ]);
+
+            // Al desactivar, cerrar el cargo activo con la fecha de retiro del colaborador.
+            if (! $estadoSolicitado) {
+                $fechaRetiroCierre = $colaborador->fresh()->fecha_retiro_empresa;
+                if ($fechaRetiroCierre) {
+                    $colaborador->cargos()
+                        ->where('estado', 'ACTIVO')
+                        ->whereNull('fecha_fin')
+                        ->get()
+                        ->each(fn ($c) => $c->update([
+                            'fecha_fin' => $fechaRetiroCierre->toDateString(),
+                            'estado' => 'INACTIVO',
+                        ]));
+                }
+            }
         }
 
         $this->storeDocuments($request, $colaborador, ColaboradorDocumentoCampos::paso3());
@@ -964,6 +979,25 @@ class ColaboradorController extends Controller
 
         if ($esFinalizacion && $colaborador->user) {
             $colaborador->user->update(['is_active' => false]);
+        }
+
+        // Al finalizar el contrato, el cargo activo se cierra con la fecha
+        // de finalización del contrato (fecha_retiro_empresa indicada).
+        if ($esFinalizacion && $nuevaFechaRetiro) {
+            $colaborador->cargos()
+                ->where('estado', 'ACTIVO')
+                ->whereNull('fecha_fin')
+                ->latest('fecha_inicio')
+                ->get()
+                ->each(function ($cargoActivo) use ($nuevaFechaRetiro) {
+                    // Solo si el cargo no termina después de la finalización
+                    if (! $cargoActivo->fecha_inicio || $cargoActivo->fecha_inicio->lessThanOrEqualTo($nuevaFechaRetiro)) {
+                        $cargoActivo->update([
+                            'fecha_fin' => $nuevaFechaRetiro->toDateString(),
+                            'estado' => 'INACTIVO',
+                        ]);
+                    }
+                });
         }
 
         if ($esFinalizacion) {

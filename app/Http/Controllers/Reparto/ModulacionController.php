@@ -279,7 +279,7 @@ class ModulacionController extends Controller
     {
         $this->ensureFijoColumnExists();
 
-        $fecha  = $request->input('fecha', date('Y-m-d'));
+        $fecha  = trim((string) $request->input('fecha', '')) ?: date('Y-m-d');
         $centro = $this->normalizarCentro($request->input('centro'));
 
         // ── Planeación del centro y fecha exactos ────────────────────────────
@@ -325,7 +325,7 @@ class ModulacionController extends Controller
     )
     {
         $this->ensureFijoColumnExists();
-        $fecha  = trim((string) $request->input('fecha', date('Y-m-d')));
+        $fecha  = trim((string) $request->input('fecha', '')) ?: date('Y-m-d');
         $centro = $this->normalizarCentro($request->input('centro'));
 
         // Planeación exacta del (fecha, centro) — nunca mezclar

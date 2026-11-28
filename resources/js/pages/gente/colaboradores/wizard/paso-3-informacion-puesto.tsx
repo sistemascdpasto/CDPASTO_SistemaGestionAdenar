@@ -216,12 +216,12 @@ export function Paso3InformacionPuesto({
             forzar_nuevo_cargo: deseaCambioCargoArea ? '1' : '0',
             cargo_fecha_inicio: deseaCambioCargoArea
                 ? !esNuevoContrato
-                    ? formData.cargo_fecha_inicio
+                    ? (contratoPrincipal?.fecha_inicio ?? formData.fecha_ingreso_empresa ?? '')
                     : nuevoFechaInicio
                 : esNuevoContrato
                   ? nuevoFechaInicio
                   : registrarCargoInicial
-                    ? formData.cargo_fecha_inicio
+                    ? (contratoPrincipal?.fecha_inicio ?? formData.fecha_ingreso_empresa ?? '')
                     : '',
             perfil: formData.perfil ?? '',
             contratos_editados: JSON.stringify(contratosEditables),
@@ -556,23 +556,20 @@ export function Paso3InformacionPuesto({
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label>Fecha inicio</Label>
-                                        <Input
-                                            type="date"
-                                            value={c.fecha_inicio ? c.fecha_inicio.slice(0, 10) : ''}
-                                            onChange={(e) => setCargoField(c.id, 'fecha_inicio', e.target.value)}
+                                        <Label>Área o dependencia</Label>
+                                        <Select
+                                            value={c.area ?? 'Operativa'}
+                                            onValueChange={(value) => setCargoField(c.id, 'area', value)}
                                             disabled={processing}
-                                        />
-                                    </div>
-
-                                    <div className="grid gap-2">
-                                        <Label>Fecha finalización</Label>
-                                        <Input
-                                            type="date"
-                                            value={c.fecha_fin ? c.fecha_fin.slice(0, 10) : ''}
-                                            onChange={(e) => setCargoField(c.id, 'fecha_fin', e.target.value)}
-                                            disabled={processing}
-                                        />
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Selecciona el área" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="Administrativa">Administrativa</SelectItem>
+                                                <SelectItem value="Operativa">Operativa</SelectItem>
+                                            </SelectContent>
+                                        </Select>
                                     </div>
 
                                     <div className="grid gap-2">
@@ -594,23 +591,6 @@ export function Paso3InformacionPuesto({
                                                 {catalogos.perfilesCargos[c.cargo]}
                                             </p>
                                         )}
-                                    </div>
-
-                                    <div className="grid gap-2">
-                                        <Label>Área o dependencia</Label>
-                                        <Select
-                                            value={c.area ?? 'Operativa'}
-                                            onValueChange={(value) => setCargoField(c.id, 'area', value)}
-                                            disabled={processing}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue placeholder="Selecciona el área" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="Administrativa">Administrativa</SelectItem>
-                                                <SelectItem value="Operativa">Operativa</SelectItem>
-                                            </SelectContent>
-                                        </Select>
                                     </div>
 
                                     <div className="grid gap-2 sm:col-span-2">
@@ -641,37 +621,6 @@ export function Paso3InformacionPuesto({
                                 <span className="text-foreground text-xs font-bold">Cargo 1</span>
                             </div>
                             <div className="grid gap-2">
-                                <Label htmlFor="cargo_base_fecha_inicio">Fecha de inicio</Label>
-                                <Input
-                                    id="cargo_base_fecha_inicio"
-                                    type="date"
-                                    value={data.cargo_fecha_inicio}
-                                    onChange={(e) => {
-                                        setData('cargo_fecha_inicio', e.target.value);
-                                        setCargoBaseEditado(true);
-                                    }}
-                                    disabled={processing}
-                                />
-                                <InputError message={errors.cargo_fecha_inicio} />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="cargo">Cargo</Label>
-                                <CargoCombobox
-                                    id="cargo"
-                                    value={data.cargo ?? ''}
-                                    onChange={(value) => {
-                                        setData('cargo', value);
-                                        const perfil = catalogos.perfilesCargos[value] ?? '';
-                                        setData('perfil_nombre', perfil ? value : '');
-                                        setData('perfil', perfil);
-                                        setCargoBaseEditado(true);
-                                    }}
-                                    cargos={catalogos.cargos}
-                                    disabled={processing}
-                                />
-                                <InputError message={errors.cargo} />
-                            </div>
-                            <div className="grid gap-2">
                                 <Label htmlFor="area">Área o dependencia</Label>
                                 <Select
                                     value={data.area}
@@ -690,6 +639,23 @@ export function Paso3InformacionPuesto({
                                     </SelectContent>
                                 </Select>
                                 <InputError message={errors.area} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="cargo">Cargo</Label>
+                                <CargoCombobox
+                                    id="cargo"
+                                    value={data.cargo ?? ''}
+                                    onChange={(value) => {
+                                        setData('cargo', value);
+                                        const perfil = catalogos.perfilesCargos[value] ?? '';
+                                        setData('perfil_nombre', perfil ? value : '');
+                                        setData('perfil', perfil);
+                                        setCargoBaseEditado(true);
+                                    }}
+                                    cargos={catalogos.cargos}
+                                    disabled={processing}
+                                />
+                                <InputError message={errors.cargo} />
                             </div>
                             <div className="grid gap-2 sm:col-span-2">
                                 <Label htmlFor="cargo_base_perfil">Perfil / Funciones del cargo</Label>
@@ -829,23 +795,8 @@ export function Paso3InformacionPuesto({
                             )}
 
                             {!esNuevoContrato ? (
-                                <div className="grid gap-2 sm:col-span-2">
-                                    <Label htmlFor="cargo_fecha_inicio">
-                                        Fecha efectiva del cambio{' '}
-                                        <span className="text-muted-foreground font-normal">(opcional)</span>
-                                    </Label>
-                                    <Input
-                                        id="cargo_fecha_inicio"
-                                        type="date"
-                                        value={data.cargo_fecha_inicio ?? ''}
-                                        onChange={(e) => setData('cargo_fecha_inicio', e.target.value)}
-                                        disabled={processing}
-                                    />
-                                    <InputError message={errors.cargo_fecha_inicio} />
-                                    <p className="text-muted-foreground text-xs">
-                                        Si no indicas una fecha, el nuevo cargo se agrega al historial sin cerrar el anterior.
-                                        Si la indicas, el cargo anterior se cerrará un día antes.
-                                    </p>
+                                <div className="rounded-lg bg-muted/40 p-2 text-xs text-muted-foreground sm:col-span-2">
+                                    La fecha efectiva del cambio se calculará automáticamente a partir de la fecha del contrato vigente.
                                 </div>
                             ) : (
                                 <div className="rounded-lg bg-emerald-50/50 p-2 text-xs text-emerald-800 sm:col-span-2 dark:bg-emerald-950/20 dark:text-emerald-300">
