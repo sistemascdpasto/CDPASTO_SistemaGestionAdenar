@@ -1,4 +1,14 @@
 import { Badge } from '@/components/ui/badge';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -1251,6 +1261,16 @@ export default function ModulacionIndex({
         modulacion?.fecha ? String(modulacion.fecha) : initialFecha ? String(initialFecha) : fechaLocalHoy(),
     );
     const [fechaResetKey, setFechaResetKey] = useState(0);
+
+    // Modal de combinación de fechas
+    interface PendienteCombinacion {
+        nuevaFecha: string;
+        rutasOrigen: RutaFormState[];          // rutas que el usuario traía
+        rutasDestino: RutaFormState[];         // rutas ya existentes en la nueva fecha
+        modulacionDestinoId: number | null;    // id de la modulación de destino (si existe)
+        novedadesDestino: ModulacionNovedadData[];
+    }
+    const [pendienteCombinacion, setPendienteCombinacion] = useState<PendienteCombinacion | null>(null);
     const [activeModulacionId, setActiveModulacionId] = useState<number | null>(modulacion?.id ?? null);
     const [colaboradores, setColaboradores] = useState<ColaboradorOption[]>(colaboradoresIniciales);
     const [vehiculosState, setVehiculos] = useState<VehiculoOption[]>(vehiculos);
@@ -1530,15 +1550,105 @@ export default function ModulacionIndex({
     };
 
     const handleFechaChange = async (newFecha: string) => {
-        if (!newFecha) return;
-        // Confirmar antes de descartar rutas no guardadas al cambiar de fecha
-        const hayRutasNuevas = rutas.some((r) => !r.id);
-        if (hayRutasNuevas && !window.confirm('Al cambiar la fecha se descartarán las rutas aún no guardadas. ¿Desea continuar?')) {
-            setFechaResetKey((k) => k + 1); // fuerza re-render para revertir el input
+        if (!newFecha || newFecha === fechaTexto) return;
+
+        dateCheckController.current?.abort();
+        const controller = new AbortController();
+        dateCheckController.current = controller;
+
+        // Capturar las rutas actuales ANTES de cualquier limpieza
+        const rutasEnCurso = [...rutas];
+        const novedadesEnCurso = [...novedadesLocal];
+
+        // Si no hay nada en pantalla, simplemente cambiar la fecha y cargar lo que haya
+        if (rutasEnCurso.length === 0 && novedadesEnCurso.length === 0) {
+            setFechaTexto(newFecha);
+            await cargarPlaneacion(newFecha, filterCentro, false);
             return;
         }
-        setFechaTexto(newFecha);
-        await cargarPlaneacion(newFecha, filterCentro, true);
+
+        // Consultar si la nueva fecha ya tiene planeación
+        try {
+            const data = await consultarPlaneacion(newFecha, filterCentro, controller.signal);
+            if (!data || controller.signal.aborted) return;
+
+            aplicarCatalogos(data);
+
+            if (data.exists && data.modulacion) {
+                // La fecha destino tiene planeación → mostrar modal de combinación
+                const rutasDestino = mapModulacionItems(data.modulacion.items ?? []).filter(
+                    (r) => !esCentroAjeno(filterCentro, vehiculoDePlaca(r.placa)?.centro),
+                );
+                setPendienteCombinacion({
+                    nuevaFecha: newFecha,
+                    rutasOrigen: rutasEnCurso,
+                    rutasDestino,
+                    modulacionDestinoId: data.modulacion.id ?? null,
+                    novedadesDestino: Array.isArray(data.modulacion.novedades) ? [...data.modulacion.novedades] : [],
+                });
+            } else {
+                // La fecha destino está vacía → conservar rutas actuales y mover la fecha
+                setFechaTexto(newFecha);
+                setActiveModulacionId(null);
+                // Limpiar ids de BD para que se creen nuevos registros en la nueva fecha
+                setRutas(rutasEnCurso.map((r) => ({ ...r, id: undefined })));
+                setRutasGuardadas([]);
+                // Novedades sin id de BD
+                setNovedadesLocal(novedadesEnCurso.map((n) => ({ ...n, id: -Math.abs(n.id), modulacion_id: 0 })));
+                setIsEditing(true);
+            }
+        } catch (err) {
+            if (controller.signal.aborted) return;
+            console.error('Error al consultar la planeación:', err);
+            setFechaResetKey((k) => k + 1);
+        }
+    };
+
+    /** Combina rutas de origen con las de destino: si hay placa repetida, une sus viajes. */
+    const combinarRutasFecha = (origen: RutaFormState[], destino: RutaFormState[]): RutaFormState[] => {
+        const resultado = [...destino];
+        origen.forEach((rutaOrigen) => {
+            const idx = resultado.findIndex((r) => normalizar(r.placa) === normalizar(rutaOrigen.placa));
+            if (idx >= 0) {
+                // Placa ya existe en destino: combinar viajes (deduplica por id)
+                resultado[idx] = {
+                    ...resultado[idx],
+                    viajes: combinarViajes(resultado[idx].viajes ?? [], rutaOrigen.viajes ?? []),
+                    tripulacion: resultado[idx].tripulacion?.length
+                        ? resultado[idx].tripulacion
+                        : (rutaOrigen.tripulacion ?? []),
+                };
+            } else {
+                // Placa nueva: agregar sin id de BD para que se cree en la fecha destino
+                resultado.push({ ...rutaOrigen, id: undefined });
+            }
+        });
+        return resultado;
+    };
+
+    const confirmarCombinacion = () => {
+        if (!pendienteCombinacion) return;
+        const { nuevaFecha, rutasOrigen, rutasDestino, modulacionDestinoId, novedadesDestino } = pendienteCombinacion;
+
+        const rutasCombinadas = combinarRutasFecha(rutasOrigen, rutasDestino);
+
+        setFechaTexto(nuevaFecha);
+        setActiveModulacionId(modulacionDestinoId);
+        setRutas(rutasCombinadas);
+        setRutasGuardadas(rutasDestino); // referencia de lo que ya había guardado
+        // Combinar novedades: las de destino tienen prioridad; agregar las de origen que no estén
+        const idsDestino = new Set(novedadesDestino.map((n) => String(n.colaborador_id ?? n.cedula ?? n.id)));
+        const novedadesOrigen = novedadesLocal.filter(
+            (n) => !idsDestino.has(String(n.colaborador_id ?? n.cedula ?? n.id)),
+        );
+        setNovedadesLocal([...novedadesDestino, ...novedadesOrigen.map((n) => ({ ...n, id: -(Math.abs(n.id) + Date.now()), modulacion_id: 0 }))]);
+        setIsEditing(true);
+        setPendienteCombinacion(null);
+    };
+
+    const cancelarCombinacion = () => {
+        setPendienteCombinacion(null);
+        setFechaResetKey((k) => k + 1);
     };
 
     const handleCentroChange = async (val: string) => {
@@ -2449,6 +2559,7 @@ export default function ModulacionIndex({
           : 'No hay rutas que coincidan con los filtros aplicados.';
 
     return (
+        <>
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Planeación ruta de" />
 
@@ -3453,5 +3564,66 @@ export default function ModulacionIndex({
                 )}
             </div>
         </AppLayout>
+
+        {/* ── Modal de combinación de fechas ──────────────────────────── */}
+        <AlertDialog open={!!pendienteCombinacion} onOpenChange={(open) => { if (!open) cancelarCombinacion(); }}>
+            <AlertDialogContent className="max-w-lg">
+                <AlertDialogHeader>
+                    <AlertDialogTitle className="flex items-center gap-2">
+                        <Calendar className="size-5 text-emerald-600" />
+                        La fecha {pendienteCombinacion?.nuevaFecha} ya tiene planeación
+                    </AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                        <div className="space-y-3 text-sm">
+                            <p>
+                                Esta fecha ya tiene{' '}
+                                <strong>{pendienteCombinacion?.rutasDestino.length ?? 0} ruta(s)</strong>{' '}
+                                registradas. Las rutas que traes se combinarán con las existentes.
+                            </p>
+                            {(pendienteCombinacion?.rutasDestino.length ?? 0) > 0 && (
+                                <div className="rounded-md border border-sidebar-border/60 bg-muted/40 p-3">
+                                    <p className="mb-1.5 text-xs font-semibold text-foreground">Rutas ya registradas en {pendienteCombinacion?.nuevaFecha}:</p>
+                                    <ul className="space-y-0.5">
+                                        {pendienteCombinacion?.rutasDestino.map((r) => (
+                                            <li key={r.placa} className="font-mono text-xs text-foreground">
+                                                {r.placa}
+                                                {r.placa_adicional ? <span className="text-red-500"> + {r.placa_adicional}</span> : null}
+                                                {' — '}
+                                                <span className="text-muted-foreground">{r.viajes.length} viaje(s)</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                            {(pendienteCombinacion?.rutasOrigen.length ?? 0) > 0 && (
+                                <div className="rounded-md border border-sidebar-border/60 bg-muted/40 p-3">
+                                    <p className="mb-1.5 text-xs font-semibold text-foreground">Rutas que traes de la planeación anterior:</p>
+                                    <ul className="space-y-0.5">
+                                        {pendienteCombinacion?.rutasOrigen.map((r) => (
+                                            <li key={r.placa} className="font-mono text-xs text-foreground">
+                                                {r.placa}
+                                                {r.placa_adicional ? <span className="text-red-500"> + {r.placa_adicional}</span> : null}
+                                                {' — '}
+                                                <span className="text-muted-foreground">{r.viajes.length} viaje(s)</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                            <p className="text-muted-foreground">
+                                Si una placa aparece en ambas listas, sus viajes se unirán. ¿Desea continuar?
+                            </p>
+                        </div>
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={cancelarCombinacion}>Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={confirmarCombinacion} className="bg-emerald-600 hover:bg-emerald-700">
+                        Combinar y continuar
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+        </>
     );
 }
