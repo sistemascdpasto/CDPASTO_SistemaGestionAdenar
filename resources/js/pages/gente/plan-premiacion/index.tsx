@@ -178,7 +178,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
         ];
 
-    const columnasGente: { key: ColKey; label: string; pilar: string }[] = centro === 'UC'
+    const columnasGente: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
         ? [
             { key: 'ausentismo',      label: 'Ausentismo (7,5%)',       pilar: 'GENTE' },
             { key: 'llegadas_tarde',  label: 'Llegadas Tarde (7,5%)',   pilar: 'GENTE' },
@@ -205,23 +205,22 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
 
-    const columnStorageKey = (centroDestino: 'UC' | 'UD') => centroDestino === 'UC'
-        ? 'plan-premiacion:cols-visibles:UC:gente-manual-v1'
-        : 'plan-premiacion:cols-visibles:UD';
+    const columnStorageKey = (centroDestino: 'UC' | 'UD') => centroDestino === 'UD'
+        ? 'plan-premiacion:cols-visibles:UD:gente-manual-v1'
+        : 'plan-premiacion:cols-visibles:UC';
     const STORAGE_KEY = columnStorageKey(centro);
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
     const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
         const validKeys: ColKey[] = centroDestino === 'UC'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
-            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
         const defaultKeys: ColKey[] = centroDestino === 'UC'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'res_flota', 'total']
-            : ['res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'res_flota', 'total'];
 
         try {
-            const stored = localStorage.getItem(columnStorageKey(centroDestino))
-                ?? (centroDestino === 'UD' ? localStorage.getItem('plan-premiacion:cols-visibles') : null);
+            const stored = localStorage.getItem(columnStorageKey(centroDestino));
             if (stored) {
                 const parsed: ColKey[] = JSON.parse(stored);
                 const valid = parsed.filter(k => validKeys.includes(k));
@@ -258,7 +257,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const colSpanSeguridad = centro === 'UC'
         ? [cv('pausas_activas'), cv('epp'), cv('res_seguridad')].filter(Boolean).length
         : [cv('aci'), cv('owd'), cv('calificaciones'), cv('res_seguridad')].filter(Boolean).length;
-    const colSpanGente     = centro === 'UC'
+    const colSpanGente     = centro === 'UD'
         ? [cv('ausentismo'), cv('llegadas_tarde'), cv('res_gente')].filter(Boolean).length
         : [cv('dpo'), cv('ausentismo'), cv('marcaciones'), cv('res_gente')].filter(Boolean).length;
     const colSpanReparto   = [cv('rechazos'), cv('sac'), cv('adherencia_tiempo'), cv('rmd'), cv('res_reparto')].filter(Boolean).length;
@@ -351,7 +350,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const handleToggleAusentismo = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
         if (!puede_editar) return;
-        if (centro === 'UC') {
+        if (centro === 'UD') {
             router.post(
                 '/modules/gente/plan-premiacion/toggle-gente',
                 { colaborador_id: colaboradorId, mes, anio, tipo: 'ausentismo', centro },
@@ -373,7 +372,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const handleToggleLlegadasTarde = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puede_editar || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-gente',
             { colaborador_id: colaboradorId, mes, anio, tipo: 'llegadas_tarde', centro },
@@ -557,7 +556,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         <Users className="h-3 w-3" /> Gente — 15 pts
                                     </td>
                                 </tr>
-                                {centro === 'UC' ? (
+                                {centro === 'UD' ? (
                                     <>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Ausentismo</td><td className="px-3 py-1.5 text-center text-foreground">7,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y cambia a 0%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Llegadas Tarde</td><td className="px-3 py-1.5 text-center text-foreground">7,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y cambia a 0%</td></tr>
@@ -867,7 +866,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         {cv('res_seguridad')  && <TableHead className="w-20 px-2 text-right font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100/50 dark:bg-emerald-900/30 whitespace-nowrap">Resultado</TableHead>}
 
                                         {cv('dpo')            && <TableHead className="w-20 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">% DPO <span className="text-amber-600 font-bold">(5%)</span></TableHead>}
-                                        {cv('ausentismo')     && <TableHead className="w-24 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">{centro === 'UC' ? 'Ausentismo' : '% Aus.'} <span className="text-amber-600 font-bold">{centro === 'UC' ? '(7,5%)' : '(5%)'}</span></TableHead>}
+                                        {cv('ausentismo')     && <TableHead className="w-24 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">{centro === 'UD' ? 'Ausentismo' : '% Aus.'} <span className="text-amber-600 font-bold">{centro === 'UD' ? '(7,5%)' : '(5%)'}</span></TableHead>}
                                         {cv('llegadas_tarde') && <TableHead className="w-28 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">Llegadas Tarde <span className="text-amber-600 font-bold">(7,5%)</span></TableHead>}
                                         {cv('marcaciones')    && <TableHead className="w-20 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">% Marc. <span className="text-amber-600 font-bold">(5%)</span></TableHead>}
                                         {cv('res_gente')      && <TableHead className="w-20 px-2 text-right font-bold text-amber-700 dark:text-amber-400 bg-amber-100/50 dark:bg-amber-900/30 whitespace-nowrap">Resultado</TableHead>}

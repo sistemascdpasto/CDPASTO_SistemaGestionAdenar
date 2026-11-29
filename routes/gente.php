@@ -160,7 +160,7 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::post('plan-premiacion/toggle-seguridad', [PlanPremiacionController::class, 'toggleSeguridad'])
             ->name('plan-premiacion.toggle-seguridad');
 
-        // Plan Premiación UC — toggle manual de Ausentismo y Llegadas Tarde
+        // Plan Premiación UD — toggle manual de Ausentismo y Llegadas Tarde
         Route::post('plan-premiacion/toggle-gente', [PlanPremiacionController::class, 'toggleGente'])
             ->name('plan-premiacion.toggle-gente');
 
