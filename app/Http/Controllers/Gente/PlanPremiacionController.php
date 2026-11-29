@@ -684,7 +684,7 @@ class PlanPremiacionController extends Controller
             // Resultado Seguridad (35 pts)
             $pausasActivasOk = (bool) ($manualCheck?->pausas_activas_ok ?? false);
             $eppOk = (bool) ($manualCheck?->epp_ok ?? false);
-            if ($centro === 'UC') {
+            if ($centro === 'UD') {
                 $resultadoVal = round(($pausasActivasOk ? 17.5 : 0) + ($eppOk ? 17.5 : 0), 1);
             } else {
                 $calAci            = min((float) $porcentaje, 100) / 100;
@@ -698,7 +698,7 @@ class PlanPremiacionController extends Controller
             $resultadoLabel = "{$resultadoVal}%";
 
             // Resultado Gente (15 pts)
-            if ($centro === 'UD') {
+            if ($centro === 'UC') {
                 $resultadoAsistenciaVal = round(
                     (($porcentajeAusentismo >= 100) ? 7.5 : 0)
                     + (($porcentajeLlegadasTarde >= 100) ? 7.5 : 0),
@@ -843,8 +843,8 @@ class PlanPremiacionController extends Controller
         // Mismo orden que la vista: mayor calificación total primero
         $filas = $todosCalculados->sortByDesc('calificacion_total')->values()->all();
 
-        if ($centro === 'UC') {
-            return $this->exportarUc($filas, $mes, $anio);
+        if ($centro === 'UD') {
+            return $this->exportarUd($filas, $mes, $anio);
         }
 
         // ── Construir el libro Excel ──────────────────────────────────────────
@@ -1001,11 +1001,11 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Exporta UC con sus dos indicadores manuales de Seguridad.
+     * Exporta UD con sus dos indicadores manuales de Seguridad.
      *
      * @param array<int, array<string, mixed>> $filas
      */
-    private function exportarUc(array $filas, int $mes, int $anio): StreamedResponse
+    private function exportarUd(array $filas, int $mes, int $anio): StreamedResponse
     {
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -1022,7 +1022,7 @@ class PlanPremiacionController extends Controller
         $headers = [
             'Cédula', 'Colaborador / Cargo',
             'Pausas Activas (17,5%)', 'EPP (17,5%)', 'Resultado Seg.',
-            '% DPO Academy (5%)', '% Ausentismo (5%)', '% Malas Marc. (5%)', 'Resultado Gente',
+            '% DPO (5%)', '% Aus. (5%)', '% Marc. (5%)', 'Resultado Gente',
             '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
             '% CL Pre (7.5%)', '% CL Post (7.5%)', 'Resultado Flota',
             'TOTAL 100%',
@@ -1239,6 +1239,12 @@ class PlanPremiacionController extends Controller
         $promedioCalif = DB::table('colaborador_calificaciones')
             ->where('identificacion', $colaborador->cedula)
             ->whereNotNull('nota_modulo')
+            ->where(function ($query) use ($centro) {
+                $query->whereRaw('UPPER(TRIM(centro_distribucion)) = ?', [$centro]);
+                if ($centro === 'UD') {
+                    $query->orWhereNull('centro_distribucion');
+                }
+            })
             ->whereDate('created_at', '<=', Carbon::today()->toDateString())
             ->avg('nota_modulo');
         $promedioCalif = $promedioCalif !== null ? round((float) $promedioCalif, 1) : null;
@@ -1256,6 +1262,12 @@ class PlanPremiacionController extends Controller
                 });
             })
             ->whereDate('created_at', '<=', Carbon::today()->toDateString())
+            ->where(function ($query) use ($centro) {
+                $query->whereRaw('UPPER(TRIM(centro)) = ?', [$centro]);
+                if ($centro === 'UD') {
+                    $query->orWhereNull('centro');
+                }
+            })
             ->get(['colaborador_id', 'qr_safety', 'nombre'])
             ->contains(function ($r) use ($colaborador, $normStr) {
                 if ($r->colaborador_id && $r->colaborador_id == $colaborador->id) return true;
@@ -1266,9 +1278,23 @@ class PlanPremiacionController extends Controller
 
         // ── Eventos Tripulación ───────────────────────────────────────────
         // Se traen TODOS los registros del mes para poder calcular el promedio
+        $hayPlaneacionesCentro = DB::table('modulaciones')
+            ->where('centro', $centro)
+            ->whereIn($monthExpr('fecha'), [$mes])
+            ->whereYear('fecha', $anio)
+            ->exists();
         $eventosColaboradorQuery = DB::table('eventos_tripulacion')
             ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio);
+            ->whereYear('fecha', $anio)
+            ->when(
+                $hayPlaneacionesCentro,
+                fn ($query) => $query->whereExists(function ($subquery) use ($centro) {
+                    $subquery->select(DB::raw(1))
+                        ->from('modulaciones')
+                        ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
+                        ->where('modulaciones.centro', $centro);
+                })
+            );
         $this->limitarFechasHastaHoy($eventosColaboradorQuery, 'fecha', $anio, [$mes]);
         $eventosColaborador = $eventosColaboradorQuery
             ->get(['documento', 'nombre', 'rechazos', 'adherencia_tiempo', 'rmd', 'adherencia_checklist_pre', 'adherencia_checklist_post'])
@@ -1303,7 +1329,13 @@ class PlanPremiacionController extends Controller
         // ── Malas Marcaciones ─────────────────────────────────────────────
         $correccionesQuery = DB::table('correcciones_marcaciones')
             ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio);
+            ->whereYear('fecha', $anio)
+            ->where(function ($query) use ($centro) {
+                $query->whereRaw('UPPER(TRIM(centro_costo)) = ?', [$centro]);
+                if ($centro === 'UD') {
+                    $query->orWhereNull('centro_costo');
+                }
+            });
         $this->limitarFechasHastaHoy($correccionesQuery, 'fecha', $anio, [$mes]);
         $tieneMalasMarcaciones = $correccionesQuery
             ->get(['identificacion', 'nombre_completo'])
@@ -1323,7 +1355,7 @@ class PlanPremiacionController extends Controller
             ->count();
 
         // ── Armar métricas por pilar ──────────────────────────────────────
-        $metricasSeguridad = $centro === 'UC'
+        $metricasSeguridad = $centro === 'UD'
             ? [
                 'pausas_activas' => [
                     'valor' => ($manualCheck?->pausas_activas_ok ?? false) ? 100.0 : 0.0,
@@ -1343,7 +1375,7 @@ class PlanPremiacionController extends Controller
                 'owd'            => ['valor' => $owdRuta, 'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 15, 'emoji' => '✅', 'titulo' => 'OWD Ruta', 'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
                 'calificaciones' => ['valor' => $promedioCalif, 'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones', 'meta_desc' => 'Promedio de notas por módulo'],
             ];
-        $metricasGente = $centro === 'UD'
+        $metricasGente = $centro === 'UC'
             ? [
                 'ausentismo' => [
                     'valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%',
@@ -1505,7 +1537,7 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Alterna manualmente Pausas Activas o EPP para un colaborador de UC.
+     * Alterna manualmente Pausas Activas o EPP para un colaborador de UD.
      * POST /modules/gente/plan-premiacion/toggle-seguridad
      */
     public function toggleSeguridad(Request $request): \Illuminate\Http\RedirectResponse
@@ -1517,14 +1549,14 @@ class PlanPremiacionController extends Controller
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'tipo'           => ['required', 'string', 'in:pausas_activas,epp'],
-            'centro'         => ['required', 'string', 'in:UC'],
+            'centro'         => ['required', 'string', 'in:UD'],
         ]);
         if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
             return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UC');
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UD');
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1544,7 +1576,7 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Alterna Ausentismo o Llegadas Tarde de UD, con ambos estados iniciando en 100%.
+     * Alterna Ausentismo o Llegadas Tarde de UC, con ambos estados iniciando en 100%.
      * POST /modules/gente/plan-premiacion/toggle-gente
      */
     public function toggleGente(Request $request): \Illuminate\Http\RedirectResponse
@@ -1556,14 +1588,14 @@ class PlanPremiacionController extends Controller
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
-            'centro'         => ['required', 'string', 'in:UD'],
+            'centro'         => ['required', 'string', 'in:UC'],
         ]);
         if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
             return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UD');
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UC');
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1579,7 +1611,7 @@ class PlanPremiacionController extends Controller
             ]
         );
 
-        $field = $validated['tipo'] === 'ausentismo' ? 'ausentismo_ud_ok' : 'llegadas_tarde_ok';
+        $field = $validated['tipo'] === 'ausentismo' ? 'ausentismo_ok' : 'llegadas_tarde_ok';
         $record->{$field} = ! $record->{$field};
         $record->updated_by = $request->user()?->id;
         $record->save();

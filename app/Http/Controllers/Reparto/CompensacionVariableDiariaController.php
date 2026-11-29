@@ -33,10 +33,10 @@ class CompensacionVariableDiariaController extends Controller
     private function applyFilters($query, Request $request): void
     {
         if ($request->filled('fecha_desde')) {
-            $query->where('fecha', '>=', $request->input('fecha_desde'));
+            $query->whereDate('fecha', '>=', $request->input('fecha_desde'));
         }
         if ($request->filled('fecha_hasta')) {
-            $query->where('fecha', '<=', $request->input('fecha_hasta'));
+            $query->whereDate('fecha', '<=', $request->input('fecha_hasta'));
         }
         if ($request->filled('anio')) {
             $query->where('anio', (int)$request->input('anio'));
@@ -194,6 +194,58 @@ class CompensacionVariableDiariaController extends Controller
         ];
     }
 
+    private function categoriaCargo(?string $cargo): ?string
+    {
+        $cargo = mb_strtolower(trim((string) $cargo), 'UTF-8');
+
+        if (str_contains($cargo, 'conductor') || str_contains($cargo, 'chofer') || str_contains($cargo, 'chófer')) {
+            return 'conductores';
+        }
+        if (str_contains($cargo, 'responsable') || str_contains($cargo, 'resp.')
+            || str_contains($cargo, 'jefe de reparto') || str_contains($cargo, 'supervisor')) {
+            return 'responsables';
+        }
+        if (str_contains($cargo, 'auxiliar') || str_contains($cargo, 'asistente') || str_contains($cargo, 'ayudante')) {
+            return 'auxiliares';
+        }
+
+        return null;
+    }
+
+    private function calcularIndicadoresPorCargo($query): array
+    {
+        $indicadores = [
+            'conductores' => [],
+            'responsables' => [],
+            'auxiliares' => [],
+        ];
+
+        $registros = (clone $query)
+            ->whereNotNull('fecha')
+            ->select('nombre_completo', 'cargo', DB::raw('SUM(valor_var) as total_valor_var'))
+            ->groupBy('nombre_completo', 'cargo')
+            ->get();
+
+        foreach ($registros as $registro) {
+            $categoria = $this->categoriaCargo($registro->cargo);
+            if ($categoria === null) {
+                continue;
+            }
+
+            $indicadores[$categoria][] = [
+                'nombre' => trim((string) $registro->nombre_completo) ?: '(Sin nombre)',
+                'valor' => (float) ($registro->total_valor_var ?? 0),
+            ];
+        }
+
+        foreach ($indicadores as &$registrosCargo) {
+            usort($registrosCargo, fn ($a, $b) => $b['valor'] <=> $a['valor']);
+        }
+        unset($registrosCargo);
+
+        return $indicadores;
+    }
+
     public function index(Request $request): Response
     {
         // Si no hay filtros de fecha/mes/anio, aplicar mes actual como defecto
@@ -274,6 +326,11 @@ class CompensacionVariableDiariaController extends Controller
             'meta_1' => array_fill(0, 12, 0),
             'meta_2' => array_fill(0, 12, 0),
         ];
+        $indicadoresPorCargo = $hayDatos ? $this->calcularIndicadoresPorCargo($baseQuery) : [
+            'conductores' => [],
+            'responsables' => [],
+            'auxiliares' => [],
+        ];
 
         // El catálogo de cargos se limita a registros asociados a la planeación del centro.
         $catalogoQuery = CompensacionVariableDiaria::query();
@@ -295,6 +352,7 @@ class CompensacionVariableDiariaController extends Controller
         return Inertia::render('reparto/compensacion-variable-diaria/index', [
             'data' => $data,
             'indicadores' => $indicadores,
+            'indicadores_por_cargo' => $indicadoresPorCargo,
             'totales_por_dia' => $totalesPorDia,
             'totales_mensuales' => $totalesMensuales,
             'filters' => $request->only([

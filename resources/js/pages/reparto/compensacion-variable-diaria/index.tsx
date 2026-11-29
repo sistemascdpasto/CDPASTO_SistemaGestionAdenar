@@ -135,6 +135,14 @@ interface Catalogos {
     cargos: string[];
 }
 
+interface BarEntry { nombre: string; valor: number; }
+
+interface IndicadoresPorCargo {
+    conductores: BarEntry[];
+    responsables: BarEntry[];
+    auxiliares: BarEntry[];
+}
+
 interface FiltrosReales {
     fecha_desde?: string;
     fecha_hasta?: string;
@@ -427,9 +435,6 @@ function MultiSelectSearchable({ label, placeholder, selectedValues, options, on
     );
 }
 
-// ─── Gráficas de barras horizontales por rol ─────────────────────────────────
-interface BarEntry { nombre: string; valor: number; }
-
 // ─── Descarga: canvas nativo puro (sin html2canvas) ──────────────────────────
 // Dibuja encabezado (título, subtítulo, total) + copia el canvas de Chart.js
 // en un offscreen a 4× con fondo blanco → sin dependencia de colores CSS modernos.
@@ -674,6 +679,7 @@ const DEFAULT_INDICADORES: IndicadoresGlobales = { total_registros: 0, total_rec
 const DEFAULT_TOTALES_DIA: TotalesPorDia = { fechas: [], rechazos: [], valor_x_dia: [], valor_var: [], valor_perdido: [] };
 const DEFAULT_TOTALES_MES: TotalesMensuales = { meses: [], rechazos: [], valor_var: [], valor_perdido: [], meta_1: [], meta_2: [] };
 const DEFAULT_CATALOGOS: Catalogos = { cargos: [] };
+const DEFAULT_INDICADORES_CARGO: IndicadoresPorCargo = { conductores: [], responsables: [], auxiliares: [] };
 
 export default function CompensacionVariableDiariaIndex() {
     const pageProps = usePage<Record<string, unknown>>().props || {};
@@ -682,6 +688,7 @@ export default function CompensacionVariableDiariaIndex() {
 
     const data: Paginator = (pageProps.data as Paginator) ?? DEFAULT_PAGINATOR;
     const indicadores: IndicadoresGlobales = (pageProps.indicadores as IndicadoresGlobales) ?? DEFAULT_INDICADORES;
+    const indicadoresPorCargo: IndicadoresPorCargo = (pageProps.indicadores_por_cargo as IndicadoresPorCargo) ?? DEFAULT_INDICADORES_CARGO;
     const totales_por_dia: TotalesPorDia = (pageProps.totales_por_dia as TotalesPorDia) ?? DEFAULT_TOTALES_DIA;
     const totales_mensuales: TotalesMensuales = (pageProps.totales_mensuales as TotalesMensuales) ?? DEFAULT_TOTALES_MES;
     const filters: FiltrosReales = pageProps.filters || {};
@@ -873,38 +880,10 @@ export default function CompensacionVariableDiariaIndex() {
     const visibleCols = COLUMNAS.filter(([k]) => !hiddenCols.has(k));
     const _sparklineValorVar = totales_por_dia.valor_var || [];
 
-    // ─── Datos agrupados por rol para gráficas de barras horizontales ────────
-    const { conductoresData, responsablesData, auxiliaresData } = useMemo(() => {
-        const rows = data?.data || [];
-
-        const agruparPorNombre = (filteredRows: CompensacionDiariaRow[]): BarEntry[] => {
-            const map: Record<string, number> = {};
-            filteredRows.forEach(r => {
-                const nombre = (r.nombre_completo || '(Sin nombre)').trim();
-                map[nombre] = (map[nombre] || 0) + (Number(r.valor_var) || 0);
-            });
-            return Object.entries(map).map(([nombre, valor]) => ({ nombre, valor }));
-        };
-
-        const conductores = rows.filter(r => {
-            const c = (r.cargo || '').toLowerCase();
-            return c.includes('conductor') || c.includes('chofer') || c.includes('chófer');
-        });
-        const responsables = rows.filter(r => {
-            const c = (r.cargo || '').toLowerCase();
-            return c.includes('responsable') || c.includes('resp.') || c.includes('jefe de reparto') || c.includes('supervisor');
-        });
-        const auxiliares = rows.filter(r => {
-            const c = (r.cargo || '').toLowerCase();
-            return c.includes('auxiliar') || c.includes('asistente') || c.includes('ayudante');
-        });
-
-        return {
-            conductoresData: agruparPorNombre(conductores),
-            responsablesData: agruparPorNombre(responsables),
-            auxiliaresData: agruparPorNombre(auxiliares),
-        };
-    }, [data?.data]);
+    // Los gráficos usan todos los registros del filtro, no solo la página visible de la tabla.
+    const conductoresData = indicadoresPorCargo.conductores;
+    const responsablesData = indicadoresPorCargo.responsables;
+    const auxiliaresData = indicadoresPorCargo.auxiliares;
 
     // Altura compartida: todas las cards de gráficas de rol usan la misma
     const alturaPorRol = useMemo(() => {

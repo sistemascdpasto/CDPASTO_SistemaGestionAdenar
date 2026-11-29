@@ -147,4 +147,79 @@ class CompensacionVariableDiariaCentroTest extends TestCase
         $this->assertStringNotContainsString('UD200', $contenido);
         $this->assertStringNotContainsString('CO999', $contenido);
     }
+
+    public function test_indicadores_por_cargo_usan_todo_el_rango_filtrado_y_no_solo_la_pagina(): void
+    {
+        $hoy = now()->toDateString();
+        $ayer = now()->subDay()->toDateString();
+        $modulacionHoy = Modulacion::create(['fecha' => $hoy, 'centro' => 'UC']);
+        $modulacionAyer = Modulacion::create(['fecha' => $ayer, 'centro' => 'UC']);
+        $cargos = [
+            'CONDUCTOR' => ['conductores', 100],
+            'RESPONSABLE DE REPARTO' => ['responsables', 50],
+            'AUXILIAR DE REPARTO' => ['auxiliares', 25],
+        ];
+
+        $numero = 1;
+        foreach ($cargos as $cargo => [$categoria, $valorVariable]) {
+            for ($i = 0; $i < 10; $i++) {
+                $placa = 'UC' . str_pad((string) $numero, 3, '0', STR_PAD_LEFT);
+                ModulacionItem::create([
+                    'modulacion_id' => $modulacionHoy->id,
+                    'placa' => $placa,
+                ]);
+                CompensacionVariableDiaria::create([
+                    'fecha' => $hoy,
+                    'placa' => $placa,
+                    'cedula' => (string) $numero,
+                    'nombre_completo' => "{$categoria} {$numero}",
+                    'cargo' => $cargo,
+                    'valor_var' => $valorVariable,
+                ]);
+                $numero++;
+            }
+
+            $placa = 'UC' . str_pad((string) $numero, 3, '0', STR_PAD_LEFT);
+            ModulacionItem::create([
+                'modulacion_id' => $modulacionAyer->id,
+                'placa' => $placa,
+            ]);
+            CompensacionVariableDiaria::create([
+                'fecha' => $ayer,
+                'placa' => $placa,
+                'cedula' => (string) $numero,
+                'nombre_completo' => "{$categoria} ayer",
+                'cargo' => $cargo,
+                'valor_var' => 9999,
+            ]);
+            $numero++;
+        }
+
+        $this->assertDatabaseCount('compensaciones_variables_diarias', 33);
+        $this->assertDatabaseCount('modulacion_items', 33);
+
+        $this->actingAs($this->usuarioReparto())
+            ->get(route('reparto.compensacion-variable-diaria.index', [
+                'centro_plan' => 'UC',
+                'fecha_desde' => $hoy,
+                'fecha_hasta' => $hoy,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('data.total', 30)
+                ->where('indicadores_por_cargo.conductores', function ($rows) {
+                    return count($rows) === 10
+                        && (float) $rows->sum('valor') === 1000.0;
+                })
+                ->where('indicadores_por_cargo.responsables', function ($rows) {
+                    return count($rows) === 10
+                        && (float) $rows->sum('valor') === 500.0;
+                })
+                ->where('indicadores_por_cargo.auxiliares', function ($rows) {
+                    return count($rows) === 10
+                        && (float) $rows->sum('valor') === 250.0;
+                })
+                ->where('totales_por_dia.fechas', [$hoy])
+            );
+    }
 }

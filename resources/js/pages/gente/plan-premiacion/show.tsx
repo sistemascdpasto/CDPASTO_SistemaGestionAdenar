@@ -234,7 +234,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     // Toggle manual de ausentismo
     const handleToggleAusentismo = () => {
         if (!puede_editar) return;
-        if (centro === 'UD') {
+        if (centro === 'UC') {
             router.post(
                 '/modules/gente/plan-premiacion/toggle-gente',
                 { colaborador_id: colaborador.id, mes, anio, centro, tipo: 'ausentismo' },
@@ -259,7 +259,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     };
 
     const handleToggleSeguridad = (tipo: 'pausas_activas' | 'epp') => {
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puede_editar || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-seguridad',
             { colaborador_id: colaborador.id, mes, anio, centro, tipo },
@@ -269,9 +269,9 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
 
     const getToggleMetrica = (metrica: Metrica) => {
         if (metrica.titulo === 'Ausentismo') return handleToggleAusentismo;
-        if (centro === 'UD' && metrica.titulo === 'Llegadas Tarde') return handleToggleLlegadasTarde;
-        if (centro === 'UC' && metrica.titulo === 'Pausas Activas') return () => handleToggleSeguridad('pausas_activas');
-        if (centro === 'UC' && metrica.titulo === 'EPP') return () => handleToggleSeguridad('epp');
+        if (centro === 'UC' && metrica.titulo === 'Llegadas Tarde') return handleToggleLlegadasTarde;
+        if (centro === 'UD' && metrica.titulo === 'Pausas Activas') return () => handleToggleSeguridad('pausas_activas');
+        if (centro === 'UD' && metrica.titulo === 'EPP') return () => handleToggleSeguridad('epp');
         return undefined;
     };
 
@@ -593,7 +593,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                 </div>
 
                 {/* ══ HISTORIAL ACI ══ */}
-                {historial_aci.length > 0 && (
+                {centro === 'UC' && historial_aci.length > 0 && (
                     <Card className="p-5">
                         <div className="flex items-center gap-2 mb-4">
                             <div className="flex size-7 items-center justify-center rounded-full bg-amber-600">

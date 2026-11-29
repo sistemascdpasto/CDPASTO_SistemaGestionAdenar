@@ -194,29 +194,29 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 | 'cl_pre' | 'cl_post' | 'res_flota'
                 | 'total';
 
-    const columnasSeguridad: { key: ColKey; label: string; pilar: string }[] = centro === 'UC'
+    const columnasSeguridad: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
         ? [
             { key: 'pausas_activas', label: 'Pausas Activas (17,5%)', pilar: 'SEGURIDAD' },
             { key: 'epp',            label: 'EPP (17,5%)',            pilar: 'SEGURIDAD' },
             { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
         ]
-        : centro === 'UD' ? [
+        : centro === 'UC' ? [
             { key: 'aci',            label: '% ACI (10%)',            pilar: 'SEGURIDAD' },
             { key: 'owd',            label: '% OWD Ruta (15%)',       pilar: 'SEGURIDAD' },
             { key: 'calificaciones', label: '% Calificaciones (10%)', pilar: 'SEGURIDAD' },
             { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
         ] : [];
 
-    const columnasGente: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
+    const columnasGente: { key: ColKey; label: string; pilar: string }[] = centro === 'UC'
         ? [
             { key: 'ausentismo',      label: 'Ausentismo (7,5%)',       pilar: 'GENTE' },
             { key: 'llegadas_tarde',  label: 'Llegadas Tarde (7,5%)',   pilar: 'GENTE' },
             { key: 'res_gente',       label: 'Resultado Gente',         pilar: 'GENTE' },
         ]
-        : centro === 'UC' ? [
-            { key: 'dpo',             label: '% DPO Academy (5%)',      pilar: 'GENTE' },
-            { key: 'ausentismo',      label: '% Ausentismo (5%)',       pilar: 'GENTE' },
-            { key: 'marcaciones',     label: '% Malas Marcaciones (5%)',pilar: 'GENTE' },
+        : centro === 'UD' ? [
+            { key: 'dpo',             label: '% DPO (5%)',              pilar: 'GENTE' },
+            { key: 'ausentismo',      label: '% Aus. (5%)',              pilar: 'GENTE' },
+            { key: 'marcaciones',     label: '% Marc. (5%)',             pilar: 'GENTE' },
             { key: 'res_gente',       label: 'Resultado Gente',         pilar: 'GENTE' },
         ] : [];
 
@@ -234,17 +234,15 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
 
-    const columnStorageKey = (centroDestino: 'UC' | 'UD') => centroDestino === 'UD'
-        ? 'plan-premiacion:cols-visibles:UD:gente-manual-v1'
-        : 'plan-premiacion:cols-visibles:UC';
+    const columnStorageKey = (centroDestino: 'UC' | 'UD') => `plan-premiacion:cols-visibles:${centroDestino}:v2`;
     const STORAGE_KEY = centro ? columnStorageKey(centro) : null;
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
     const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
-        const validKeys: ColKey[] = centroDestino === 'UC'
+        const validKeys: ColKey[] = centroDestino === 'UD'
             ? ['pausas_activas', 'epp', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
             : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
-        const defaultKeys: ColKey[] = centroDestino === 'UC'
+        const defaultKeys: ColKey[] = centroDestino === 'UD'
             ? ['pausas_activas', 'epp', 'res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total']
             : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'res_flota', 'total'];
 
@@ -287,10 +285,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const cv = (key: ColKey) => colsVisibles.has(key);
 
     // Recalcular colSpan de pilares según columnas visibles
-    const colSpanSeguridad = centro === 'UC'
+    const colSpanSeguridad = centro === 'UD'
         ? [cv('pausas_activas'), cv('epp'), cv('res_seguridad')].filter(Boolean).length
         : [cv('aci'), cv('owd'), cv('calificaciones'), cv('res_seguridad')].filter(Boolean).length;
-    const colSpanGente     = centro === 'UD'
+    const colSpanGente     = centro === 'UC'
         ? [cv('ausentismo'), cv('llegadas_tarde'), cv('res_gente')].filter(Boolean).length
         : [cv('dpo'), cv('ausentismo'), cv('marcaciones'), cv('res_gente')].filter(Boolean).length;
     const colSpanReparto   = [cv('rechazos'), cv('sac'), cv('adherencia_tiempo'), cv('rmd'), cv('res_reparto')].filter(Boolean).length;
@@ -384,7 +382,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const handleToggleAusentismo = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
         if (!puede_editar) return;
-        if (centro === 'UD') {
+        if (centro === 'UC') {
             router.post(
                 '/modules/gente/plan-premiacion/toggle-gente',
                 { colaborador_id: colaboradorId, mes, anio, tipo: 'ausentismo', centro },
@@ -406,7 +404,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const handleToggleLlegadasTarde = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UD') return;
+        if (!puede_editar || centro !== 'UC') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-gente',
             { colaborador_id: colaboradorId, mes, anio, tipo: 'llegadas_tarde', centro },
@@ -416,7 +414,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const handleToggleSeguridad = (colaboradorId: number, tipo: 'pausas_activas' | 'epp', e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puede_editar || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-seguridad',
             { colaborador_id: colaboradorId, mes, anio, tipo, centro },
@@ -597,7 +595,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         <ShieldCheck className="h-3 w-3" /> Seguridad — 35 pts
                                     </td>
                                 </tr>
-                                {centro === 'UC' ? (
+                                {centro === 'UD' ? (
                                     <>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">Pausas Activas</td><td className="px-3 py-1.5 text-center text-foreground">17,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 0% y cambia a 100%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">EPP</td><td className="px-3 py-1.5 text-center text-foreground">17,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 0% y cambia a 100%</td></tr>
@@ -614,16 +612,16 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         <Users className="h-3 w-3" /> Gente — 15 pts
                                     </td>
                                 </tr>
-                                {centro === 'UD' ? (
+                                {centro === 'UC' ? (
                                     <>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Ausentismo</td><td className="px-3 py-1.5 text-center text-foreground">7,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y cambia a 0%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Llegadas Tarde</td><td className="px-3 py-1.5 text-center text-foreground">7,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y cambia a 0%</td></tr>
                                     </>
                                 ) : (
                                     <>
-                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">DPO Academy</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin registro = 100% | En listado = 0%</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">DPO</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin registro = 100% | En listado = 0%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Ausentismo</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin incapacidad = 100% | Con incapacidad = 0%</td></tr>
-                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Malas Marcaciones</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin corrección = 100% | Con corrección = 0%</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Marcaciones</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin corrección = 100% | Con corrección = 0%</td></tr>
                                     </>
                                 )}
                                 <tr className="bg-rose-50/60 dark:bg-rose-950/20">
@@ -924,7 +922,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         {cv('res_seguridad')  && <TableHead className="w-20 px-2 text-right font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100/50 dark:bg-emerald-900/30 whitespace-nowrap">Resultado</TableHead>}
 
                                         {cv('dpo')            && <TableHead className="w-20 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">% DPO <span className="text-amber-600 font-bold">(5%)</span></TableHead>}
-                                        {cv('ausentismo')     && <TableHead className="w-24 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">{centro === 'UD' ? 'Ausentismo' : '% Aus.'} <span className="text-amber-600 font-bold">{centro === 'UD' ? '(7,5%)' : '(5%)'}</span></TableHead>}
+                                        {cv('ausentismo')     && <TableHead className="w-24 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">{centro === 'UC' ? 'Ausentismo' : '% Aus.'} <span className="text-amber-600 font-bold">{centro === 'UC' ? '(7,5%)' : '(5%)'}</span></TableHead>}
                                         {cv('llegadas_tarde') && <TableHead className="w-28 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">Llegadas Tarde <span className="text-amber-600 font-bold">(7,5%)</span></TableHead>}
                                         {cv('marcaciones')    && <TableHead className="w-20 px-2 text-right bg-amber-50/40 dark:bg-amber-950/20 whitespace-nowrap">% Marc. <span className="text-amber-600 font-bold">(5%)</span></TableHead>}
                                         {cv('res_gente')      && <TableHead className="w-20 px-2 text-right font-bold text-amber-700 dark:text-amber-400 bg-amber-100/50 dark:bg-amber-900/30 whitespace-nowrap">Resultado</TableHead>}
