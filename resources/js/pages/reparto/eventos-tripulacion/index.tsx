@@ -219,7 +219,8 @@ interface ImportModalProps {
     fileInputRef: React.RefObject<HTMLInputElement | null>;
     fechasPlaneaciones: FechaPlaneacion[];
     fechaPlaneacion: string;
-    onFechaPlaneacionChange: (f: string) => void;
+    centroPlaneacion: string;
+    onPlaneacionChange: (fecha: string, centro: string) => void;
     onClose: () => void;
     onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     onImport: () => void;
@@ -228,7 +229,7 @@ interface ImportModalProps {
 
 function ImportModal({
     open, selectedFile, isUploading,
-    fileInputRef, fechasPlaneaciones, fechaPlaneacion, onFechaPlaneacionChange,
+    fileInputRef, fechasPlaneaciones, fechaPlaneacion, centroPlaneacion, onPlaneacionChange,
     onClose, onFileChange, onImport, onDownloadTemplate: _onDownloadTemplate,
 }: ImportModalProps) {
     // ── Helpers de formato ────────────────────────────────────────────────────
@@ -249,12 +250,13 @@ function ImportModal({
 
     // Sincronizar inputText cuando el valor externo cambia (ej: limpiar modal)
     React.useEffect(() => {
-        if (!fechaPlaneacion) {
+        if (!open) {
             setInputText('');
+            setShowList(false);
         } else if (/^\d{4}-\d{2}-\d{2}$/.test(fechaPlaneacion)) {
-            setInputText(toSpanish(fechaPlaneacion));
+            setInputText(`${toSpanish(fechaPlaneacion)}${centroPlaneacion ? ` · ${centroPlaneacion}` : ''}`);
         }
-    }, [fechaPlaneacion, toSpanish]);
+    }, [open, fechaPlaneacion, centroPlaneacion, toSpanish]);
 
     // Cerrar lista al hacer clic fuera
     React.useEffect(() => {
@@ -283,29 +285,31 @@ function ImportModal({
     /** Filtra las opciones según lo que el usuario escribió */
     const opcionesFiltradas = React.useMemo(() => {
         const q = normalize(inputText);
-        const isos = fechasPlaneaciones.map((fp) => fp.fecha);
-        if (!q) return isos;
+        if (!q) return fechasPlaneaciones;
         const iso = dmy2iso(inputText);
-        return isos.filter((f) => {
-            if (iso && f.startsWith(iso)) return true;
-            return normalize(toSpanish(f)).includes(q);
+        return fechasPlaneaciones.filter((fp) => {
+            if (iso && fp.fecha === iso) return true;
+            const etiqueta = `${toSpanish(fp.fecha)}${fp.centro ? ` · ${fp.centro}` : ''}`;
+            return normalize(etiqueta).includes(q);
         });
     }, [inputText, fechasPlaneaciones, toSpanish]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setInputText(e.target.value);
+        const value = e.target.value;
+        setInputText(value);
         setShowList(true);
-        const iso = dmy2iso(e.target.value);
-        const isos = fechasPlaneaciones.map((fp) => fp.fecha);
-        const exactMatch = isos.find(
-            (f) => normalize(toSpanish(f)) === normalize(e.target.value) || (iso && f === iso)
+        const iso = dmy2iso(value);
+        const matches = fechasPlaneaciones.filter((fp) =>
+            normalize(`${toSpanish(fp.fecha)}${fp.centro ? ` · ${fp.centro}` : ''}`) === normalize(value)
+            || (iso !== null && fp.fecha === iso)
         );
-        onFechaPlaneacionChange(exactMatch ?? '');
+        const exactMatch = matches.length === 1 ? matches[0] : null;
+        onPlaneacionChange(exactMatch?.fecha ?? '', exactMatch?.centro ?? '');
     };
 
-    const handleSelectOption = (iso: string) => {
-        setInputText(toSpanish(iso));
-        onFechaPlaneacionChange(iso);
+    const handleSelectOption = (planeacion: FechaPlaneacion) => {
+        setInputText(`${toSpanish(planeacion.fecha)}${planeacion.centro ? ` · ${planeacion.centro}` : ''}`);
+        onPlaneacionChange(planeacion.fecha, planeacion.centro);
         setShowList(false);
     };
 
@@ -352,21 +356,25 @@ function ImportModal({
                             />
                             {showList && opcionesFiltradas.length > 0 && (
                                 <ul className="absolute z-50 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-input bg-background shadow-lg">
-                                    {opcionesFiltradas.map((f) => {
-                                        const label = toSpanish(f);
+                                    {opcionesFiltradas.map((planeacion) => {
+                                        const label = toSpanish(planeacion.fecha);
                                         // Formato secundario dd/mm/yyyy
-                                        const [y, m, d] = f.split('-');
+                                        const [y, m, d] = planeacion.fecha.split('-');
                                         const dmy = `${d}/${m}/${y}`;
                                         return (
                                             <li
-                                                key={f}
-                                                onMouseDown={() => handleSelectOption(f)}
+                                                key={`${planeacion.fecha}|${planeacion.centro}`}
+                                                onMouseDown={() => handleSelectOption(planeacion)}
                                                 className={`flex items-center justify-between px-3 py-2 text-xs cursor-pointer hover:bg-muted ${
-                                                    fechaPlaneacion === f ? 'bg-muted font-semibold text-foreground' : 'text-foreground'
+                                                    fechaPlaneacion === planeacion.fecha && centroPlaneacion === planeacion.centro
+                                                        ? 'bg-muted font-semibold text-foreground'
+                                                        : 'text-foreground'
                                                 }`}
                                             >
                                                 <span>{label}</span>
-                                                <span className="text-muted-foreground font-mono text-[10px]">{dmy}</span>
+                                                <span className="text-muted-foreground font-mono text-[10px]">
+                                                    {dmy}{planeacion.centro ? ` · ${planeacion.centro}` : ''}
+                                                </span>
                                             </li>
                                         );
                                     })}
@@ -457,6 +465,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
     const [selectedFile,    setSelectedFile]    = useState<File | null>(null);
     const [isUploading,     setIsUploading]     = useState(false);
     const [fechaImport,     setFechaImport]     = useState('');
+    const [centroImport,    setCentroImport]    = useState('');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Selector de columnas
@@ -562,17 +571,22 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
 
         const fileToUpload  = selectedFile;
         const fechaToUpload = fechaImport;
+        const centroToUpload = centroImport;
 
         // 1. Cerrar el modal y limpiar estado local PRIMERO
         setShowImportModal(false);
         setSelectedFile(null);
         setFechaImport('');
+        setCentroImport('');
         setIsUploading(true);
 
         // 2. Luego enviar el archivo junto con la fecha de la planeación
         const fd = new FormData();
         fd.append('archivo', fileToUpload);
         fd.append('fecha_planeacion', fechaToUpload);
+        if (centroToUpload === 'UC' || centroToUpload === 'UD') {
+            fd.append('centro_plan', centroToUpload);
+        }
         router.post(route('reparto.eventos-tripulacion.store'), fd, {
             forceFormData: true,
             preserveScroll: true,
@@ -603,6 +617,10 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
         const url = new URL(route('reparto.eventos-tripulacion.template'), window.location.origin);
         if (fechaEfectiva) {
             url.searchParams.set('fecha', fechaEfectiva);
+        }
+        const centroEfectivo = fechaImport ? centroImport : centroPlan;
+        if (centroEfectivo === 'UC' || centroEfectivo === 'UD') {
+            url.searchParams.set('centro_plan', centroEfectivo);
         }
         window.location.href = url.toString();
     };
@@ -754,7 +772,10 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
 
                             <Button
                                 size="sm"
-                                onClick={() => setShowImportModal(true)}
+                                onClick={() => {
+                                    setShowImportModal(true);
+                                    setCentroImport(centroPlan);
+                                }}
                                 className="h-8 text-xs font-semibold text-white hover:brightness-110 border border-white/30"
                                 style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
                             >
@@ -1023,8 +1044,9 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 fileInputRef={fileInputRef}
                 fechasPlaneaciones={centroPlan ? fechas_planeaciones.filter((fp) => fp.centro === centroPlan) : fechas_planeaciones}
                 fechaPlaneacion={fechaImport}
-                onFechaPlaneacionChange={setFechaImport}
-                onClose={() => { setShowImportModal(false); setSelectedFile(null); setFechaImport(''); }}
+                centroPlaneacion={centroImport}
+                onPlaneacionChange={(fecha, centro) => { setFechaImport(fecha); setCentroImport(centro); }}
+                onClose={() => { setShowImportModal(false); setSelectedFile(null); setFechaImport(''); setCentroImport(''); }}
                 onFileChange={handleFileChange}
                 onImport={handleImport}
                 onDownloadTemplate={handleDownloadTemplate}

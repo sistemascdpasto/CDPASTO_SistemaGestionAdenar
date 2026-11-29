@@ -21,22 +21,35 @@ class PlanPremiacionController extends Controller
     /** Umbral de adherencia (%) para aprobar cada checklist (Pre y Post). */
     public const UMBRAL_CHECKLIST = 90;
 
-    private function centroSeleccionado(Request $request): string
+    private function centroSeleccionado(Request $request): ?string
     {
         $centro = strtoupper(trim($request->string('centro')->toString()));
 
-        return in_array($centro, ['UC', 'UD'], true) ? $centro : 'UD';
+        return in_array($centro, ['UC', 'UD'], true) ? $centro : null;
+    }
+
+    private function centroRequerido(Request $request): string
+    {
+        $centro = $this->centroSeleccionado($request);
+        abort_if($centro === null, 404, 'Selecciona el centro UC o UD para consultar Plan Premiación.');
+
+        return $centro;
+    }
+
+    private function monthExpression(): \Closure
+    {
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+
+        return fn (string $column) => $isSqlite
+            ? DB::raw("cast(strftime('%m', {$column}) as integer)")
+            : DB::raw("MONTH({$column})");
     }
 
     private function colaboradoresDelCentroReparto(int $mes, int $anio, string $centro): array
     {
         $ids = [];
         $cedulas = [];
-
-        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-        $monthExpr = fn (string $col) => $isSqlite
-            ? DB::raw("cast(strftime('%m', {$col}) as integer)")
-            : DB::raw("MONTH({$col})");
+        $monthExpr = $this->monthExpression();
 
         if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
             $modulaciones = DB::table('modulaciones')
@@ -117,8 +130,13 @@ class PlanPremiacionController extends Controller
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
         $centro = $this->centroSeleccionado($request);
 
-        ['todosCalculados' => $todosCatalogo, 'totalAcisMes' => $totalAcisMes] =
-            $this->buildFilasFinales($mes, $anio, '', '', $mesesChecklistStr, $centro);
+        if ($centro !== null) {
+            ['todosCalculados' => $todosCatalogo, 'totalAcisMes' => $totalAcisMes] =
+                $this->buildFilasFinales($mes, $anio, $centro, '', $mesesChecklistStr);
+        } else {
+            $todosCatalogo = collect();
+            $totalAcisMes = 0;
+        }
 
         $todosCalculados = $todosCatalogo;
 
@@ -212,14 +230,11 @@ class PlanPremiacionController extends Controller
     private function buildFilasFinales(
         int $mes,
         int $anio,
-        string $search = '',
+        string $centro,
         string $filtroCargo = '',
-        string $mesesChecklistStr = '',
-        string $centro = 'UD'
+        string $mesesChecklistStr = ''
     ): array {
-        $centro = in_array(strtoupper(trim($centro)), ['UC', 'UD'], true)
-            ? strtoupper(trim($centro))
-            : 'UD';
+        $centro = strtoupper(trim($centro));
 
         $cargosSeleccionados = array_values(array_filter(
             array_map(fn ($c) => mb_strtoupper(trim($c), 'UTF-8'), explode(',', $filtroCargo)),
@@ -246,18 +261,6 @@ class PlanPremiacionController extends Controller
                 foreach ($cargosSeleccionados as $cargo) {
                     $query->orWhereRaw("UPPER(TRIM(cargo)) = ?", [$cargo]);
                 }
-            });
-        }
-
-        if ($search !== '') {
-            $queryColaboradores->where(function ($q) use ($search) {
-                $q->where('nombres', 'like', "%{$search}%")
-                  ->orWhere('apellidos', 'like', "%{$search}%")
-                  ->orWhere('cedula', 'like', "%{$search}%")
-                  ->orWhere('cargo', 'like', "%{$search}%")
-                  ->orWhere('area', 'like', "%{$search}%")
-                  ->orWhereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$search}%"])
-                  ->orWhereRaw("CONCAT(apellidos, ' ', nombres) LIKE ?", ["%{$search}%"]);
             });
         }
 
@@ -299,10 +302,7 @@ class PlanPremiacionController extends Controller
             return $centro === 'UD';
         })->values();
 
-        $isSqlite   = DB::connection()->getDriverName() === 'sqlite';
-        $monthExpr  = fn (string $col) => $isSqlite
-            ? DB::raw("cast(strftime('%m', {$col}) as integer)")
-            : DB::raw("MONTH({$col})");
+        $monthExpr = $this->monthExpression();
 
         // 2. Conteo de ACIs
         $conteosPorColaborador = Aci::whereIn($monthExpr('fecha_incidente'), $mesesSeleccionados)
@@ -404,11 +404,8 @@ class PlanPremiacionController extends Controller
         }
 
         $eventosTripulacionRaw = DB::table('eventos_tripulacion')
-            ->when(
-                !empty($mesesChecklist),
-                fn ($q) => $q->whereIn($monthExpr('fecha'), $mesesChecklist)->whereYear('fecha', $anio),
-                fn ($q) => $q->whereYear('fecha', $anio)
-            )
+            ->whereIn($monthExpr('fecha'), $mesesChecklist)
+            ->whereYear('fecha', $anio)
             ->when(
                 $hayPlaneacionesCentro,
                 fn ($q) => $q->whereExists(function ($sub) use ($centro) {
@@ -774,11 +771,11 @@ class PlanPremiacionController extends Controller
         $anio            = $request->integer('anio') ?: (int) now()->year;
         $filtroCargo     = $request->string('cargo')->trim()->toString();
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
-        $centro = $this->centroSeleccionado($request);
+        $centro = $this->centroRequerido($request);
 
         // Reutiliza exactamente el mismo pipeline del index() — sin recalcular nada.
         ['todosCalculados' => $todosCalculados] =
-            $this->buildFilasFinales($mes, $anio, '', $filtroCargo, $mesesChecklistStr, $centro);
+            $this->buildFilasFinales($mes, $anio, $centro, $filtroCargo, $mesesChecklistStr);
 
         // Mismo orden que la vista: mayor calificación total primero
         $filas = $todosCalculados->sortByDesc('calificacion_total')->values()->all();
@@ -1099,11 +1096,8 @@ class PlanPremiacionController extends Controller
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
-        $centro = $this->centroSeleccionado($request);
-        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-        $monthExpr = fn (string $column) => $isSqlite
-            ? DB::raw("cast(strftime('%m', {$column}) as integer)")
-            : DB::raw("MONTH({$column})");
+        $centro = $this->centroRequerido($request);
+        $monthExpr = $this->monthExpression();
 
         $centroColaborador = strtoupper(trim((string) $colaborador->centro));
         $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
@@ -1351,19 +1345,13 @@ class PlanPremiacionController extends Controller
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'tipo'           => ['required', 'string', 'in:pre,post'],
-            'centro'         => ['sometimes', 'string', 'in:UC,UD'],
+            'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-        $centroSolicitado = isset($validated['centro']) ? strtoupper(trim($validated['centro'])) : '';
-        if (
-            $centroSolicitado !== ''
-            && (($centroColaborador !== '' && $centroColaborador !== $centroSolicitado)
-                || ($centroColaborador === '' && $centroSolicitado !== 'UD'))
-        ) {
-            abort(403);
-        }
+        $centroSolicitado = $validated['centro'];
+        $this->asegurarCentroSolicitado($colaborador, $centroSolicitado);
+
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
                 'colaborador_id' => $validated['colaborador_id'],
@@ -1399,20 +1387,12 @@ class PlanPremiacionController extends Controller
             'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
-            'centro'         => ['sometimes', 'string', 'in:UC,UD'],
+            'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-        $centroSolicitado = isset($validated['centro']) ? strtoupper(trim($validated['centro'])) : '';
-        if (
-            $centroSolicitado !== ''
-            && (($centroColaborador !== '' && $centroColaborador !== $centroSolicitado)
-                || ($centroColaborador === '' && $centroSolicitado !== 'UD'))
-        ) {
-            abort(403);
-        }
-        $centroManual = $centroSolicitado !== '' ? $centroSolicitado : ($centroColaborador ?: 'UD');
+        $centroSolicitado = $validated['centro'];
+        $this->asegurarCentroSolicitado($colaborador, $centroSolicitado);
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1430,7 +1410,7 @@ class PlanPremiacionController extends Controller
             ]
         );
 
-        $field = $centroManual === 'UC' ? 'ausentismo_ok' : 'ausentismo_ud_ok';
+        $field = $centroSolicitado === 'UC' ? 'ausentismo_ok' : 'ausentismo_ud_ok';
         $record->{$field} = ! $record->{$field};
         $record->updated_by    = $request->user()?->id;
         $record->save();
@@ -1531,6 +1511,18 @@ class PlanPremiacionController extends Controller
             ($centroColaborador !== '' && $centroColaborador !== $centro)
             || ($centroColaborador === '' && $centro === 'UC' && ! $pertenecePorReparto)
             || ($centroColaborador === '' && $centro === 'UD' && $perteneceAlOtroCentro)
+        ) {
+            abort(403);
+        }
+    }
+
+    private function asegurarCentroSolicitado(Colaborador $colaborador, string $centro): void
+    {
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+
+        if (
+            ($centroColaborador !== '' && $centroColaborador !== $centro)
+            || ($centroColaborador === '' && $centro !== 'UD')
         ) {
             abort(403);
         }

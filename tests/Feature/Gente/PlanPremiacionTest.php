@@ -79,6 +79,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -151,6 +152,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -190,6 +192,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -241,6 +244,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -273,6 +277,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -285,16 +290,18 @@ class PlanPremiacionTest extends TestCase
                     && $c[$colab->id]['porcentaje_ausentismo_label'] === '100%';
             }));
 
-        // Hacer toggle → ausentismo_ok = false → 0%
+        // Hacer toggle → ausentismo UD = false → 0%
         $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]);
 
         $response2 = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response2->assertOk();
@@ -338,6 +345,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -393,6 +401,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -435,6 +444,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -472,6 +482,7 @@ class PlanPremiacionTest extends TestCase
             'mes' => 9,
             'anio' => 2026,
             'tipo' => 'pre',
+            'centro' => 'UD',
         ]);
 
         $response->assertRedirect();
@@ -484,7 +495,7 @@ class PlanPremiacionTest extends TestCase
         ]);
 
         // Verificar que con 1 checklist No Aprobado, resultado_flota es 0%
-        $responseIndex = $this->actingAs($user)->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026]));
+        $responseIndex = $this->actingAs($user)->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UD']));
         $responseIndex->assertOk();
         $responseIndex->assertInertia(fn ($page) => $page
             ->component('gente/plan-premiacion/index')
@@ -551,6 +562,7 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
@@ -587,11 +599,53 @@ class PlanPremiacionTest extends TestCase
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.exportar', [
             'mes' => 9,
             'anio' => 2026,
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringContainsString('plan_premiacion_2026_9.xlsx', $response->headers->get('content-disposition'));
+    }
+
+    public function test_plan_premiacion_no_entrega_datos_sin_seleccionar_centro(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '20000009',
+            'nombres' => 'Sin',
+            'apellidos' => 'Centro',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.centro', null)
+                ->has('colaboradores', 0)
+                ->where('resumen.total_colaboradores', 0)
+                ->has('cargos', 0)
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.show', [
+                'colaborador' => $colab->id,
+                'mes' => 9,
+                'anio' => 2026,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.exportar', ['mes' => 9, 'anio' => 2026]))
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+                'colaborador_id' => $colab->id,
+                'mes' => 9,
+                'anio' => 2026,
+            ])
+            ->assertSessionHasErrors('centro');
     }
 
     public function test_plan_premiacion_exportar_uc_incluye_solo_las_dos_metricas_de_seguridad(): void
@@ -697,6 +751,7 @@ class PlanPremiacionTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'cargo' => 'CONDUCTOR',
+            'centro' => 'UD',
         ]));
 
         $response->assertOk();

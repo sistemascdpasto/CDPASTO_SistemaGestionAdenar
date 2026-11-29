@@ -121,7 +121,7 @@ interface Filters {
     search: string;
     estado: string;
     cargo: string;
-    centro: 'UC' | 'UD';
+    centro: 'UC' | 'UD' | null;
 }
 
 interface Props {
@@ -133,6 +133,34 @@ interface Props {
     filters: Filters;
     puede_editar?: boolean;
     umbral_checklist?: number;
+}
+
+function CentroSelector({
+    centro,
+    onChange,
+}: {
+    centro: 'UC' | 'UD' | null;
+    onChange: (centro: 'UC' | 'UD') => void;
+}) {
+    return (
+        <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
+            {(['UC', 'UD'] as const).map((centroOption) => (
+                <button
+                    key={centroOption}
+                    type="button"
+                    onClick={() => onChange(centroOption)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                        centro === centroOption
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    }`}
+                    aria-pressed={centro === centroOption}
+                >
+                    {centroOption}
+                </button>
+            ))}
+        </div>
+    );
 }
 
 const parseCargosFilter = (filterStr?: string): string[] => {
@@ -147,10 +175,11 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [search, setSearch] = useState<string>(filters.search || '');
     const [formulasAbiertas, setFormulasAbiertas] = useState<boolean>(false);
     const [podioVisible, setPodioVisible] = useState<boolean>(true);
+    const [showColPicker, setShowColPicker] = useState(false);
     const [estado] = useState<string>(filters.estado || 'todos');
     const [selectedCargos, setSelectedCargos] = useState<string[]>(parseCargosFilter(filters.cargo));
-    const [centro, setCentro] = useState<'UC' | 'UD'>(
-        filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : 'UD'
+    const [centro, setCentro] = useState<'UC' | 'UD' | null>(
+        filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : null
     );
 
     // Paginación
@@ -171,12 +200,12 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             { key: 'epp',            label: 'EPP (17,5%)',            pilar: 'SEGURIDAD' },
             { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
         ]
-        : [
+        : centro === 'UD' ? [
             { key: 'aci',            label: '% ACI (10%)',            pilar: 'SEGURIDAD' },
             { key: 'owd',            label: '% OWD Ruta (15%)',       pilar: 'SEGURIDAD' },
             { key: 'calificaciones', label: '% Calificaciones (10%)', pilar: 'SEGURIDAD' },
             { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
-        ];
+        ] : [];
 
     const columnasGente: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
         ? [
@@ -184,12 +213,12 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             { key: 'llegadas_tarde',  label: 'Llegadas Tarde (7,5%)',   pilar: 'GENTE' },
             { key: 'res_gente',       label: 'Resultado Gente',         pilar: 'GENTE' },
         ]
-        : [
+        : centro === 'UC' ? [
             { key: 'dpo',             label: '% DPO Academy (5%)',      pilar: 'GENTE' },
             { key: 'ausentismo',      label: '% Ausentismo (5%)',       pilar: 'GENTE' },
             { key: 'marcaciones',     label: '% Malas Marcaciones (5%)',pilar: 'GENTE' },
             { key: 'res_gente',       label: 'Resultado Gente',         pilar: 'GENTE' },
-        ];
+        ] : [];
 
     const COLUMNAS_DEF: { key: ColKey; label: string; pilar: string }[] = [
         ...columnasSeguridad,
@@ -208,7 +237,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const columnStorageKey = (centroDestino: 'UC' | 'UD') => centroDestino === 'UD'
         ? 'plan-premiacion:cols-visibles:UD:gente-manual-v1'
         : 'plan-premiacion:cols-visibles:UC';
-    const STORAGE_KEY = columnStorageKey(centro);
+    const STORAGE_KEY = centro ? columnStorageKey(centro) : null;
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
     const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
@@ -233,10 +262,14 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         return new Set(defaultKeys);
     };
 
-    const [colsVisibles, setColsVisibles] = useState<Set<ColKey>>(() => readVisibleColumns(centro));
+    const [colsVisibles, setColsVisibles] = useState<Set<ColKey>>(() =>
+        centro ? readVisibleColumns(centro) : new Set<ColKey>()
+    );
 
     useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify([...colsVisibles]));
+        if (STORAGE_KEY) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify([...colsVisibles]));
+        }
     }, [colsVisibles, STORAGE_KEY]);
 
     const toggleCol = (key: ColKey) => {
@@ -324,6 +357,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const handleCentroChange = (newCentro: 'UC' | 'UD') => {
         if (newCentro === centro) return;
         setCentro(newCentro);
+        setShowColPicker(false);
         setColsVisibles(readVisibleColumns(newCentro));
         setSelectedCargos([]);
         setSearch('');
@@ -408,6 +442,30 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         cargoParam ? `&cargo=${encodeURIComponent(cargoParam)}` : '',
     ].join('');
 
+    if (!centro) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="Plan Premiación - Módulo Gente" />
+
+                <div className="p-6">
+                    <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm">
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                                    Plan Premiación
+                                </h1>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Selecciona UC o UD para consultar la información de ese centro.
+                                </p>
+                            </div>
+                            <CentroSelector centro={centro} onChange={handleCentroChange} />
+                        </div>
+                    </div>
+                </div>
+            </AppLayout>
+        );
+    }
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Plan Premiación - Módulo Gente" />
@@ -434,65 +492,65 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                         <div className="flex flex-col gap-2 items-end shrink-0">
                             {/* Botones de acción */}
                             <div className="flex flex-wrap items-center gap-2">
-                                <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
-                                    {(['UC', 'UD'] as const).map((centroOption) => (
-                                        <button
-                                            key={centroOption}
-                                            type="button"
-                                            onClick={() => handleCentroChange(centroOption)}
-                                            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
-                                                centro === centroOption
-                                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
-                                            }`}
-                                            aria-pressed={centro === centroOption}
-                                        >
-                                            {centroOption}
-                                        </button>
-                                    ))}
-                                </div>
+                                <CentroSelector centro={centro} onChange={handleCentroChange} />
                                 {/* Selector de columnas */}
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/30 gap-1.5"
-                                        >
-                                            <ChevronDown className="h-3.5 w-3.5" />
-                                            <span className="hidden sm:inline">Columnas</span>
-                                            <span className="sm:hidden">Cols.</span>
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-60 max-h-96 overflow-y-auto">
-                                        <DropdownMenuLabel className="text-xs">Mostrar / ocultar columnas</DropdownMenuLabel>
-                                        <DropdownMenuSeparator />
-                                        {['SEGURIDAD', 'GENTE', 'REPARTO', 'FLOTA', 'TOTAL'].map(pilar => (
-                                            <div key={pilar}>
-                                                <DropdownMenuLabel className="text-[10px] font-bold text-foreground py-1">{pilar}</DropdownMenuLabel>
-                                                {COLUMNAS_DEF.filter(c => c.pilar === pilar).map(col => (
-                                                    <DropdownMenuCheckboxItem
-                                                        key={col.key}
-                                                        checked={cv(col.key)}
-                                                        onCheckedChange={() => toggleCol(col.key)}
-                                                        className="text-xs"
+                                <div className="relative">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setShowColPicker((visible) => !visible)}
+                                        aria-expanded={showColPicker}
+                                        aria-label={`Ver columnas de ${centro}`}
+                                        className="h-8 text-xs text-green-700 border-green-300 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/30"
+                                    >
+                                        Ver
+                                    </Button>
+                                    {showColPicker && (
+                                        <>
+                                            <div className="fixed inset-0 z-40" aria-hidden="true" onClick={() => setShowColPicker(false)} />
+                                            <div className="absolute right-0 left-0 sm:left-auto sm:w-72 top-full mt-1 z-50 bg-card border rounded-lg shadow-md p-3 w-full sm:w-72 max-h-[60vh] sm:max-h-[70vh] overflow-y-auto">
+                                                <p className="text-xs font-semibold text-muted-foreground mb-2">
+                                                    Mostrar / ocultar columnas ({centro})
+                                                </p>
+                                                <div className="space-y-1">
+                                                    {['SEGURIDAD', 'GENTE', 'REPARTO', 'FLOTA', 'TOTAL'].map((pilar) => {
+                                                        const columnasPilar = COLUMNAS_DEF.filter((col) => col.pilar === pilar);
+                                                        if (columnasPilar.length === 0) return null;
+
+                                                        return (
+                                                            <div key={pilar}>
+                                                                <p className="text-[10px] font-bold text-foreground py-1">{pilar}</p>
+                                                                {columnasPilar.map((col) => (
+                                                                    <label
+                                                                        key={col.key}
+                                                                        className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer rounded px-1 py-0.5 hover:bg-muted/60"
+                                                                    >
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={cv(col.key)}
+                                                                            onChange={() => toggleCol(col.key)}
+                                                                            className="h-3.5 w-3.5 accent-emerald-600"
+                                                                        />
+                                                                        <span className="truncate">{col.label}</span>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <div className="border-t mt-2 pt-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setColsVisibles(new Set(allKeys))}
+                                                        className="w-full rounded text-[11px] text-foreground hover:text-foreground underline text-center py-0.5 transition-colors"
                                                     >
-                                                        {col.label}
-                                                    </DropdownMenuCheckboxItem>
-                                                ))}
-                                                <DropdownMenuSeparator />
+                                                        Mostrar todas
+                                                    </button>
+                                                </div>
                                             </div>
-                                        ))}
-                                        <div className="px-2 py-1">
-                                            <button
-                                                onClick={() => setColsVisibles(new Set(allKeys))}
-                                                className="w-full rounded text-[11px] text-foreground hover:text-foreground underline text-center py-0.5 transition-colors"
-                                            >
-                                                Mostrar todas
-                                            </button>
-                                        </div>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                        </>
+                                    )}
+                                </div>
 
                                 {/* Exportar */}
                                 <Button

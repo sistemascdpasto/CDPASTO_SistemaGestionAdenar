@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reparto;
 
 use App\Models\GeovictoriaAsistencia;
+use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\AlertaVelocidadCurva;
 use App\Models\Reparto\ChecklistVehiculo;
 use App\Models\Reparto\EventosTripulacion;
@@ -150,7 +151,7 @@ class EventosTripulacionController
                     'fecha'  => Carbon::parse($m->fecha)->format('Y-m-d'),
                     'centro' => $m->centro ?? '',
                 ])
-                ->unique('fecha')
+                ->unique(fn ($planeacion) => $planeacion['fecha'].'|'.strtoupper($planeacion['centro']))
                 ->values(),
             'flash' => session()->only(['success', 'error', 'warning']),
         ]);
@@ -387,6 +388,7 @@ class EventosTripulacionController
         $request->validate([
             'archivo'          => 'required|file|mimes:xlsx,xls,csv|max:20480',
             'fecha_planeacion' => 'required|date_format:Y-m-d',
+            'centro_plan'      => ['sometimes', 'string', 'in:UC,UD'],
         ], [
             'archivo.required'             => 'Debes seleccionar un archivo.',
             'archivo.mimes'                => 'El archivo debe ser Excel (.xlsx, .xls) o CSV.',
@@ -396,18 +398,18 @@ class EventosTripulacionController
         ]);
 
         $fechaPlaneacion = $request->input('fecha_planeacion');
+        $centroPlaneacion = $request->input('centro_plan');
 
         try {
-            $modulacion = Modulacion::with('items')
-                ->whereDate('fecha', $fechaPlaneacion)
-                ->firstOr(fn () => throw new DomainException(
-                    "❌ No existe ninguna planeación registrada para la fecha {$fechaPlaneacion}."
-                ));
+            $modulacion = $this->findPlaneacionForDate($fechaPlaneacion, $centroPlaneacion)
+                ?? throw new DomainException(
+                    "❌ No existe una planeación".($centroPlaneacion ? " del centro {$centroPlaneacion}" : '')." para la fecha {$fechaPlaneacion}."
+                );
 
             $diaKey = Carbon::parse($modulacion->fecha)->format('Y-m-d');
             [$planeacionIdx, $docsEnPlaneacion, $placasPorDoc] = $this->buildPlaneacionIndex($modulacion);
 
-            Log::info("[EventosTripulacion::store] Planeación {$diaKey} — ítems con cruce posible: " . count($planeacionIdx));
+            Log::info("[EventosTripulacion::store] Planeación {$diaKey} ({$modulacion->centro}) — ítems con cruce posible: " . count($planeacionIdx));
 
             $colaboradores = $this->loadColaboradores();
             $existentes    = $this->loadExistingKeys($diaKey);
@@ -508,6 +510,45 @@ class EventosTripulacionController
             Log::error('[EventosTripulacion] Error importando: ' . $e->getMessage());
             return back()->with('error', '❌ Error al procesar el archivo: ' . $e->getMessage());
         }
+    }
+
+    private function findPlaneacionForDate(string $fecha, ?string $centro): ?Modulacion
+    {
+        $query = Modulacion::with('items')->whereDate('fecha', $fecha);
+
+        if ($centro) {
+            $modulacion = (clone $query)->where('centro', $centro)->first();
+            if ($modulacion) {
+                return $modulacion;
+            }
+
+            $placasCentro = Vehiculo::query()
+                ->where('centro', $centro)
+                ->pluck('placa')
+                ->map(fn ($placa) => strtoupper(trim((string) $placa)))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($placasCentro === []) {
+                return null;
+            }
+
+            return (clone $query)
+                ->whereNull('centro')
+                ->whereHas('items', fn ($items) => $items->whereIn(DB::raw('UPPER(placa)'), $placasCentro))
+                ->first();
+        }
+
+        $planeaciones = $query->get();
+        if ($planeaciones->count() > 1) {
+            throw new DomainException(
+                "❌ Hay más de una planeación para la fecha {$fecha}. Selecciona UC o UD antes de importar."
+            );
+        }
+
+        return $planeaciones->first();
     }
 
     // ── Pasos de store ───────────────────────────────────────────────────────
@@ -796,19 +837,25 @@ class EventosTripulacionController
      * Si existe una planeación para la fecha indicada (por defecto hoy),
      * pre-pobla una fila por cada par placa/doc_transporte único.
      */
-    public function downloadTemplate(Request $request): HttpResponse|StreamedResponse
+    public function downloadTemplate(Request $request): HttpResponse|StreamedResponse|RedirectResponse
     {
         // Fecha: parámetro ?fecha=YYYY-MM-DD, si no se pasa usa hoy
         $fecha = $request->query('fecha');
         if (!$fecha || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
             $fecha = Carbon::today()->toDateString();
         }
+        $validated = $request->validate([
+            'centro_plan' => ['sometimes', 'string', 'in:UC,UD'],
+        ]);
+        $centro = $validated['centro_plan'] ?? null;
 
         // Obtener pares únicos placa / doc_transporte de la planeación del día
         $filas = collect();
-        $modulacion = Modulacion::with('items')
-            ->whereDate('fecha', $fecha)
-            ->first();
+        try {
+            $modulacion = $this->findPlaneacionForDate($fecha, $centro);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         if ($modulacion) {
             $filas = $modulacion->items
@@ -880,7 +927,8 @@ class EventosTripulacionController
         }
 
         $writer   = new Xlsx($spreadsheet);
-        $filename = "plantilla_eventos_{$fecha}.xlsx";
+        $sufijoCentro = $centro ? '_'.strtolower($centro) : '';
+        $filename = "plantilla_eventos_{$fecha}{$sufijoCentro}.xlsx";
 
         return response()->streamDownload(
             fn () => $writer->save('php://output'),
