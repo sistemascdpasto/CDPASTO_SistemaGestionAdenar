@@ -64,13 +64,14 @@ class CompensacionVariableDiariaImportService
         $mesNombre  = self::MESES_ES[$mes] ?? "Mes {$mes}";
         $periodo    = "{$mesNombre} {$anio}";
 
-        // ── Lookup colaboradores (una sola query, solo nombre) ────────────────
+        // ── Lookup colaboradores (una sola query, nombre + cargo oficial) ───────
         $colaboradores = Colaborador::whereNotNull('cedula')
             ->where('cedula', '!=', '')
-            ->get(['cedula', 'nombres', 'apellidos'])
+            ->get(['cedula', 'nombres', 'apellidos', 'cargo'])
             ->mapWithKeys(fn($c) => [
                 trim((string) $c->cedula) => [
                     'nombre' => trim(trim((string)($c->nombres ?? '')) . ' ' . trim((string)($c->apellidos ?? ''))),
+                    'cargo'  => mb_strtoupper(trim((string)($c->cargo ?? '')), 'UTF-8'),
                 ]
             ])
             ->toArray();
@@ -123,16 +124,16 @@ class CompensacionVariableDiariaImportService
                 // Nombre: tabla colaboradores (nombre oficial) > evento
                 $nombreCompleto = $colaboradores[$cedula]['nombre'] ?? $evento->nombre ?? null;
 
-                // Cargo: siempre viene de la planeación (guardado en eventos_tripulacion).
-                // El Excel nunca trae cargo y nunca vendrá vacío.
-                $cargo = (string) $evento->cargo;
-
-                // ── Valor diario según cargo ───────────────────────────────────
-                // Se lee de la tabla cargos (campo valor_cvd). Ambos lados se
-                // normalizan a MAYÚSCULAS. El cargo del evento puede llegar como
-                // "conductor", "CONDUCTOR", etc. — siempre se busca coincidencia
-                // exacta contra los nombres de la tabla cargos.
-                $cargoUpper = mb_strtoupper(trim($cargo), 'UTF-8');
+                // Cargo: se usa el cargo oficial del colaborador (tabla colaboradores)
+                // porque el evento puede traer variantes como "CONDUCTOR DE REPARTO"
+                // mientras que en colaboradores siempre está el nombre canónico, ej: "CONDUCTOR".
+                // Si el colaborador no existe en la tabla, se usa el cargo del evento como fallback.
+                $cargoUpper = $colaboradores[$cedula]['cargo'] ?? null;
+                if (!$cargoUpper) {
+                    $cargoUpper = mb_strtoupper(trim((string) $evento->cargo), 'UTF-8');
+                }
+                // cargo para guardar en el registro (se muestra en la tabla)
+                $cargo = $cargoUpper ?: (string) $evento->cargo;
                 $valorMensual = $valorCvdPorCargo[$cargoUpper] ?? null;
                 $valorXDia = $valorMensual !== null && $valorMensual > 0
                     ? round($valorMensual / 26, 2)
