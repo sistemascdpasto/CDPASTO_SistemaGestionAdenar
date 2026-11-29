@@ -234,14 +234,6 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     // Toggle manual de ausentismo
     const handleToggleAusentismo = () => {
         if (!puede_editar) return;
-        if (centro === 'UC') {
-            router.post(
-                '/modules/gente/plan-premiacion/toggle-gente',
-                { colaborador_id: colaborador.id, mes, anio, centro, tipo: 'ausentismo' },
-                { preserveScroll: true }
-            );
-            return;
-        }
         router.post(
             '/modules/gente/plan-premiacion/toggle-ausentismo',
             { colaborador_id: colaborador.id, mes, anio, centro },
@@ -250,7 +242,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     };
 
     const handleToggleLlegadasTarde = () => {
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puede_editar || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-gente',
             { colaborador_id: colaborador.id, mes, anio, centro, tipo: 'llegadas_tarde' },
@@ -269,7 +261,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
 
     const getToggleMetrica = (metrica: Metrica) => {
         if (metrica.titulo === 'Ausentismo') return handleToggleAusentismo;
-        if (centro === 'UC' && metrica.titulo === 'Llegadas Tarde') return handleToggleLlegadasTarde;
+        if (centro === 'UD' && metrica.titulo === 'Llegadas Tarde') return handleToggleLlegadasTarde;
         if (centro === 'UD' && metrica.titulo === 'Pausas Activas') return () => handleToggleSeguridad('pausas_activas');
         if (centro === 'UD' && metrica.titulo === 'EPP') return () => handleToggleSeguridad('epp');
         return undefined;

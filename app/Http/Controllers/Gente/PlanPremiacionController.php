@@ -698,7 +698,7 @@ class PlanPremiacionController extends Controller
             $resultadoLabel = "{$resultadoVal}%";
 
             // Resultado Gente (15 pts)
-            if ($centro === 'UC') {
+            if ($centro === 'UD') {
                 $resultadoAsistenciaVal = round(
                     (($porcentajeAusentismo >= 100) ? 7.5 : 0)
                     + (($porcentajeLlegadasTarde >= 100) ? 7.5 : 0),
@@ -863,7 +863,7 @@ class PlanPremiacionController extends Controller
 
         $mN = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
         $sheet->setCellValue('A1', "Plan Premiación — {$mN[$mes]} {$anio}");
-        $sheet->mergeCells('A1:R1');
+        $sheet->mergeCells('A1:S1');
         $sheet->getStyle('A1')->applyFromArray([
             'font'      => ['bold'=>true,'size'=>13,'color'=>['rgb'=>'FFFFFF']],
             'fill'      => ['fillType'=>'solid','startColor'=>['rgb'=>$colores['header']]],
@@ -873,15 +873,15 @@ class PlanPremiacionController extends Controller
 
         // Fila 2: grupos de pilares
         $pilarCols = [
-            'C'=>['C','D','E','F'], 'G'=>['G','H','I'],
-            'J'=>['J','K','L','M','N'], 'O'=>['O','P','Q'], 'R'=>['R'],
+            'C'=>['C','D','E','F'], 'G'=>['G','H','I','J'],
+            'K'=>['K','L','M','N','O'], 'P'=>['P','Q','R'], 'S'=>['S'],
         ];
         $grupos = [
             ['col'=>'C','label'=>'SEGURIDAD  35%','color'=>'059669'],
             ['col'=>'G','label'=>'GENTE  15%',    'color'=>'D97706'],
-            ['col'=>'J','label'=>'REPARTO  35%',  'color'=>'E11D48'],
-            ['col'=>'O','label'=>'FLOTA  15%',    'color'=>'2563EB'],
-            ['col'=>'R','label'=>'TOTAL  100%',   'color'=>'7C3AED'],
+            ['col'=>'K','label'=>'REPARTO  35%',  'color'=>'E11D48'],
+            ['col'=>'P','label'=>'FLOTA  15%',    'color'=>'2563EB'],
+            ['col'=>'S','label'=>'TOTAL  100%',   'color'=>'7C3AED'],
         ];
         foreach ($grupos as $g) {
             $cols   = $pilarCols[$g['col']];
@@ -901,17 +901,17 @@ class PlanPremiacionController extends Controller
         $subHeaders = [
             'A'=>'Cédula', 'B'=>'Colaborador / Cargo',
             'C'=>'% ACI (10%)', 'D'=>'% OWD Ruta (15%)', 'E'=>'% Calificaciones (10%)', 'F'=>'Resultado Seg.',
-            'G'=>'Ausentismo (7,5%)', 'H'=>'Llegadas Tarde (7,5%)', 'I'=>'Resultado Gente',
-            'J'=>'% Rechazos (11%)', 'K'=>'% SAC (8%)', 'L'=>'% Ad. Tiempo (8%)', 'M'=>'RMD (8%)', 'N'=>'Resultado Rep.',
-            'O'=>'% CL Pre (7.5%)', 'P'=>'% CL Post (7.5%)', 'Q'=>'Resultado Flota',
-            'R'=>'TOTAL 100%',
+            'G'=>'% DPO (5%)', 'H'=>'% Aus. (5%)', 'I'=>'% Marc. (5%)', 'J'=>'Resultado Gente',
+            'K'=>'% Rechazos (11%)', 'L'=>'% SAC (8%)', 'M'=>'% Ad. Tiempo (8%)', 'N'=>'RMD (8%)', 'O'=>'Resultado Rep.',
+            'P'=>'% CL Pre (7.5%)', 'Q'=>'% CL Post (7.5%)', 'R'=>'Resultado Flota',
+            'S'=>'TOTAL 100%',
         ];
         $pilarBg = [
             'C'=>$colores['seguridad'],'D'=>$colores['seguridad'],'E'=>$colores['seguridad'],'F'=>$colores['seguridad'],
-            'G'=>$colores['gente'],    'H'=>$colores['gente'],    'I'=>$colores['gente'],
-            'J'=>$colores['reparto'],  'K'=>$colores['reparto'],  'L'=>$colores['reparto'],  'M'=>$colores['reparto'],  'N'=>$colores['reparto'],
-            'O'=>$colores['flota'],    'P'=>$colores['flota'],    'Q'=>$colores['flota'],
-            'R'=>$colores['total'],
+            'G'=>$colores['gente'],    'H'=>$colores['gente'],    'I'=>$colores['gente'],    'J'=>$colores['gente'],
+            'K'=>$colores['reparto'],  'L'=>$colores['reparto'],  'M'=>$colores['reparto'],  'N'=>$colores['reparto'],  'O'=>$colores['reparto'],
+            'P'=>$colores['flota'],    'Q'=>$colores['flota'],    'R'=>$colores['flota'],
+            'S'=>$colores['total'],
         ];
         foreach ($subHeaders as $col => $label) {
             $sheet->setCellValue($col.'3', $label);
@@ -925,7 +925,7 @@ class PlanPremiacionController extends Controller
         }
         $sheet->getRowDimension(3)->setRowHeight(30);
 
-        $anchos = ['A'=>14,'B'=>30,'C'=>12,'D'=>13,'E'=>14,'F'=>12,'G'=>16,'H'=>18,'I'=>14,'J'=>12,'K'=>10,'L'=>15,'M'=>10,'N'=>12,'O'=>13,'P'=>13,'Q'=>13,'R'=>12];
+        $anchos = ['A'=>14,'B'=>30,'C'=>12,'D'=>13,'E'=>14,'F'=>12,'G'=>12,'H'=>12,'I'=>12,'J'=>14,'K'=>12,'L'=>10,'M'=>15,'N'=>10,'O'=>12,'P'=>13,'Q'=>13,'R'=>13,'S'=>12];
         foreach ($anchos as $col => $ancho) {
             $sheet->getColumnDimension($col)->setWidth($ancho);
         }
@@ -948,18 +948,19 @@ class PlanPremiacionController extends Controller
                 'D' => $na($c['porcentaje_owd_ruta']),
                 'E' => $na($c['promedio_calificaciones']),
                 'F' => $c['resultado'].'%',
-                'G' => $na($c['porcentaje_ausentismo']),
-                'H' => $c['porcentaje_llegadas_tarde_label'],
-                'I' => $c['resultado_asistencia'].'%',
-                'J' => $na($c['porcentaje_rechazos']),
-                'K' => $c['porcentaje_sac'].'%',
-                'L' => $na($c['porcentaje_adherencia_tiempo']),
-                'M' => $c['promedio_rmd'] !== null ? (string) $c['promedio_rmd'] : 'N/A',
-                'N' => $c['resultado_reparto'].'%',
-                'O' => $na($c['porcentaje_checklist_pre']),
-                'P' => $na($c['porcentaje_checklist_post']),
-                'Q' => $c['resultado_flota'] !== null ? $c['resultado_flota'].'%' : 'N/A',
-                'R' => $c['calificacion_total'].'%',
+                'G' => $c['porcentaje_dpo'].'%',
+                'H' => $na($c['porcentaje_ausentismo']),
+                'I' => $c['porcentaje_malas_marcaciones'].'%',
+                'J' => $c['resultado_asistencia'].'%',
+                'K' => $na($c['porcentaje_rechazos']),
+                'L' => $c['porcentaje_sac'].'%',
+                'M' => $na($c['porcentaje_adherencia_tiempo']),
+                'N' => $c['promedio_rmd'] !== null ? (string) $c['promedio_rmd'] : 'N/A',
+                'O' => $c['resultado_reparto'].'%',
+                'P' => $na($c['porcentaje_checklist_pre']),
+                'Q' => $na($c['porcentaje_checklist_post']),
+                'R' => $c['resultado_flota'] !== null ? $c['resultado_flota'].'%' : 'N/A',
+                'S' => $c['calificacion_total'].'%',
             ];
 
             foreach ($datos as $col => $val) {
@@ -979,14 +980,14 @@ class PlanPremiacionController extends Controller
                 'En Progreso'    => 'D97706',
                 default          => 'E11D48',
             };
-            $sheet->getStyle('R'.$fila)->getFont()->getColor()->setRGB($colorEstado);
-            $sheet->getStyle('R'.$fila)->getFont()->setBold(true);
+            $sheet->getStyle('S'.$fila)->getFont()->getColor()->setRGB($colorEstado);
+            $sheet->getStyle('S'.$fila)->getFont()->setBold(true);
             $sheet->getRowDimension($fila)->setRowHeight(16);
             $fila++;
         }
 
         $sheet->freezePane('C4');
-        $sheet->setAutoFilter('A3:R3');
+        $sheet->setAutoFilter('A3:S3');
 
         $filename = "plan_premiacion_{$anio}_{$mes}.xlsx";
 
@@ -1001,7 +1002,7 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Exporta UD con sus dos indicadores manuales de Seguridad.
+     * Exporta UD con sus indicadores manuales de Seguridad y Gente.
      *
      * @param array<int, array<string, mixed>> $filas
      */
@@ -1022,17 +1023,17 @@ class PlanPremiacionController extends Controller
         $headers = [
             'Cédula', 'Colaborador / Cargo',
             'Pausas Activas (17,5%)', 'EPP (17,5%)', 'Resultado Seg.',
-            '% DPO (5%)', '% Aus. (5%)', '% Marc. (5%)', 'Resultado Gente',
+            'Ausentismo (7,5%)', 'Llegadas Tarde (7,5%)', 'Resultado Gente',
             '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
             '% CL Pre (7.5%)', '% CL Post (7.5%)', 'Resultado Flota',
             'TOTAL 100%',
         ];
         $groupStyles = [
             ['start' => 3, 'end' => 5, 'label' => 'SEGURIDAD  35%', 'color' => '059669', 'fill' => $colores['seguridad']],
-            ['start' => 6, 'end' => 9, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
-            ['start' => 10, 'end' => 14, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
-            ['start' => 15, 'end' => 17, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
-            ['start' => 18, 'end' => 18, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
+            ['start' => 6, 'end' => 8, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
+            ['start' => 9, 'end' => 13, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
+            ['start' => 14, 'end' => 16, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
+            ['start' => 17, 'end' => 17, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
         ];
 
         $columnName = fn (int $index): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
@@ -1066,13 +1067,13 @@ class PlanPremiacionController extends Controller
         ]);
         $sheet->getRowDimension(2)->setRowHeight(18);
 
-        $widths = [14, 30, 20, 14, 14, 14, 16, 15, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
+        $widths = [14, 30, 20, 14, 14, 16, 18, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
         $pillarFills = array_merge(
             array_fill(0, 2, 'E2E8F0'),
             array_fill(2, 3, $colores['seguridad']),
-            array_fill(5, 4, $colores['gente']),
-            array_fill(9, 5, $colores['reparto']),
-            array_fill(14, 3, $colores['flota']),
+            array_fill(5, 3, $colores['gente']),
+            array_fill(8, 5, $colores['reparto']),
+            array_fill(13, 3, $colores['flota']),
             [$colores['total']]
         );
         foreach ($headers as $index => $label) {
@@ -1098,9 +1099,8 @@ class PlanPremiacionController extends Controller
                 $colaborador['porcentaje_pausas_activas_label'],
                 $colaborador['porcentaje_epp_label'],
                 $colaborador['resultado_label'],
-                $colaborador['porcentaje_dpo'].'%',
                 $na($colaborador['porcentaje_ausentismo']),
-                $colaborador['porcentaje_malas_marcaciones'].'%',
+                $colaborador['porcentaje_llegadas_tarde_label'],
                 $colaborador['resultado_asistencia'].'%',
                 $na($colaborador['porcentaje_rechazos']),
                 $colaborador['porcentaje_sac'].'%',
@@ -1318,7 +1318,7 @@ class PlanPremiacionController extends Controller
         $clPreAprobado  = $manualCheck ? (bool)$manualCheck->cl_pre : true;
         $clPostAprobado = $manualCheck ? (bool)$manualCheck->cl_post : true;
 
-        // ── Ausentismo manual, con estado independiente para UC ───────────
+        // ── Ausentismo manual, con estado independiente por centro ────────
         $ausentismoAprobado = $centro === 'UD'
             ? (bool) ($manualCheck?->ausentismo_ud_ok ?? true)
             : ($manualCheck ? (bool) $manualCheck->ausentismo_ok : true);
@@ -1375,7 +1375,7 @@ class PlanPremiacionController extends Controller
                 'owd'            => ['valor' => $owdRuta, 'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 15, 'emoji' => '✅', 'titulo' => 'OWD Ruta', 'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
                 'calificaciones' => ['valor' => $promedioCalif, 'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones', 'meta_desc' => 'Promedio de notas por módulo'],
             ];
-        $metricasGente = $centro === 'UC'
+        $metricasGente = $centro === 'UD'
             ? [
                 'ausentismo' => [
                     'valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%',
@@ -1576,7 +1576,7 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Alterna Ausentismo o Llegadas Tarde de UC, con ambos estados iniciando en 100%.
+     * Alterna Llegadas Tarde de UD, iniciando en 100%.
      * POST /modules/gente/plan-premiacion/toggle-gente
      */
     public function toggleGente(Request $request): \Illuminate\Http\RedirectResponse
@@ -1587,15 +1587,15 @@ class PlanPremiacionController extends Controller
             'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
-            'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
-            'centro'         => ['required', 'string', 'in:UC'],
+            'tipo'           => ['required', 'string', 'in:llegadas_tarde'],
+            'centro'         => ['required', 'string', 'in:UD'],
         ]);
         if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
             return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UC');
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UD');
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1611,7 +1611,7 @@ class PlanPremiacionController extends Controller
             ]
         );
 
-        $field = $validated['tipo'] === 'ausentismo' ? 'ausentismo_ok' : 'llegadas_tarde_ok';
+        $field = 'llegadas_tarde_ok';
         $record->{$field} = ! $record->{$field};
         $record->updated_by = $request->user()?->id;
         $record->save();
