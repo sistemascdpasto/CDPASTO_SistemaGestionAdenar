@@ -8,6 +8,8 @@ use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\EvaluacionOwd;
 use App\Models\Seguridad\EvaluacionOwdPregunta;
 use App\Models\User;
+use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -623,5 +625,135 @@ class PlanPremiacionTest extends TestCase
             ->has('colaboradores', 1)
             ->where('colaboradores.0.cargo', 'CONDUCTOR')
         );
+    }
+
+    public function test_plan_premiacion_no_mezcla_cargo_entre_uc_y_ud(): void
+    {
+        $user = $this->genteUser();
+
+        Colaborador::create([
+            'cedula' => '10000003',
+            'nombres' => 'Carlos',
+            'apellidos' => 'Uc',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        Colaborador::create([
+            'cedula' => '10000004',
+            'nombres' => 'Ana',
+            'apellidos' => 'Ud',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+
+        $responseUc = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+            'centro' => 'UC',
+            'cargo' => 'CONDUCTOR',
+        ]));
+
+        $responseUc->assertOk();
+        $responseUc->assertInertia(fn ($page) => $page
+            ->component('gente/plan-premiacion/index')
+            ->has('colaboradores', 1)
+            ->where('filters.centro', 'UC')
+            ->where('filters.cargo', 'CONDUCTOR')
+            ->where('colaboradores.0.apellidos', 'Uc')
+        );
+
+        $responseUd = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+            'centro' => 'UD',
+            'cargo' => 'CONDUCTOR',
+        ]));
+
+        $responseUd->assertOk();
+        $responseUd->assertInertia(fn ($page) => $page
+            ->component('gente/plan-premiacion/index')
+            ->has('colaboradores', 1)
+            ->where('filters.centro', 'UD')
+            ->where('filters.cargo', 'CONDUCTOR')
+            ->where('colaboradores.0.apellidos', 'Ud')
+        );
+    }
+
+    public function test_plan_premiacion_divide_colaboradores_por_planeacion_y_cargo(): void
+    {
+        $user = $this->genteUser();
+
+        $conductorUc = Colaborador::create([
+            'cedula' => '20000001',
+            'nombres' => 'Laura',
+            'apellidos' => 'UC',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+
+        $conductorUd = Colaborador::create([
+            'cedula' => '20000002',
+            'nombres' => 'Luis',
+            'apellidos' => 'UD',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+
+        $modulacionUc = Modulacion::create([
+            'fecha' => '2026-09-15',
+            'centro' => 'UC',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacionUc->id,
+            'placa' => 'UC-001',
+            'colaborador_id' => $conductorUc->id,
+            'cedula' => $conductorUc->cedula,
+            'nombres' => $conductorUc->nombres,
+            'cargo' => 'CONDUCTOR',
+        ]);
+
+        $modulacionUd = Modulacion::create([
+            'fecha' => '2026-09-16',
+            'centro' => 'UD',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacionUd->id,
+            'placa' => 'UD-001',
+            'colaborador_id' => $conductorUd->id,
+            'cedula' => $conductorUd->cedula,
+            'nombres' => $conductorUd->nombres,
+            'cargo' => 'CONDUCTOR',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UC',
+                'cargo' => 'CONDUCTOR',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('gente/plan-premiacion/index')
+                ->has('colaboradores', 1)
+                ->where('colaboradores.0.cedula', '20000001')
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UD',
+                'cargo' => 'CONDUCTOR',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('gente/plan-premiacion/index')
+                ->has('colaboradores', 1)
+                ->where('colaboradores.0.cedula', '20000002')
+            );
     }
 }

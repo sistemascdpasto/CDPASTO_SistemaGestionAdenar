@@ -28,6 +28,85 @@ class PlanPremiacionController extends Controller
         return in_array($centro, ['UC', 'UD'], true) ? $centro : 'UD';
     }
 
+    private function colaboradoresDelCentroReparto(int $mes, int $anio, string $centro): array
+    {
+        $ids = [];
+        $cedulas = [];
+
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+        $monthExpr = fn (string $col) => $isSqlite
+            ? DB::raw("cast(strftime('%m', {$col}) as integer)")
+            : DB::raw("MONTH({$col})");
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
+            $modulaciones = DB::table('modulaciones')
+                ->where('centro', $centro)
+                ->whereIn($monthExpr('fecha'), [$mes])
+                ->whereYear('fecha', $anio)
+                ->get(['id']);
+
+            if ($modulaciones->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasTable('modulacion_items')) {
+                $items = DB::table('modulacion_items')
+                    ->whereIn('modulacion_id', $modulaciones->pluck('id'))
+                    ->get(['colaborador_id', 'cedula', 'tripulacion']);
+
+                foreach ($items as $item) {
+                    if (! empty($item->colaborador_id)) {
+                        $ids[(int) $item->colaborador_id] = true;
+                    }
+                    if (! empty($item->cedula)) {
+                        $cedulas[$this->normalizarDocumento($item->cedula)] = true;
+                    }
+
+                    $tripulacion = json_decode((string) $item->tripulacion, true);
+                    if (is_array($tripulacion)) {
+                        foreach ($tripulacion as $miembro) {
+                            if (! is_array($miembro)) {
+                                continue;
+                            }
+                            if (! empty($miembro['colaborador_id'])) {
+                                $ids[(int) $miembro['colaborador_id']] = true;
+                            }
+                            if (! empty($miembro['cedula'])) {
+                                $cedulas[$this->normalizarDocumento($miembro['cedula'])] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('eventos_tripulacion')
+            && \Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
+            $eventos = DB::table('eventos_tripulacion')
+                ->whereMonth('fecha', $mes)
+                ->whereYear('fecha', $anio)
+                ->whereExists(function ($query) use ($centro) {
+                    $query->select(DB::raw(1))
+                        ->from('modulaciones')
+                        ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
+                        ->where('modulaciones.centro', $centro);
+                })
+                ->get(['documento']);
+
+            foreach ($eventos as $evento) {
+                if (! empty($evento->documento)) {
+                    $cedulas[$this->normalizarDocumento($evento->documento)] = true;
+                }
+            }
+        }
+
+        return [
+            'ids' => array_keys($ids),
+            'cedulas' => array_keys($cedulas),
+        ];
+    }
+
+    private function normalizarDocumento($documento): string
+    {
+        return preg_replace('/[^A-Za-z0-9]/', '', mb_strtoupper(trim((string) $documento), 'UTF-8')) ?? '';
+    }
+
     public function index(Request $request): Response
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
@@ -38,25 +117,46 @@ class PlanPremiacionController extends Controller
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
         $centro = $this->centroSeleccionado($request);
 
-        $cargosDisponibles = Colaborador::query()
-            ->where('is_active', true)
-            ->whereRaw("LOWER(TRIM(area)) = 'operativa'")
-            ->where(function ($query) use ($centro) {
-                $query->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
-                if ($centro === 'UD') {
-                    $query->orWhereNull('centro');
-                }
-            })
-            ->whereNotNull('cargo')
-            ->where('cargo', '!=', '')
-            ->distinct()
+        ['todosCalculados' => $todosCatalogo, 'totalAcisMes' => $totalAcisMes] =
+            $this->buildFilasFinales($mes, $anio, '', '', $mesesChecklistStr, $centro);
+
+        $todosCalculados = $todosCatalogo;
+
+        if ($search !== '') {
+            $busqueda = mb_strtolower($search, 'UTF-8');
+            $todosCalculados = $todosCalculados->filter(function ($row) use ($busqueda) {
+                return str_contains(mb_strtolower((string) ($row['nombre_completo'] ?? ''), 'UTF-8'), $busqueda)
+                    || str_contains(mb_strtolower((string) ($row['cedula'] ?? ''), 'UTF-8'), $busqueda)
+                    || str_contains(mb_strtolower((string) ($row['cargo'] ?? ''), 'UTF-8'), $busqueda)
+                    || str_contains(mb_strtolower((string) ($row['area'] ?? ''), 'UTF-8'), $busqueda);
+            })->values();
+        }
+
+        if ($filtroCargo !== '') {
+            $cargosFiltrados = array_values(array_filter(
+                array_map(
+                    fn ($cargo) => mb_strtoupper(trim($cargo), 'UTF-8'),
+                    explode(',', $filtroCargo)
+                ),
+                fn ($cargo) => $cargo !== '' && $cargo !== 'TODOS'
+            ));
+
+            if (! empty($cargosFiltrados)) {
+                $todosCalculados = $todosCalculados->filter(function ($row) use ($cargosFiltrados) {
+                    $cargo = mb_strtoupper(trim((string) ($row['cargo'] ?? '')), 'UTF-8');
+                    return in_array($cargo, $cargosFiltrados, true);
+                })->values();
+            }
+        }
+
+        $cargosDisponibles = $todosCatalogo
             ->pluck('cargo')
+            ->filter(fn ($cargo) => $cargo !== null && trim((string) $cargo) !== '')
+            ->map(fn ($cargo) => mb_strtoupper(trim((string) $cargo), 'UTF-8'))
+            ->unique()
             ->sort()
             ->values()
             ->toArray();
-
-        ['todosCalculados' => $todosCalculados, 'totalAcisMes' => $totalAcisMes] =
-            $this->buildFilasFinales($mes, $anio, $search, $filtroCargo, $mesesChecklistStr, $centro);
 
         $totalPoblacion        = $todosCalculados->count();
         $cumplenMetaCount      = $todosCalculados->where('cumple', true)->count();
@@ -139,16 +239,14 @@ class PlanPremiacionController extends Controller
         $queryColaboradores = Colaborador::query()
             ->where('is_active', true)
             ->whereRaw("LOWER(TRIM(area)) = 'operativa'")
-            ->where(function ($query) use ($centro) {
-                $query->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
-                if ($centro === 'UD') {
-                    $query->orWhereNull('centro');
-                }
-            })
             ->select(['id', 'cedula', 'nombres', 'apellidos', 'cargo', 'area', 'centro', 'codigo_qr_skap', 'imagen']);
 
         if (!empty($cargosSeleccionados)) {
-            $queryColaboradores->whereIn('cargo', $cargosSeleccionados);
+            $queryColaboradores->where(function ($query) use ($cargosSeleccionados) {
+                foreach ($cargosSeleccionados as $cargo) {
+                    $query->orWhereRaw("UPPER(TRIM(cargo)) = ?", [$cargo]);
+                }
+            });
         }
 
         if ($search !== '') {
@@ -163,7 +261,43 @@ class PlanPremiacionController extends Controller
             });
         }
 
-        $colaboradores = $queryColaboradores->get();
+        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
+        $evidenciaOtroCentro = $this->colaboradoresDelCentroReparto(
+            $mes,
+            $anio,
+            $centro === 'UC' ? 'UD' : 'UC'
+        );
+
+        $idsCentro = array_fill_keys($evidenciaCentro['ids'], true);
+        $cedulasCentro = array_fill_keys($evidenciaCentro['cedulas'], true);
+        $idsOtroCentro = array_fill_keys($evidenciaOtroCentro['ids'], true);
+        $cedulasOtroCentro = array_fill_keys($evidenciaOtroCentro['cedulas'], true);
+
+        $colaboradores = $queryColaboradores->get()->filter(function ($colaborador) use (
+            $centro,
+            $idsCentro,
+            $cedulasCentro,
+            $idsOtroCentro,
+            $cedulasOtroCentro
+        ) {
+            $centroAsignado = strtoupper(trim((string) $colaborador->centro));
+            if ($centroAsignado !== '') {
+                return $centroAsignado === $centro;
+            }
+
+            $cedula = $this->normalizarDocumento($colaborador->cedula);
+            $enEsteCentro = isset($idsCentro[$colaborador->id]) || ($cedula !== '' && isset($cedulasCentro[$cedula]));
+            $enOtroCentro = isset($idsOtroCentro[$colaborador->id]) || ($cedula !== '' && isset($cedulasOtroCentro[$cedula]));
+
+            if ($enEsteCentro) {
+                return true;
+            }
+            if ($enOtroCentro) {
+                return false;
+            }
+
+            return $centro === 'UD';
+        })->values();
 
         $isSqlite   = DB::connection()->getDriverName() === 'sqlite';
         $monthExpr  = fn (string $col) => $isSqlite
@@ -203,6 +337,12 @@ class PlanPremiacionController extends Controller
         // 4. Calificaciones
         $promediosCalificaciones = DB::table('colaborador_calificaciones')
             ->whereNotNull('nota_modulo')
+            ->where(function ($q) use ($centro) {
+                $q->whereRaw("UPPER(TRIM(centro_distribucion)) = ?", [$centro]);
+                if ($centro === 'UD') {
+                    $q->orWhereNull('centro_distribucion');
+                }
+            })
             ->select('identificacion', DB::raw('AVG(nota_modulo) as promedio_nota'))
             ->groupBy('identificacion')
             ->pluck('promedio_nota', 'identificacion');
@@ -217,6 +357,12 @@ class PlanPremiacionController extends Controller
         $registrosDpo = DB::table('dpo_academy')
             ->whereIn('mes', $mesesSeleccionados)
             ->where('anio', $anio)
+            ->where(function ($q) use ($centro) {
+                $q->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
+                if ($centro === 'UD') {
+                    $q->orWhereNull('centro');
+                }
+            })
             ->select(['colaborador_id', 'qr_safety', 'nombre'])
             ->get();
 
@@ -232,6 +378,12 @@ class PlanPremiacionController extends Controller
         $correccionesQuery = DB::table('correcciones_marcaciones')
             ->whereIn($monthExpr('fecha'), $mesesSeleccionados)
             ->whereYear('fecha', $anio)
+            ->where(function ($q) use ($centro) {
+                $q->whereRaw("UPPER(TRIM(centro_costo)) = ?", [$centro]);
+                if ($centro === 'UD') {
+                    $q->orWhereNull('centro_costo');
+                }
+            })
             ->get(['identificacion', 'nombre_completo']);
 
         $malasMarcacionesIdentificacionesSet = [];
@@ -242,11 +394,29 @@ class PlanPremiacionController extends Controller
         }
 
         // 8. Eventos Tripulación — solo datos del período
+        $hayPlaneacionesCentro = false;
+        if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
+            $hayPlaneacionesCentro = DB::table('modulaciones')
+                ->where('centro', $centro)
+                ->whereIn($monthExpr('fecha'), $mesesChecklist)
+                ->whereYear('fecha', $anio)
+                ->exists();
+        }
+
         $eventosTripulacionRaw = DB::table('eventos_tripulacion')
             ->when(
                 !empty($mesesChecklist),
                 fn ($q) => $q->whereIn($monthExpr('fecha'), $mesesChecklist)->whereYear('fecha', $anio),
                 fn ($q) => $q->whereYear('fecha', $anio)
+            )
+            ->when(
+                $hayPlaneacionesCentro,
+                fn ($q) => $q->whereExists(function ($sub) use ($centro) {
+                    $sub->select(DB::raw(1))
+                        ->from('modulaciones')
+                        ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
+                        ->where('modulaciones.centro', $centro);
+                })
             )
             ->get(['documento','nombre','rechazos','adherencia_tiempo','rmd','adherencia_checklist_pre','adherencia_checklist_post']);
 
@@ -753,9 +923,15 @@ class PlanPremiacionController extends Controller
         $centro = $this->centroSeleccionado($request);
 
         $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
+        $cedulaCentro = $this->normalizarDocumento($colaborador->cedula);
+        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
+            || ($cedulaCentro !== '' && in_array($cedulaCentro, $evidenciaCentro['cedulas'], true));
+
         if (
             ($centroColaborador !== '' && $centroColaborador !== $centro)
-            || ($centroColaborador === '' && $centro !== 'UD')
+            || ($centroColaborador === '' && $centro !== 'UD' && ! $pertenecePorReparto)
+            || ($centroColaborador === '' && $centro === 'UD' && $pertenecePorReparto === false && count($evidenciaCentro['ids']) > 0)
         ) {
             abort(404);
         }
