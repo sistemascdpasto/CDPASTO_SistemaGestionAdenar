@@ -13,10 +13,11 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { CheckCircle2, ChevronDown, Download, Filter, Medal, Search, ShieldCheck, Trophy, UserRound, Users, X } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -173,6 +174,8 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [mes, setMes] = useState<number>(filters.mes || new Date().getMonth() + 1);
     const [anio, setAnio] = useState<number>(filters.anio || new Date().getFullYear());
     const [search, setSearch] = useState<string>(filters.search || '');
+    const debouncedSearch = useDebouncedValue(search);
+    const isFirstSearch = useRef(true);
     const [formulasAbiertas, setFormulasAbiertas] = useState<boolean>(false);
     const [podioVisible, setPodioVisible] = useState<boolean>(true);
     const [showColPicker, setShowColPicker] = useState(false);
@@ -234,7 +237,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
 
-    const columnStorageKey = (centroDestino: 'UC' | 'UD') => `plan-premiacion:cols-visibles:${centroDestino}:v2`;
+    const columnStorageKey = (centroDestino: 'UC' | 'UD') => `plan-premiacion:cols-visibles:${centroDestino}:v3`;
     const STORAGE_KEY = centro ? columnStorageKey(centro) : null;
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
@@ -243,7 +246,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             ? ['pausas_activas', 'epp', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
             : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
         const defaultKeys: ColKey[] = centroDestino === 'UD'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total']
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'res_reparto', 'res_flota', 'total']
             : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'res_flota', 'total'];
 
         try {
@@ -299,7 +302,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const paginatedColabs = colaboradores.slice((safePage - 1) * pageSize, safePage * pageSize);
 
 
-    const handleFilter = (newMes = mes, newAnio = anio, newSearch = search, newEstado = estado, newCargos = selectedCargos, newCentro = centro) => {
+    const handleFilter = (newMes = mes, newAnio = anio, newSearch = search, newEstado = estado, newCargos = selectedCargos, newCentro = centro, preserveState = false) => {
         setCurrentPage(1);
         const cargoParam = newCargos.length > 0 ? newCargos.join(',') : '';
         router.get(
@@ -313,14 +316,21 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 meses_checklist: String(newMes),
                 centro: newCentro,
             },
-            { preserveState: false, replace: true },
+            { preserveState, replace: true },
         );
     };
 
+    useEffect(() => {
+        if (isFirstSearch.current) {
+            isFirstSearch.current = false;
+            return;
+        }
+        handleFilter(mes, anio, debouncedSearch, estado, selectedCargos, centro, true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch]);
+
     const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const val = e.target.value;
-        setSearch(val);
-        handleFilter(mes, anio, val, estado, selectedCargos);
+        setSearch(e.target.value);
     };
 
     const handleMesChange = (val: string) => {
@@ -440,30 +450,6 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         cargoParam ? `&cargo=${encodeURIComponent(cargoParam)}` : '',
     ].join('');
 
-    if (!centro) {
-        return (
-            <AppLayout breadcrumbs={breadcrumbs}>
-                <Head title="Plan Premiación - Módulo Gente" />
-
-                <div className="p-6">
-                    <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm">
-                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                                    Plan Premiación
-                                </h1>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Selecciona UC o UD para consultar la información de ese centro.
-                                </p>
-                            </div>
-                            <CentroSelector centro={centro} onChange={handleCentroChange} />
-                        </div>
-                    </div>
-                </div>
-            </AppLayout>
-        );
-    }
-
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Plan Premiación - Módulo Gente" />
@@ -497,11 +483,12 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         variant="outline"
                                         size="sm"
                                         onClick={() => setShowColPicker((visible) => !visible)}
+                                        disabled={!centro}
                                         aria-expanded={showColPicker}
-                                        aria-label={`Ver columnas de ${centro}`}
+                                        aria-label={centro ? `Columnas de ${centro}` : 'Selecciona UC o UD para ver las columnas'}
                                         className="h-8 text-xs text-green-700 border-green-300 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/30"
                                     >
-                                        Ver
+                                        Columnas
                                     </Button>
                                     {showColPicker && (
                                         <>
@@ -551,24 +538,27 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                 </div>
 
                                 {/* Exportar */}
-                                <Button
-                                    asChild
-                                    size="sm"
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/30"
-                                    variant="outline"
-                                >
-                                    <a href={exportUrl} target="_blank" rel="noopener noreferrer">
-                                        <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
-                                        <span className="hidden sm:inline">Exportar Excel</span>
-                                        <span className="sm:hidden">Exp.</span>
-                                    </a>
-                                </Button>
+                                {centro && (
+                                    <Button
+                                        asChild
+                                        size="sm"
+                                        className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/30"
+                                        variant="outline"
+                                    >
+                                        <a href={exportUrl} target="_blank" rel="noopener noreferrer">
+                                            <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
+                                            <span className="hidden sm:inline">Exportar Excel</span>
+                                            <span className="sm:hidden">Exp.</span>
+                                        </a>
+                                    </Button>
+                                )}
                             </div>
 
                             {/* Botón fórmulas */}
                             <button
                                 type="button"
                                 onClick={() => setFormulasAbiertas(v => !v)}
+                                disabled={!centro}
                                 className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 transition-colors"
                             >
                                 <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${formulasAbiertas ? 'rotate-180' : ''}`} />
@@ -579,7 +569,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 </div>
 
                 {/* ── Fórmulas de cálculo ───────────────────────────────────────── */}
-                {formulasAbiertas && (
+                {centro && formulasAbiertas && (
                     <div className="rounded-2xl border border-border/70 bg-card shadow-sm overflow-hidden text-[11px]">
                         <table className="w-full">
                             <thead className="sticky top-0 bg-muted dark:bg-muted/80 z-10">
@@ -839,7 +829,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 })()}
 
                 {/* Gráfico de Barras del Mes */}
-                <GraficoBarrasMes colaboradores={colaboradores} mes={mes} anio={anio} />
+                {centro && <GraficoBarrasMes colaboradores={colaboradores} mes={mes} anio={anio} />}
 
                 {/* Tabla Principal */}
                 <Card>
@@ -942,7 +932,9 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                     {colaboradores.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={2 + colsVisibles.size} className="py-8 text-center text-foreground">
-                                                No se encontraron colaboradores para el filtro seleccionado.
+                                                {centro
+                                                    ? 'No se encontraron colaboradores para el filtro seleccionado.'
+                                                    : 'Selecciona UC o UD para cargar los datos.'}
                                             </TableCell>
                                         </TableRow>
                                     ) : (
