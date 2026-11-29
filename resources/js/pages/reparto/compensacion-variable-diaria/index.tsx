@@ -153,6 +153,7 @@ interface FiltrosReales {
     placa?: string | string[];
     transporte?: string | string[];
     rr?: string | string[];
+    centro_plan?: string;
 }
 
 function formatCurrency(amount: number): string {
@@ -762,6 +763,9 @@ export default function CompensacionVariableDiariaIndex() {
         placa: parseFilterArray(filters.placa),
         transporte: parseFilterArray(filters.transporte),
     });
+    const [centroPlan, setCentroPlan] = useState<'UC' | 'UD' | ''>(
+        (filters.centro_plan === 'UC' || filters.centro_plan === 'UD') ? filters.centro_plan as 'UC' | 'UD' : ''
+    );
     const filtersKey = JSON.stringify(filters);
     useEffect(() => {
         setFormFilters(prev => ({
@@ -786,6 +790,7 @@ export default function CompensacionVariableDiariaIndex() {
                 cleanParams[k] = String(v);
             }
         });
+        if (centroPlan) cleanParams['centro_plan'] = centroPlan;
         router.get(route('reparto.compensacion-variable-diaria.index'), cleanParams, {
             preserveState: true, preserveScroll: true, replace: true,
         });
@@ -797,6 +802,7 @@ export default function CompensacionVariableDiariaIndex() {
             cargo: [], cedula: [], nombre_completo: [], placa: [], transporte: [],
         };
         setFormFilters(vacio);
+        setCentroPlan('');
         router.get(route('reparto.compensacion-variable-diaria.index'), {}, { preserveState: true, preserveScroll: true, replace: true });
     };
 

@@ -9,6 +9,7 @@ use App\Services\Reparto\CompensacionVariableDiariaImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -61,6 +62,20 @@ class CompensacionVariableDiariaController extends Controller
         }
         if ($request->has('rr')) {
             $this->filterMultiSelect($query, 'rr', $request->input('rr'));
+        }
+
+        // Filtro por centro de planeación (UC / UD):
+        // restringe a registros cuya fecha tenga una modulación del centro solicitado.
+        if ($request->filled('centro_plan')) {
+            $centro = strtoupper(trim((string) $request->input('centro_plan')));
+            if (in_array($centro, ['UC', 'UD'], true)) {
+                $query->whereExists(function ($sub) use ($centro) {
+                    $sub->select(DB::raw(1))
+                        ->from('modulaciones')
+                        ->where('modulaciones.centro', $centro)
+                        ->whereRaw('DATE(modulaciones.fecha) = DATE(compensaciones_variables_diarias.fecha)');
+                });
+            }
         }
     }
 
