@@ -501,7 +501,7 @@ class PlanPremiacionController extends Controller
             $checklistPrePorDocumento, $checklistPrePorNombre,
             $checklistPostPorDocumento, $checklistPostPorNombre,
             $sacPorColaboradorId, $sacPorResponsable,
-            $checklistsManuales, $normStr
+            $checklistsManuales, $normStr, $centro
         ) {
             $aciRealizadas = (int) ($conteosPorColaborador[$colaborador->id] ?? 0);
             $porcentaje    = min(100.0, round(($aciRealizadas / self::META_BASE) * 100, 1));
@@ -618,13 +618,19 @@ class PlanPremiacionController extends Controller
             }
 
             // Resultado Seguridad (35 pts)
-            $calAci            = min((float) $porcentaje, 100) / 100;
-            $calOwd            = $porcentajeOwdRuta      !== null ? min((float) $porcentajeOwdRuta, 100)      / 100 : null;
-            $calCapacitaciones = $promedioCalificacion   !== null ? min((float) $promedioCalificacion, 100)   / 100 : null;
-            $pesoAci = 10; $pesoOwd = 15; $pesoCal = 10;
-            $puntosSeg  = ($calAci * $pesoAci) + ($calOwd !== null ? $calOwd * $pesoOwd : 0) + ($calCapacitaciones !== null ? $calCapacitaciones * $pesoCal : 0);
-            $pesoMaxSeg = $pesoAci + ($calOwd !== null ? $pesoOwd : 0) + ($calCapacitaciones !== null ? $pesoCal : 0);
-            $resultadoVal   = $pesoMaxSeg > 0 ? round(($puntosSeg / $pesoMaxSeg) * 35, 1) : 0.0;
+            $pausasActivasOk = (bool) ($manualCheck?->pausas_activas_ok ?? false);
+            $eppOk = (bool) ($manualCheck?->epp_ok ?? false);
+            if ($centro === 'UC') {
+                $resultadoVal = round(($pausasActivasOk ? 17.5 : 0) + ($eppOk ? 17.5 : 0), 1);
+            } else {
+                $calAci            = min((float) $porcentaje, 100) / 100;
+                $calOwd            = $porcentajeOwdRuta      !== null ? min((float) $porcentajeOwdRuta, 100)      / 100 : null;
+                $calCapacitaciones = $promedioCalificacion   !== null ? min((float) $promedioCalificacion, 100)   / 100 : null;
+                $pesoAci = 10; $pesoOwd = 15; $pesoCal = 10;
+                $puntosSeg  = ($calAci * $pesoAci) + ($calOwd !== null ? $calOwd * $pesoOwd : 0) + ($calCapacitaciones !== null ? $calCapacitaciones * $pesoCal : 0);
+                $pesoMaxSeg = $pesoAci + ($calOwd !== null ? $pesoOwd : 0) + ($calCapacitaciones !== null ? $pesoCal : 0);
+                $resultadoVal = $pesoMaxSeg > 0 ? round(($puntosSeg / $pesoMaxSeg) * 35, 1) : 0.0;
+            }
             $resultadoLabel = "{$resultadoVal}%";
 
             // Resultado Gente (15 pts)
@@ -703,6 +709,10 @@ class PlanPremiacionController extends Controller
                 'promedio_calificaciones_label'=> $promedioCalificacionLabel,
                 'resultado'                    => $resultadoVal,
                 'resultado_label'              => $resultadoLabel,
+                'porcentaje_pausas_activas'    => $pausasActivasOk ? 100.0 : 0.0,
+                'porcentaje_pausas_activas_label' => $pausasActivasOk ? '100%' : '0%',
+                'porcentaje_epp'               => $eppOk ? 100.0 : 0.0,
+                'porcentaje_epp_label'         => $eppOk ? '100%' : '0%',
                 'porcentaje_dpo'               => $porcentajeDpo,
                 'porcentaje_dpo_label'         => $porcentajeDpoLabel,
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
@@ -757,6 +767,10 @@ class PlanPremiacionController extends Controller
 
         // Mismo orden que la vista: mayor calificación total primero
         $filas = $todosCalculados->sortByDesc('calificacion_total')->values()->all();
+
+        if ($centro === 'UC') {
+            return $this->exportarUc($filas, $mes, $anio);
+        }
 
         // ── Construir el libro Excel ──────────────────────────────────────────
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -913,6 +927,157 @@ class PlanPremiacionController extends Controller
     }
 
     /**
+     * Exporta UC con sus dos indicadores manuales de Seguridad.
+     *
+     * @param array<int, array<string, mixed>> $filas
+     */
+    private function exportarUc(array $filas, int $mes, int $anio): StreamedResponse
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Plan Premiación');
+
+        $colores = [
+            'seguridad' => 'D1FAE5',
+            'gente'     => 'FEF3C7',
+            'reparto'   => 'FFE4E6',
+            'flota'     => 'DBEAFE',
+            'total'     => 'EDE9FE',
+            'header'    => '1E293B',
+        ];
+        $headers = [
+            'Cédula', 'Colaborador / Cargo',
+            'Pausas Activas (17,5%)', 'EPP (17,5%)', 'Resultado Seg.',
+            '% DPO Academy (5%)', '% Ausentismo (5%)', '% Malas Marc. (5%)', 'Resultado Gente',
+            '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
+            '% CL Pre (7.5%)', '% CL Post (7.5%)', 'Resultado Flota',
+            'TOTAL 100%',
+        ];
+        $groupStyles = [
+            ['start' => 3, 'end' => 5, 'label' => 'SEGURIDAD  35%', 'color' => '059669', 'fill' => $colores['seguridad']],
+            ['start' => 6, 'end' => 9, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
+            ['start' => 10, 'end' => 14, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
+            ['start' => 15, 'end' => 17, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
+            ['start' => 18, 'end' => 18, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
+        ];
+
+        $columnName = fn (int $index): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
+        $lastColumn = $columnName(count($headers));
+        $meses = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        $sheet->setCellValue('A1', "Plan Premiación — {$meses[$mes]} {$anio}");
+        $sheet->mergeCells("A1:{$lastColumn}1");
+        $sheet->getStyle("A1:{$lastColumn}1")->applyFromArray([
+            'font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => $colores['header']]],
+            'alignment' => ['horizontal' => 'center'],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(22);
+
+        foreach ($groupStyles as $group) {
+            $start = $columnName($group['start']);
+            $end = $columnName($group['end']);
+            $range = "{$start}2:{$end}2";
+            if ($group['start'] !== $group['end']) {
+                $sheet->mergeCells($range);
+            }
+            $sheet->setCellValue("{$start}2", $group['label']);
+            $sheet->getStyle($range)->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 9],
+                'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => $group['color']]],
+                'alignment' => ['horizontal' => 'center', 'vertical' => 'center'],
+            ]);
+        }
+        $sheet->getStyle('A2:B2')->applyFromArray([
+            'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => $colores['header']]],
+        ]);
+        $sheet->getRowDimension(2)->setRowHeight(18);
+
+        $widths = [14, 30, 20, 14, 14, 14, 16, 15, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
+        $pillarFills = array_merge(
+            array_fill(0, 2, 'E2E8F0'),
+            array_fill(2, 3, $colores['seguridad']),
+            array_fill(5, 4, $colores['gente']),
+            array_fill(9, 5, $colores['reparto']),
+            array_fill(14, 3, $colores['flota']),
+            [$colores['total']]
+        );
+        foreach ($headers as $index => $label) {
+            $column = $columnName($index + 1);
+            $fill = $pillarFills[$index] ?? 'E2E8F0';
+            $sheet->setCellValue("{$column}3", $label);
+            $sheet->getStyle("{$column}3")->applyFromArray([
+                'font' => ['bold' => true, 'size' => 8],
+                'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => $fill]],
+                'alignment' => ['horizontal' => 'center', 'vertical' => 'center', 'wrapText' => true],
+                'borders' => ['allBorders' => ['borderStyle' => 'thin', 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getColumnDimension($column)->setWidth($widths[$index]);
+        }
+        $sheet->getRowDimension(3)->setRowHeight(30);
+
+        $na = fn ($value) => $value !== null ? $value.'%' : 'N/A';
+        foreach ($filas as $index => $colaborador) {
+            $row = $index + 4;
+            $datos = [
+                $colaborador['cedula'],
+                $colaborador['nombre_completo'].' - '.($colaborador['cargo'] ?? 'Sin cargo'),
+                $colaborador['porcentaje_pausas_activas_label'],
+                $colaborador['porcentaje_epp_label'],
+                $colaborador['resultado_label'],
+                $colaborador['porcentaje_dpo'].'%',
+                $na($colaborador['porcentaje_ausentismo']),
+                $colaborador['porcentaje_malas_marcaciones'].'%',
+                $colaborador['resultado_asistencia'].'%',
+                $na($colaborador['porcentaje_rechazos']),
+                $colaborador['porcentaje_sac'].'%',
+                $na($colaborador['porcentaje_adherencia_tiempo']),
+                $colaborador['promedio_rmd'] !== null ? (string) $colaborador['promedio_rmd'] : 'N/A',
+                $colaborador['resultado_reparto'].'%',
+                $na($colaborador['porcentaje_checklist_pre']),
+                $na($colaborador['porcentaje_checklist_post']),
+                $colaborador['resultado_flota'] !== null ? $colaborador['resultado_flota'].'%' : 'N/A',
+                $colaborador['calificacion_total'].'%',
+            ];
+
+            foreach ($datos as $indexCol => $value) {
+                $column = $columnName($indexCol + 1);
+                $style = ['borders' => ['allBorders' => ['borderStyle' => 'thin', 'color' => ['rgb' => 'E2E8F0']]]];
+                if ($indexCol >= 2) {
+                    $style['fill'] = ['fillType' => 'solid', 'startColor' => ['rgb' => $pillarFills[$indexCol]]];
+                }
+                $sheet->setCellValue("{$column}{$row}", $value);
+                $sheet->getStyle("{$column}{$row}")->applyFromArray($style);
+            }
+            if ($row % 2 === 0) {
+                $sheet->getStyle("A{$row}:B{$row}")->applyFromArray([
+                    'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => 'F8FAFC']],
+                ]);
+            }
+            $sheet->getStyle("{$lastColumn}{$row}")->getFont()->getColor()->setRGB(
+                match ($colaborador['estado']) {
+                    'meta_alcanzada' => '059669',
+                    'en_progreso' => 'D97706',
+                    default => 'E11D48',
+                }
+            );
+            $sheet->getStyle("{$lastColumn}{$row}")->getFont()->setBold(true);
+            $sheet->getRowDimension($row)->setRowHeight(16);
+        }
+
+        $sheet->freezePane('C4');
+        $sheet->setAutoFilter("A3:{$lastColumn}3");
+        $filename = "plan_premiacion_{$anio}_{$mes}.xlsx";
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
      * Vista de detalle del plan premiación para un colaborador específico.
      * GET /modules/gente/plan-premiacion/{colaborador}?mes=X&anio=Y
      */
@@ -921,6 +1086,10 @@ class PlanPremiacionController extends Controller
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
         $centro = $this->centroSeleccionado($request);
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+        $monthExpr = fn (string $column) => $isSqlite
+            ? DB::raw("cast(strftime('%m', {$column}) as integer)")
+            : DB::raw("MONTH({$column})");
 
         $centroColaborador = strtoupper(trim((string) $colaborador->centro));
         $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
@@ -1062,11 +1231,27 @@ class PlanPremiacionController extends Controller
             ->count();
 
         // ── Armar métricas por pilar ──────────────────────────────────────
-        $metricas = [
-            // SEGURIDAD
-            'aci'            => ['valor' => $porcentajeAci, 'label' => "{$porcentajeAci}%", 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🛡️', 'titulo' => 'ACI', 'meta_desc' => '(Realizadas ÷ 32) × 100'],
-            'owd'            => ['valor' => $owdRuta, 'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 15, 'emoji' => '✅', 'titulo' => 'OWD Ruta', 'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
-            'calificaciones' => ['valor' => $promedioCalif, 'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones', 'meta_desc' => 'Promedio de notas por módulo'],
+        $metricasSeguridad = $centro === 'UC'
+            ? [
+                'pausas_activas' => [
+                    'valor' => ($manualCheck?->pausas_activas_ok ?? false) ? 100.0 : 0.0,
+                    'label' => ($manualCheck?->pausas_activas_ok ?? false) ? '100%' : '0%',
+                    'pilar' => 'Seguridad', 'peso' => 17.5, 'emoji' => '🧘', 'titulo' => 'Pausas Activas',
+                    'meta_desc' => 'Manual · Default 0%',
+                ],
+                'epp' => [
+                    'valor' => ($manualCheck?->epp_ok ?? false) ? 100.0 : 0.0,
+                    'label' => ($manualCheck?->epp_ok ?? false) ? '100%' : '0%',
+                    'pilar' => 'Seguridad', 'peso' => 17.5, 'emoji' => '🦺', 'titulo' => 'EPP',
+                    'meta_desc' => 'Manual · Default 0%',
+                ],
+            ]
+            : [
+                'aci'            => ['valor' => $porcentajeAci, 'label' => "{$porcentajeAci}%", 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🛡️', 'titulo' => 'ACI', 'meta_desc' => '(Realizadas ÷ 32) × 100'],
+                'owd'            => ['valor' => $owdRuta, 'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 15, 'emoji' => '✅', 'titulo' => 'OWD Ruta', 'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
+                'calificaciones' => ['valor' => $promedioCalif, 'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones', 'meta_desc' => 'Promedio de notas por módulo'],
+            ];
+        $metricas = array_merge($metricasSeguridad, [
             // GENTE
             'dpo'            => ['valor' => $estaEnDpo ? 0.0 : 100.0, 'label' => $estaEnDpo ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO Academy', 'meta_desc' => 'Sin registro = 100% | En listado = 0%'],
             'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
@@ -1089,7 +1274,7 @@ class PlanPremiacionController extends Controller
                 'pilar'    => 'Flota', 'peso' => 7.5, 'emoji' => '🏁', 'titulo' => 'Checklist Post',
                 'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
             ],
-        ];
+        ]);
 
         // Meses disponibles para el selector
         $mesesDisponibles = [];
@@ -1213,6 +1398,53 @@ class PlanPremiacionController extends Controller
 
         $record->ausentismo_ok = !$record->ausentismo_ok;
         $record->updated_by    = $request->user()?->id;
+        $record->save();
+
+        return back();
+    }
+
+    /**
+     * Alterna manualmente Pausas Activas o EPP para un colaborador de UC.
+     * POST /modules/gente/plan-premiacion/toggle-seguridad
+     */
+    public function toggleSeguridad(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes'            => ['required', 'integer', 'min:1', 'max:12'],
+            'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
+            'tipo'           => ['required', 'string', 'in:pausas_activas,epp'],
+            'centro'         => ['required', 'string', 'in:UC'],
+        ]);
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        $evidenciaCentro = $this->colaboradoresDelCentroReparto($validated['mes'], $validated['anio'], 'UC');
+        $cedula = $this->normalizarDocumento($colaborador->cedula);
+        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
+            || ($cedula !== '' && in_array($cedula, $evidenciaCentro['cedulas'], true));
+
+        if (
+            ($centroColaborador !== '' && $centroColaborador !== 'UC')
+            || ($centroColaborador === '' && ! $pertenecePorReparto)
+        ) {
+            abort(403);
+        }
+
+        $record = ChecklistPlanPremiacion::firstOrCreate(
+            [
+                'colaborador_id' => $validated['colaborador_id'],
+                'mes'            => $validated['mes'],
+                'anio'           => $validated['anio'],
+            ],
+            ['updated_by' => $request->user()?->id]
+        );
+
+        $field = $validated['tipo'].'_ok';
+        $record->{$field} = ! $record->{$field};
+        $record->updated_by = $request->user()?->id;
         $record->save();
 
         return back();

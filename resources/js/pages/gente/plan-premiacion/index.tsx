@@ -64,6 +64,10 @@ interface ColaboradorItem {
     promedio_calificaciones_label: string;
     resultado: number | null;
     resultado_label: string;
+    porcentaje_pausas_activas: number;
+    porcentaje_pausas_activas_label: string;
+    porcentaje_epp: number;
+    porcentaje_epp_label: string;
     porcentaje_dpo: number;
     porcentaje_dpo_label: string;
     porcentaje_ausentismo: number | null;
@@ -153,17 +157,27 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [_pageSizeInput, setPageSizeInput] = useState<string>('20');
 
     // Columnas visibles
-    type ColKey = 'aci' | 'owd' | 'calificaciones' | 'res_seguridad'
+    type ColKey = 'aci' | 'owd' | 'calificaciones' | 'pausas_activas' | 'epp' | 'res_seguridad'
                 | 'dpo' | 'ausentismo' | 'marcaciones' | 'res_gente'
                 | 'rechazos' | 'sac' | 'adherencia_tiempo' | 'rmd' | 'res_reparto'
                 | 'cl_pre' | 'cl_post' | 'res_flota'
                 | 'total';
 
+    const columnasSeguridad: { key: ColKey; label: string; pilar: string }[] = centro === 'UC'
+        ? [
+            { key: 'pausas_activas', label: 'Pausas Activas (17,5%)', pilar: 'SEGURIDAD' },
+            { key: 'epp',            label: 'EPP (17,5%)',            pilar: 'SEGURIDAD' },
+            { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
+        ]
+        : [
+            { key: 'aci',            label: '% ACI (10%)',            pilar: 'SEGURIDAD' },
+            { key: 'owd',            label: '% OWD Ruta (15%)',       pilar: 'SEGURIDAD' },
+            { key: 'calificaciones', label: '% Calificaciones (10%)', pilar: 'SEGURIDAD' },
+            { key: 'res_seguridad',  label: 'Resultado Seguridad',    pilar: 'SEGURIDAD' },
+        ];
+
     const COLUMNAS_DEF: { key: ColKey; label: string; pilar: string }[] = [
-        { key: 'aci',               label: '% ACI (10%)',                pilar: 'SEGURIDAD' },
-        { key: 'owd',               label: '% OWD Ruta (15%)',           pilar: 'SEGURIDAD' },
-        { key: 'calificaciones',    label: '% Calificaciones (10%)',     pilar: 'SEGURIDAD' },
-        { key: 'res_seguridad',     label: 'Resultado Seguridad',        pilar: 'SEGURIDAD' },
+        ...columnasSeguridad,
         { key: 'dpo',               label: '% DPO Academy (5%)',         pilar: 'GENTE' },
         { key: 'ausentismo',        label: '% Ausentismo (5%)',          pilar: 'GENTE' },
         { key: 'marcaciones',       label: '% Malas Marcaciones (5%)',   pilar: 'GENTE' },
@@ -179,35 +193,37 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
 
-    const STORAGE_KEY = 'plan-premiacion:cols-visibles';
+    const STORAGE_KEY = `plan-premiacion:cols-visibles:${centro}`;
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
-    // Columnas visibles la primera vez que alguien abre el módulo (sin
-    // preferencia guardada todavía). Con las 17 columnas de métricas a la
-    // vez la tabla generaba un scroll horizontal muy notorio; por defecto
-    // se deja solo el resultado de cada pilar + el total, y el detalle de
-    // cada métrica se activa desde el selector "Columnas".
-    const DEFAULT_VISIBLE_KEYS: ColKey[] = ['res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total'];
+    const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
+        const validKeys: ColKey[] = centroDestino === 'UC'
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
+        const defaultKeys: ColKey[] = centroDestino === 'UC'
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total']
+            : ['res_seguridad', 'res_gente', 'res_reparto', 'res_flota', 'total'];
 
-    const [colsVisibles, setColsVisibles] = useState<Set<ColKey>>(() => {
         try {
-            const stored = localStorage.getItem(STORAGE_KEY);
+            const stored = localStorage.getItem(`plan-premiacion:cols-visibles:${centroDestino}`)
+                ?? (centroDestino === 'UD' ? localStorage.getItem('plan-premiacion:cols-visibles') : null);
             if (stored) {
                 const parsed: ColKey[] = JSON.parse(stored);
-                // Filtrar claves inválidas por si el schema cambió
-                const valid = parsed.filter(k => allKeys.includes(k));
+                const valid = parsed.filter(k => validKeys.includes(k));
                 if (valid.length > 0) return new Set(valid);
             }
         } catch {
             // Si hay algún error de parseo, usar default
         }
 
-        return new Set(DEFAULT_VISIBLE_KEYS);
-    });
+        return new Set(defaultKeys);
+    };
+
+    const [colsVisibles, setColsVisibles] = useState<Set<ColKey>>(() => readVisibleColumns(centro));
 
     useEffect(() => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify([...colsVisibles]));
-    }, [colsVisibles]);
+    }, [colsVisibles, STORAGE_KEY]);
 
     const toggleCol = (key: ColKey) => {
         setColsVisibles(prev => {
@@ -224,7 +240,9 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const cv = (key: ColKey) => colsVisibles.has(key);
 
     // Recalcular colSpan de pilares según columnas visibles
-    const colSpanSeguridad = [cv('aci'), cv('owd'), cv('calificaciones'), cv('res_seguridad')].filter(Boolean).length;
+    const colSpanSeguridad = centro === 'UC'
+        ? [cv('pausas_activas'), cv('epp'), cv('res_seguridad')].filter(Boolean).length
+        : [cv('aci'), cv('owd'), cv('calificaciones'), cv('res_seguridad')].filter(Boolean).length;
     const colSpanGente     = [cv('dpo'), cv('ausentismo'), cv('marcaciones'), cv('res_gente')].filter(Boolean).length;
     const colSpanReparto   = [cv('rechazos'), cv('sac'), cv('adherencia_tiempo'), cv('rmd'), cv('res_reparto')].filter(Boolean).length;
     const colSpanFlota     = [cv('cl_pre'), cv('cl_post'), cv('res_flota')].filter(Boolean).length;
@@ -290,6 +308,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const handleCentroChange = (newCentro: 'UC' | 'UD') => {
         if (newCentro === centro) return;
         setCentro(newCentro);
+        setColsVisibles(readVisibleColumns(newCentro));
         setSelectedCargos([]);
         setSearch('');
         setCurrentPage(1);
@@ -323,6 +342,16 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 anio,
                 centro,
             },
+            { preserveScroll: true }
+        );
+    };
+
+    const handleToggleSeguridad = (colaboradorId: number, tipo: 'pausas_activas' | 'epp', e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!puede_editar || centro !== 'UC') return;
+        router.post(
+            '/modules/gente/plan-premiacion/toggle-seguridad',
+            { colaborador_id: colaboradorId, mes, anio, tipo, centro },
             { preserveScroll: true }
         );
     };
@@ -476,9 +505,18 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         <ShieldCheck className="h-3 w-3" /> Seguridad — 35 pts
                                     </td>
                                 </tr>
-                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">ACI</td><td className="px-3 py-1.5 text-center text-foreground">10%</td><td className="px-4 py-1.5 text-foreground">Realizadas ÷ 4 × 100</td></tr>
-                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">OWD Ruta</td><td className="px-3 py-1.5 text-center text-foreground">15%</td><td className="px-4 py-1.5 text-foreground">Sin NO OK = 100% | Con NO OK = 0%</td></tr>
-                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">Calificaciones</td><td className="px-3 py-1.5 text-center text-foreground">10%</td><td className="px-4 py-1.5 text-foreground">Promedio de notas por módulo</td></tr>
+                                {centro === 'UC' ? (
+                                    <>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">Pausas Activas</td><td className="px-3 py-1.5 text-center text-foreground">17,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 0% y cambia a 100%</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">EPP</td><td className="px-3 py-1.5 text-center text-foreground">17,5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 0% y cambia a 100%</td></tr>
+                                    </>
+                                ) : (
+                                    <>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">ACI</td><td className="px-3 py-1.5 text-center text-foreground">10%</td><td className="px-4 py-1.5 text-foreground">Realizadas ÷ 4 × 100</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">OWD Ruta</td><td className="px-3 py-1.5 text-center text-foreground">15%</td><td className="px-4 py-1.5 text-foreground">Sin NO OK = 100% | Con NO OK = 0%</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400">Calificaciones</td><td className="px-3 py-1.5 text-center text-foreground">10%</td><td className="px-4 py-1.5 text-foreground">Promedio de notas por módulo</td></tr>
+                                    </>
+                                )}
                                 <tr className="bg-amber-50/60 dark:bg-amber-950/20">
                                     <td colSpan={3} className="px-4 py-1.5 font-bold text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
                                         <Users className="h-3 w-3" /> Gente — 15 pts
@@ -777,6 +815,8 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
                                     {/* Fila 2: Subcolumnas de Métricas */}
                                     <TableRow className="border-b border-sidebar-border/70 bg-muted/40 text-[11px]">
+                                        {cv('pausas_activas') && <TableHead className="w-24 px-2 text-right bg-emerald-50/40 dark:bg-emerald-950/20 whitespace-nowrap">Pausas Activas <span className="text-emerald-600 font-bold">(17,5%)</span></TableHead>}
+                                        {cv('epp')            && <TableHead className="w-20 px-2 text-right bg-emerald-50/40 dark:bg-emerald-950/20 whitespace-nowrap">EPP <span className="text-emerald-600 font-bold">(17,5%)</span></TableHead>}
                                         {cv('aci')            && <TableHead className="w-20 px-2 text-right bg-emerald-50/40 dark:bg-emerald-950/20 whitespace-nowrap">% ACI <span className="text-emerald-600 font-bold">(10%)</span></TableHead>}
                                         {cv('owd')            && <TableHead className="w-20 px-2 text-right bg-emerald-50/40 dark:bg-emerald-950/20 whitespace-nowrap">% OWD <span className="text-emerald-600 font-bold">(15%)</span></TableHead>}
                                         {cv('calificaciones') && <TableHead className="w-20 px-2 text-right bg-emerald-50/40 dark:bg-emerald-950/20 whitespace-nowrap">% Calif. <span className="text-emerald-600 font-bold">(10%)</span></TableHead>}
@@ -820,6 +860,34 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 <TableCell className="text-foreground">
                                                     {colab.cargo}
                                                 </TableCell>
+
+                                                {cv('pausas_activas') && (
+                                                <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!puede_editar}
+                                                        onClick={(e) => handleToggleSeguridad(colab.id, 'pausas_activas', e)}
+                                                        title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_pausas_activas >= 100 ? '0%' : '100%'}` : undefined}
+                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                    >
+                                                        {colab.porcentaje_pausas_activas_label}
+                                                    </button>
+                                                </TableCell>
+                                                )}
+
+                                                {cv('epp') && (
+                                                <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!puede_editar}
+                                                        onClick={(e) => handleToggleSeguridad(colab.id, 'epp', e)}
+                                                        title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_epp >= 100 ? '0%' : '100%'}` : undefined}
+                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                    >
+                                                        {colab.porcentaje_epp_label}
+                                                    </button>
+                                                </TableCell>
+                                                )}
 
                                                 {/* % ACI */}
                                                 {cv('aci') && (

@@ -156,6 +156,10 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::post('plan-premiacion/toggle-ausentismo', [PlanPremiacionController::class, 'toggleAusentismo'])
             ->name('plan-premiacion.toggle-ausentismo');
 
+        // Plan Premiación UC — toggle manual de Pausas Activas y EPP
+        Route::post('plan-premiacion/toggle-seguridad', [PlanPremiacionController::class, 'toggleSeguridad'])
+            ->name('plan-premiacion.toggle-seguridad');
+
         // Seguimiento de Pruebas y Plan Padrino (7, 30 y 90 días)
         Route::get('plan-padrinos', [SeguimientoPruebasController::class, 'index'])
             ->name('plan-padrinos.index');

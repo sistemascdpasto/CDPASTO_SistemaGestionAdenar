@@ -594,6 +594,44 @@ class PlanPremiacionTest extends TestCase
         $this->assertStringContainsString('plan_premiacion_2026_9.xlsx', $response->headers->get('content-disposition'));
     }
 
+    public function test_plan_premiacion_exportar_uc_incluye_solo_las_dos_metricas_de_seguridad(): void
+    {
+        $user = $this->genteUser();
+        Colaborador::create([
+            'cedula' => '30000003',
+            'nombres' => 'Andrea',
+            'apellidos' => 'UC',
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('gente.plan-premiacion.exportar', [
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+        ]));
+
+        $response->assertOk();
+        $tempPath = tempnam(sys_get_temp_dir(), 'plan-premiacion-');
+        $this->assertNotFalse($tempPath);
+        file_put_contents($tempPath, $response->streamedContent());
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->load($tempPath);
+            $sheet = $spreadsheet->getActiveSheet();
+            $this->assertSame('Pausas Activas (17,5%)', $sheet->getCell('C3')->getValue());
+            $this->assertSame('EPP (17,5%)', $sheet->getCell('D3')->getValue());
+            $this->assertSame('Resultado Seg.', $sheet->getCell('E3')->getValue());
+            $this->assertSame('% DPO Academy (5%)', $sheet->getCell('F3')->getValue());
+            $this->assertSame('TOTAL 100%', $sheet->getCell('R3')->getValue());
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unlink($tempPath);
+        }
+    }
+
     public function test_plan_premiacion_filtra_por_cargo(): void
     {
         $user = $this->genteUser();
@@ -755,5 +793,128 @@ class PlanPremiacionTest extends TestCase
                 ->has('colaboradores', 1)
                 ->where('colaboradores.0.cedula', '20000002')
             );
+    }
+
+    public function test_seguridad_uc_inicia_en_cero_y_suma_17_5_por_cada_indicador_manual(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '30000001',
+            'nombres' => 'Camila',
+            'apellidos' => 'UC',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        for ($i = 1; $i <= 4; $i++) {
+            Aci::create([
+                'folio' => "UC-ACI-{$i}",
+                'colaborador_id' => $colab->id,
+                'fecha_incidente' => '2026-09-10',
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('gente/plan-premiacion/index')
+                ->where('colaboradores.0.resultado', fn ($value) => (float) $value === 0.0)
+                ->where('colaboradores.0.porcentaje_pausas_activas_label', '0%')
+                ->where('colaboradores.0.porcentaje_epp_label', '0%')
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.show', [
+                'colaborador' => $colab->id,
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UC',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('gente/plan-premiacion/show')
+                ->has('metricas.pausas_activas')
+                ->has('metricas.epp')
+                ->missing('metricas.aci')
+            );
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-seguridad'), [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'tipo' => 'pausas_activas',
+            'centro' => 'UC',
+        ])->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado', 17.5)
+                ->where('colaboradores.0.porcentaje_pausas_activas_label', '100%')
+                ->where('colaboradores.0.porcentaje_epp_label', '0%')
+            );
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-seguridad'), [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'tipo' => 'epp',
+            'centro' => 'UC',
+        ])->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado', fn ($value) => (float) $value === 35.0)
+                ->where('colaboradores.0.porcentaje_pausas_activas_label', '100%')
+                ->where('colaboradores.0.porcentaje_epp_label', '100%')
+            );
+    }
+
+    public function test_seguridad_ud_conserva_formula_actual_y_no_acepta_toggle_uc(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '30000002',
+            'nombres' => 'Daniel',
+            'apellidos' => 'UD',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        for ($i = 1; $i <= 4; $i++) {
+            Aci::create([
+                'folio' => "UD-ACI-{$i}",
+                'colaborador_id' => $colab->id,
+                'fecha_incidente' => '2026-09-10',
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UD']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado', 4.4)
+                ->where('colaboradores.0.porcentaje_pausas_activas_label', '0%')
+                ->where('colaboradores.0.porcentaje_epp_label', '0%')
+            );
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-seguridad'), [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'tipo' => 'epp',
+            'centro' => 'UD',
+        ])->assertRedirect();
+        $this->assertDatabaseMissing('checklist_plan_premiacion', [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+        ]);
     }
 }

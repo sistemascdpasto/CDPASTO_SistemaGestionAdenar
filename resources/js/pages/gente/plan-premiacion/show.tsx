@@ -139,8 +139,9 @@ function Barra({ pct, color }: { pct: number; color: string }) {
 function FilaMetrica({ metrica, onToggle, puedeEditar = false }: { metrica: Metrica; onToggle?: () => void; puedeEditar?: boolean }) {
     const esChecklist  = metrica.titulo === 'Checklist Pre' || metrica.titulo === 'Checklist Post';
     const esAusentismo = metrica.titulo === 'Ausentismo';
+    const esSeguridadManual = metrica.titulo === 'Pausas Activas' || metrica.titulo === 'EPP';
     const aprobado     = metrica.valor !== null && metrica.valor >= 100;
-    const cumple       = (esChecklist || esAusentismo) ? aprobado : (metrica.valor !== null && metrica.valor >= 95);
+    const cumple       = (esChecklist || esAusentismo || esSeguridadManual) ? aprobado : (metrica.valor !== null && metrica.valor >= 95);
     const PilarIcon    = PILAR_CONFIG[metrica.pilar].icon;
     return (
         <div className="flex items-start gap-3 py-3 border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
@@ -156,8 +157,7 @@ function FilaMetrica({ metrica, onToggle, puedeEditar = false }: { metrica: Metr
                         </p>
                         <p className="text-[10px] text-muted-foreground">{metrica.meta_desc}</p>
                     </div>
-                    {esAusentismo ? (
-                        /* Ausentismo: botón toggle manual Aprobado / No Aprobado */
+                    {esAusentismo || esSeguridadManual ? (
                         <button
                             type="button"
                             disabled={!puedeEditar || !onToggle}
@@ -239,6 +239,22 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
             { colaborador_id: colaborador.id, mes, anio, centro },
             { preserveScroll: true }
         );
+    };
+
+    const handleToggleSeguridad = (tipo: 'pausas_activas' | 'epp') => {
+        if (!puede_editar || centro !== 'UC') return;
+        router.post(
+            '/modules/gente/plan-premiacion/toggle-seguridad',
+            { colaborador_id: colaborador.id, mes, anio, centro, tipo },
+            { preserveScroll: true }
+        );
+    };
+
+    const getToggleMetrica = (metrica: Metrica) => {
+        if (metrica.titulo === 'Ausentismo') return handleToggleAusentismo;
+        if (centro === 'UC' && metrica.titulo === 'Pausas Activas') return () => handleToggleSeguridad('pausas_activas');
+        if (centro === 'UC' && metrica.titulo === 'EPP') return () => handleToggleSeguridad('epp');
+        return undefined;
     };
 
     // Selector de mes
@@ -500,7 +516,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                         </div>
                         <div className="divide-y divide-border px-4 dark:divide-border">
                             {cumplidas.length > 0 ? cumplidas.map((m, i) => (
-                                <FilaMetrica key={i} metrica={m} onToggle={m.titulo === 'Ausentismo' ? handleToggleAusentismo : undefined} puedeEditar={puede_editar} />
+                                <FilaMetrica key={i} metrica={m} onToggle={getToggleMetrica(m)} puedeEditar={puede_editar} />
                             )) : (
                                 <p className="py-6 text-center text-sm text-muted-foreground">Sin metas cumplidas aún.</p>
                             )}
@@ -524,7 +540,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                                 </div>
                                 <div className="divide-y divide-border px-4 dark:divide-border">
                                     {porMejorar.map((m, i) => (
-                                        <FilaMetrica key={i} metrica={m} onToggle={m.titulo === 'Ausentismo' ? handleToggleAusentismo : undefined} puedeEditar={puede_editar} />
+                                        <FilaMetrica key={i} metrica={m} onToggle={getToggleMetrica(m)} puedeEditar={puede_editar} />
                                     ))}
                                 </div>
                             </Card>
@@ -545,7 +561,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                                 </div>
                                 <div className="divide-y divide-border px-4 dark:divide-border">
                                     {sinDato.map((m, i) => (
-                                        <FilaMetrica key={i} metrica={m} onToggle={m.titulo === 'Ausentismo' ? handleToggleAusentismo : undefined} puedeEditar={puede_editar} />
+                                        <FilaMetrica key={i} metrica={m} onToggle={getToggleMetrica(m)} puedeEditar={puede_editar} />
                                     ))}
                                 </div>
                             </Card>
