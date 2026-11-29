@@ -3,6 +3,8 @@
 namespace Tests\Feature\Gente;
 
 use App\Models\Gente\ColaboradorCalificacion;
+use App\Models\Gente\CorreccionMarcacion;
+use App\Models\Reparto\EventosTripulacion;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\EvaluacionOwd;
@@ -10,7 +12,9 @@ use App\Models\Seguridad\EvaluacionOwdPregunta;
 use App\Models\User;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -1147,6 +1151,183 @@ class PlanPremiacionTest extends TestCase
         $this->assertDatabaseMissing('checklist_plan_premiacion', [
             'colaborador_id' => $colab->id,
             'mes' => 9,
+            'anio' => 2026,
+        ]);
+    }
+
+    public function test_plan_premiacion_excluye_datos_diarios_posteriores_a_hoy(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-29 12:00:00'));
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '30000003',
+            'nombres' => 'Laura',
+            'apellidos' => 'UD',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+
+        Aci::create([
+            'folio' => 'ACI-HOY-1',
+            'colaborador_id' => $colab->id,
+            'fecha_incidente' => '2026-11-29',
+        ]);
+        Aci::create([
+            'folio' => 'ACI-FUTURO-1',
+            'colaborador_id' => $colab->id,
+            'fecha_incidente' => '2026-11-30',
+        ]);
+
+        $evaluacionHoy = EvaluacionOwd::create([
+            'colaborador_id' => $colab->id,
+            'fecha_evaluacion' => '2026-11-29 10:00:00',
+        ]);
+        EvaluacionOwdPregunta::create([
+            'evaluacion_owd_id' => $evaluacionHoy->id,
+            'actividad' => 'Ruta',
+            'puntuacion' => 'OK',
+        ]);
+        $evaluacionFutura = EvaluacionOwd::create([
+            'colaborador_id' => $colab->id,
+            'fecha_evaluacion' => '2026-11-30 10:00:00',
+        ]);
+        EvaluacionOwdPregunta::create([
+            'evaluacion_owd_id' => $evaluacionFutura->id,
+            'actividad' => 'Ruta',
+            'puntuacion' => 'No OK',
+        ]);
+
+        EventosTripulacion::create([
+            'fecha' => '2026-11-29',
+            'placa' => 'UD123',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'rechazos' => 1.5,
+            'adherencia_tiempo' => 90,
+        ]);
+        EventosTripulacion::create([
+            'fecha' => '2026-11-30',
+            'placa' => 'UD123',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'rechazos' => 8,
+            'adherencia_tiempo' => 10,
+        ]);
+
+        CorreccionMarcacion::create([
+            'identificacion' => $colab->cedula,
+            'fecha' => '2026-11-30',
+            'nombre_completo' => $colab->nombre_completo,
+        ]);
+        DB::table('sac')->insert([
+            'fecha' => '2026-11-30',
+            'colaborador_id' => $colab->id,
+            'responsable' => $colab->nombre_completo,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 11,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('resumen.total_acis_mes', 1)
+                ->where('colaboradores.0.aci_realizadas', 1)
+                ->where('colaboradores.0.porcentaje_owd_ruta', 100)
+                ->where('colaboradores.0.porcentaje_rechazos', 1.5)
+                ->where('colaboradores.0.dias_rechazos', 1)
+                ->where('colaboradores.0.porcentaje_adherencia_tiempo', 90)
+                ->where('colaboradores.0.porcentaje_malas_marcaciones', 100)
+                ->where('colaboradores.0.porcentaje_sac', 100)
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.show', [
+                'colaborador' => $colab->id,
+                'mes' => 11,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.aci_realizadas', 1)
+                ->where('metricas.owd.valor', 100)
+                ->where('metricas.rechazos.valor', 100)
+                ->where('metricas.sac.valor', 100)
+            );
+    }
+
+    public function test_periodos_futuros_se_llevan_al_mes_actual_y_no_permiten_toggles(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-29 12:00:00'));
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '30000004',
+            'nombres' => 'Mario',
+            'apellidos' => 'UD',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        Aci::create([
+            'folio' => 'ACI-HOY-2',
+            'colaborador_id' => $colab->id,
+            'fecha_incidente' => '2026-11-29',
+        ]);
+        Aci::create([
+            'folio' => 'ACI-DICIEMBRE-1',
+            'colaborador_id' => $colab->id,
+            'fecha_incidente' => '2026-12-01',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 12,
+                'anio' => 2026,
+                'meses_checklist' => '12',
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.mes', 11)
+                ->where('filters.anio', 2026)
+                ->where('filters.meses_checklist', '11')
+                ->where('resumen.total_acis_mes', 1)
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.show', [
+                'colaborador' => $colab->id,
+                'mes' => 12,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('mes', 11)
+                ->where('anio', 2026)
+                ->where('colaborador.aci_realizadas', 1)
+            );
+
+        $this->actingAs($user)
+            ->post(route('gente.plan-premiacion.toggle-gente'), [
+                'colaborador_id' => $colab->id,
+                'mes' => 12,
+                'anio' => 2026,
+                'tipo' => 'ausentismo',
+                'centro' => 'UD',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('mes');
+
+        $this->assertDatabaseMissing('checklist_plan_premiacion', [
+            'colaborador_id' => $colab->id,
+            'mes' => 12,
             'anio' => 2026,
         ]);
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Reparto;
 
+use App\Models\Reparto\AlertaVelocidadCurva;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\EventosTripulacion;
@@ -172,6 +173,36 @@ class EventosTripulacionImportTest extends TestCase
             );
     }
 
+    public function test_index_no_muestra_eventos_de_la_planeacion_del_otro_centro_en_la_misma_fecha(): void
+    {
+        $this->crearPlaneacion('UC', 'UC123', 'OTM-UC', '90000001');
+        $this->crearPlaneacion('UD', 'UD456', 'OTM-UD', '90000002');
+        EventosTripulacion::create([
+            'fecha' => self::FECHA,
+            'placa' => 'UC123',
+            'doc_transporte' => 'OTM-UC',
+            'documento' => '90000001',
+            'nombre' => 'Tripulante UC Prueba',
+        ]);
+        $user = $this->usuarioReparto();
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.index', ['centro_plan' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('eventos.total', 1)
+                ->where('eventos.data.0.placa', 'UC123')
+            );
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.index', ['centro_plan' => 'UD']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('eventos.total', 0)
+                ->has('eventos.data', 0)
+            );
+    }
+
     public function test_importacion_pide_seleccionar_centro_si_hay_dos_planeaciones_para_la_fecha(): void
     {
         $this->crearPlaneacion('UC', 'UC123', 'OTM-UC', '90000001');
@@ -246,9 +277,39 @@ class EventosTripulacionImportTest extends TestCase
 
     public function test_actualizar_sigue_funcionando_sin_filtro_de_centro(): void
     {
-        $this->actingAs($this->usuarioReparto())
+        $this->crearPlaneacion('UD', 'UD456', 'OTM-UD', '90000002');
+        AlertaVelocidadCurva::create([
+            'fecha' => self::FECHA,
+            'nombre' => 'UD456',
+            'cantidad_eventos' => 4,
+        ]);
+        $user = $this->usuarioReparto();
+
+        $this->actingAs($user)
             ->post(route('reparto.eventos-tripulacion.refresh'))
             ->assertRedirect(route('reparto.eventos-tripulacion.index'))
             ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('eventos_tripulacion', 0);
+
+        EventosTripulacion::create([
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'nombre' => 'Tripulante UD Prueba',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('reparto.eventos-tripulacion.refresh'))
+            ->assertRedirect(route('reparto.eventos-tripulacion.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('eventos_tripulacion', [
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'total_eventos' => 4,
+        ]);
+        $this->assertDatabaseCount('eventos_tripulacion', 1);
     }
 }

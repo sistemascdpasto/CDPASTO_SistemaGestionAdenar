@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\Reparto;
 
 use App\Models\Reparto\AlertaVelocidadCurva;
-use App\Models\Reparto\Modulacion;
-use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\EventosTripulacion;
 use App\Models\Flota\Vehiculo;
 use App\Support\HojaCalculo;
@@ -597,67 +595,6 @@ class AlertaVelocidadCurvaController
         } catch (\Exception $e) {
             \Log::warning("No se pudo parsear fecha: '{$val}' — " . $e->getMessage());
             return null;
-        }
-    }
-
-    /**
-     * Procesar eventos de tripulación desde alertas existentes
-     * (Se ejecuta DESPUÉS de la importación para evitar búsquedas lentas)
-     */
-    private function processEventosTripulacion(): void
-    {
-        try {
-            $alertas = AlertaVelocidadCurva::whereNotNull('fecha')
-                ->whereNotNull('nombre')
-                ->whereNotNull('cantidad_eventos')
-                ->get();
-
-            foreach ($alertas as $alerta) {
-                $placa = strtoupper(trim($alerta->nombre));
-                $fecha = $alerta->fecha;
-                $totalEventos = $alerta->cantidad_eventos;
-
-                try {
-                    // Buscar modulación por fecha y placa
-                    $modulacion = Modulacion::whereHas('items', function ($q) use ($placa) {
-                        $q->where('placa', $placa);
-                    })
-                        ->whereDate('fecha', $fecha)
-                        ->with('items')
-                        ->first();
-
-                    if (!$modulacion) continue;
-
-                    // Obtener item de la ruta con esta placa
-                    $item = $modulacion->items()->where('placa', $placa)->first();
-                    if (!$item || !$item->tripulacion) continue;
-
-                    // Crear o actualizar registro para cada persona en la tripulación
-                    foreach ($item->tripulacion as $persona) {
-                        $documento = $persona['cedula'] ?? $persona['documento'] ?? null;
-                        $nombre = $persona['nombres'] ?? $persona['nombre'] ?? null;
-
-                        if (!$nombre) continue;
-
-                        EventosTripulacion::updateOrCreate(
-                            [
-                                'fecha' => $fecha,
-                                'placa' => $placa,
-                                'documento' => $documento,
-                            ],
-                            [
-                                'nombre' => $nombre,
-                                'cargo' => $persona['cargo'] ?? null,
-                                'total_eventos' => $totalEventos,
-                            ]
-                        );
-                    }
-                } catch (\Exception $e) {
-                    continue;
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::error('Error procesando eventos de tripulación', ['error' => $e->getMessage()]);
         }
     }
 

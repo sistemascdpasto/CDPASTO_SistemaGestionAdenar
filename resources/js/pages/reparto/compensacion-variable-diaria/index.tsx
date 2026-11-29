@@ -132,14 +132,7 @@ interface TotalesMensuales {
 }
 
 interface Catalogos {
-    anios: number[];
-    meses: string[];
     cargos: string[];
-    cedulas: string[];
-    nombres: string[];
-    placas: string[];
-    transportes: string[];
-    rrs: string[];
 }
 
 interface FiltrosReales {
@@ -147,6 +140,7 @@ interface FiltrosReales {
     fecha_hasta?: string;
     anio?: number | string;
     mes?: string | string[];
+    buscar_colaborador?: string;
     cedula?: string | string[];
     nombre_completo?: string | string[];
     cargo?: string | string[];
@@ -679,7 +673,7 @@ const DEFAULT_PAGINATOR: Paginator = { data: [], links: [], total: 0, current_pa
 const DEFAULT_INDICADORES: IndicadoresGlobales = { total_registros: 0, total_rechazos: 0, total_cal_rechazos: 0, total_cal_rechazos_2: 0, total_valor_x_dia: 0, total_valor_var: 0, total_valor_perdido: 0, total_meta_1: 0, total_meta_2: 0, prom_rechazos: 0, colaboradores_unicos: 0, vehiculos_unicos: 0 };
 const DEFAULT_TOTALES_DIA: TotalesPorDia = { fechas: [], rechazos: [], valor_x_dia: [], valor_var: [], valor_perdido: [] };
 const DEFAULT_TOTALES_MES: TotalesMensuales = { meses: [], rechazos: [], valor_var: [], valor_perdido: [], meta_1: [], meta_2: [] };
-const DEFAULT_CATALOGOS: Catalogos = { anios: [], meses: [], cargos: [], cedulas: [], nombres: [], placas: [], transportes: [], rrs: [] };
+const DEFAULT_CATALOGOS: Catalogos = { cargos: [] };
 
 export default function CompensacionVariableDiariaIndex() {
     const pageProps = usePage<Record<string, unknown>>().props || {};
@@ -739,6 +733,7 @@ export default function CompensacionVariableDiariaIndex() {
         router.post(route('reparto.compensacion-variable-diaria.calcular'), {
             anio: calcularForm.anio,
             mes: calcularForm.mes,
+            ...(centroPlan ? { centro_plan: centroPlan } : {}),
         }, {
             onSuccess: () => setCalcularModalOpen(false),
         });
@@ -757,38 +752,34 @@ export default function CompensacionVariableDiariaIndex() {
     const [formFilters, setFormFilters] = useState<FiltrosReales & { anio?: number | string; mes?: string | string[]; cedula?: string | string[]; nombre_completo?: string | string[]; cargo?: string | string[]; placa?: string | string[]; transporte?: string | string[]; }>({
         fecha_desde: (filters.fecha_desde as string) || primerDiaMes,
         fecha_hasta: (filters.fecha_hasta as string) || ultimoDiaMes,
+        buscar_colaborador: (filters.buscar_colaborador as string) || '',
         cargo: parseFilterArray(filters.cargo),
         cedula: parseFilterArray(filters.cedula),
         nombre_completo: parseFilterArray(filters.nombre_completo),
         placa: parseFilterArray(filters.placa),
         transporte: parseFilterArray(filters.transporte),
     });
-    const [centroPlan, setCentroPlan] = useState<'UC' | 'UD' | ''>(
-        (filters.centro_plan === 'UC' || filters.centro_plan === 'UD') ? filters.centro_plan as 'UC' | 'UD' : ''
-    );
+    const centroPlan = filters.centro_plan === 'UC' || filters.centro_plan === 'UD'
+        ? filters.centro_plan
+        : '';
     const filtersKey = JSON.stringify(filters);
     useEffect(() => {
         setFormFilters(prev => ({
             ...prev,
             fecha_desde: (filters.fecha_desde as string) || primerDiaMes,
             fecha_hasta: (filters.fecha_hasta as string) || ultimoDiaMes,
+            buscar_colaborador: (filters.buscar_colaborador as string) || '',
             cargo: parseFilterArray(filters.cargo),
             cedula: parseFilterArray(filters.cedula),
             nombre_completo: parseFilterArray(filters.nombre_completo),
             placa: parseFilterArray(filters.placa),
             transporte: parseFilterArray(filters.transporte),
         }));
-        setCentroPlan(
-            filters.centro_plan === 'UC' || filters.centro_plan === 'UD'
-                ? filters.centro_plan
-                : ''
-        );
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [filtersKey]);
 
     const handleCentroChange = (nextCentro: 'UC' | 'UD') => {
         if (centroPlan === nextCentro) return;
-        setCentroPlan(nextCentro);
 
         const cleanParams: Record<string, string> = {};
         Object.entries(formFilters).forEach(([k, v]) => {
@@ -825,11 +816,15 @@ export default function CompensacionVariableDiariaIndex() {
     const limpiarFiltros = () => {
         const vacio = {
             fecha_desde: '', fecha_hasta: '',
+            buscar_colaborador: '',
             cargo: [], cedula: [], nombre_completo: [], placa: [], transporte: [],
         };
         setFormFilters(vacio);
-        setCentroPlan('');
-        router.get(route('reparto.compensacion-variable-diaria.index'), {}, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(
+            route('reparto.compensacion-variable-diaria.index'),
+            centroPlan ? { centro_plan: centroPlan } : {},
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
     };
 
     const handleMultiSelectChange = (key: keyof typeof formFilters) => (vals: string[]) => {
@@ -842,6 +837,16 @@ export default function CompensacionVariableDiariaIndex() {
         setFormFilters(updated);
         executeFilterQuery(updated);
     };
+    const handleBuscarColaboradorChange = (value: string) => {
+        const updated = { ...formFilters, buscar_colaborador: value };
+        setFormFilters(updated);
+        executeFilterQuery(updated);
+    };
+    const handlePlacaChange = (value: string) => {
+        const updated = { ...formFilters, placa: value ? [value] : [] };
+        setFormFilters(updated);
+        executeFilterQuery(updated);
+    };
 
     const handleOpenDetail = async (row: CompensacionDiariaRow) => {
         setSelectedRow(row);
@@ -849,7 +854,10 @@ export default function CompensacionVariableDiariaIndex() {
         setHistorialRow([]);
         setHistorialPag(1);
         try {
-            const res = await fetch(route('reparto.compensacion-variable-diaria.detalle', { id: row.id }));
+            const res = await fetch(route('reparto.compensacion-variable-diaria.detalle', {
+                id: row.id,
+                centro_plan: centroPlan,
+            }));
             const json = await res.json();
             if (json?.historial) setHistorialRow(json.historial);
         } catch { setHistorialRow([row]); }
@@ -906,7 +914,8 @@ export default function CompensacionVariableDiariaIndex() {
         return Math.max(...alturas);
     }, [conductoresData, responsablesData, auxiliaresData]);
 
-    const hasFilters = (formFilters.fecha_desde || formFilters.fecha_hasta || (formFilters.cargo as string[])?.length > 0 ||
+    const hasFilters = (formFilters.fecha_desde || formFilters.fecha_hasta || formFilters.buscar_colaborador ||
+        (formFilters.cargo as string[])?.length > 0 ||
         (formFilters.cedula as string[])?.length > 0 || (formFilters.nombre_completo as string[])?.length > 0 ||
         (formFilters.placa as string[])?.length > 0 || (formFilters.transporte as string[])?.length > 0 ||
         Boolean(centroPlan));
@@ -990,16 +999,24 @@ export default function CompensacionVariableDiariaIndex() {
                                     variant="outline"
                                     size="sm"
                                     className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
-                                    asChild
+                                    disabled={!centroPlan}
+                                    onClick={() => {
+                                        if (!centroPlan) return;
+                                        const params: Record<string, unknown> = {};
+                                        Object.entries(formFilters).forEach(([key, value]) => {
+                                            if (Array.isArray(value)) {
+                                                if (value.length > 0) params[key] = value.join(',');
+                                            } else if (value !== '' && value !== null && value !== undefined) {
+                                                params[key] = value;
+                                            }
+                                        });
+                                        params.centro_plan = centroPlan;
+                                        window.location.href = route('reparto.compensacion-variable-diaria.exportar', params);
+                                    }}
                                 >
-                                    <a href={route('reparto.compensacion-variable-diaria.exportar', {
-                                        ...formFilters,
-                                        ...(centroPlan ? { centro_plan: centroPlan } : {}),
-                                    } as Record<string, unknown>)}>
-                                        <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
-                                        <span className="hidden sm:inline">Exportar</span>
-                                        <span className="sm:hidden">Exp.</span>
-                                    </a>
+                                    <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
+                                    <span className="hidden sm:inline">Exportar</span>
+                                    <span className="sm:hidden">Exp.</span>
                                 </Button>
                                 <Button
                                     size="sm"
@@ -1074,13 +1091,23 @@ export default function CompensacionVariableDiariaIndex() {
                                 <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
                                     <Users className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Colaborador
                                 </Label>
-                                <MultiSelectSearchable label="" placeholder="Cédula o nombre..." selectedValues={formFilters.cedula} options={catalogos.cedulas} onChange={handleMultiSelectChange('cedula')} />
+                                <Input
+                                    value={formFilters.buscar_colaborador || ''}
+                                    onChange={e => handleBuscarColaboradorChange(e.target.value)}
+                                    placeholder="Cédula, nombre..."
+                                    className="text-xs h-8 rounded-lg"
+                                />
                             </div>
                             <div className="grid gap-1">
                                 <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
                                     <MapPin className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Placa
                                 </Label>
-                                <MultiSelectSearchable label="" placeholder="Todas las placas" selectedValues={formFilters.placa} options={catalogos.placas} onChange={handleMultiSelectChange('placa')} />
+                                <Input
+                                    value={parseFilterArray(formFilters.placa).join(', ')}
+                                    onChange={e => handlePlacaChange(e.target.value)}
+                                    placeholder="Placa..."
+                                    className="text-xs h-8 rounded-lg"
+                                />
                             </div>
                             <div className="grid gap-1">
                                 <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
@@ -1091,6 +1118,12 @@ export default function CompensacionVariableDiariaIndex() {
                         </div>
 
                     </div>
+
+                    {!centroPlan && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">
+                            Selecciona UC o UD para consultar los registros y habilitar la exportación.
+                        </div>
+                    )}
 
                     {/* ══ LAYOUT PRINCIPAL: 3 gráficas en fila + tabla ══ */}
                     <div className="space-y-5 w-full box-border min-w-0">

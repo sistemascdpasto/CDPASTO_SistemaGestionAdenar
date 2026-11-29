@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Reparto;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reparto\CompensacionVariableDiaria;
-use App\Models\Seguridad\Colaborador;
 use App\Services\Reparto\CompensacionVariableDiariaImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,11 +50,21 @@ class CompensacionVariableDiariaController extends Controller
         if ($request->has('nombre_completo')) {
             $this->filterMultiSelect($query, 'nombre_completo', $request->input('nombre_completo'), true);
         }
+        $busqueda = $request->input('buscar_colaborador');
+        if (is_string($busqueda) && trim($busqueda) !== '') {
+            $busqueda = trim($busqueda);
+            $query->where(function ($sub) use ($busqueda) {
+                $sub->where('cedula', 'like', '%' . $busqueda . '%')
+                    ->orWhere('nombre_completo', 'like', '%' . $busqueda . '%');
+            });
+        }
         if ($request->has('cargo')) {
             $this->filterMultiSelect($query, 'cargo', $request->input('cargo'));
         }
-        if ($request->has('placa')) {
+        if (is_array($request->input('placa'))) {
             $this->filterMultiSelect($query, 'placa', $request->input('placa'), true);
+        } elseif ($request->filled('placa')) {
+            $query->where('placa', 'like', '%' . trim((string) $request->input('placa')) . '%');
         }
         if ($request->has('transporte')) {
             $this->filterMultiSelect($query, 'transporte', $request->input('transporte'));
@@ -64,19 +73,37 @@ class CompensacionVariableDiariaController extends Controller
             $this->filterMultiSelect($query, 'rr', $request->input('rr'));
         }
 
-        // Filtro por centro de planeación (UC / UD):
-        // restringe a registros cuya fecha tenga una modulación del centro solicitado.
-        if ($request->filled('centro_plan')) {
-            $centro = strtoupper(trim((string) $request->input('centro_plan')));
-            if (in_array($centro, ['UC', 'UD'], true)) {
-                $query->whereExists(function ($sub) use ($centro) {
-                    $sub->select(DB::raw(1))
-                        ->from('modulaciones')
-                        ->where('modulaciones.centro', $centro)
-                        ->whereRaw('DATE(modulaciones.fecha) = DATE(compensaciones_variables_diarias.fecha)');
-                });
-            }
+        $this->applyCentroPlanFilter($query, $this->centroPlan($request));
+    }
+
+    private function centroPlan(Request $request): ?string
+    {
+        $centro = $request->input('centro_plan');
+        if (!is_string($centro)) {
+            return null;
         }
+
+        $centro = strtoupper(trim($centro));
+
+        return in_array($centro, ['UC', 'UD'], true) ? $centro : null;
+    }
+
+    private function applyCentroPlanFilter($query, ?string $centro): void
+    {
+        if ($centro === null) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        $query->whereExists(function ($sub) use ($centro) {
+            $sub->select(DB::raw(1))
+                ->from('modulacion_items')
+                ->join('modulaciones', 'modulaciones.id', '=', 'modulacion_items.modulacion_id')
+                ->where('modulaciones.centro', $centro)
+                ->whereNull('modulaciones.deleted_at')
+                ->whereRaw('DATE(modulaciones.fecha) = DATE(compensaciones_variables_diarias.fecha)')
+                ->whereRaw('UPPER(TRIM(modulacion_items.placa)) = UPPER(TRIM(compensaciones_variables_diarias.placa))');
+        });
     }
 
     private function calcularTotalesPorDia($query): array
@@ -189,6 +216,7 @@ class CompensacionVariableDiariaController extends Controller
             ]);
         }
 
+        $centroPlan = $this->centroPlan($request);
         $query = CompensacionVariableDiaria::query();
         $this->applyFilters($query, $request);
         
@@ -247,27 +275,11 @@ class CompensacionVariableDiariaController extends Controller
             'meta_2' => array_fill(0, 12, 0),
         ];
 
-        // Construir catálogos solo si hay datos
-        $catalogos = $hayDatos ? [
-            'anios' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('anio')
-                ->pluck('anio')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->map(fn($v) => (int)$v)
-                ->unique()
-                ->sortDesc()
-                ->values()
-                ->toArray(),
-            'meses' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('mes')
-                ->where('mes', '!=', '')
-                ->pluck('mes')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'cargos' => CompensacionVariableDiaria::distinct()
+        // El catálogo de cargos se limita a registros asociados a la planeación del centro.
+        $catalogoQuery = CompensacionVariableDiaria::query();
+        $this->applyCentroPlanFilter($catalogoQuery, $centroPlan);
+        $catalogos = $centroPlan ? [
+            'cargos' => (clone $catalogoQuery)->distinct()
                 ->whereNotNull('cargo')
                 ->where('cargo', '!=', '')
                 ->pluck('cargo')
@@ -276,68 +288,8 @@ class CompensacionVariableDiariaController extends Controller
                 ->sort()
                 ->values()
                 ->toArray(),
-            'cedulas' => Colaborador::distinct()
-                ->whereNotNull('cedula')
-                ->where('cedula', '!=', '')
-                ->pluck('cedula')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'nombres' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('nombre_completo')
-                ->where('nombre_completo', '!=', '')
-                ->pluck('nombre_completo')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'placas' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('placa')
-                ->where('placa', '!=', '')
-                ->pluck('placa')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'transportes' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('transporte')
-                ->where('transporte', '!=', '')
-                ->pluck('transporte')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'rrs' => CompensacionVariableDiaria::distinct()
-                ->whereNotNull('rr')
-                ->where('rr', '!=', '')
-                ->pluck('rr')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
         ] : [
-            'anios' => [],
-            'meses' => [],
             'cargos' => [],
-            'cedulas' => Colaborador::distinct()
-                ->whereNotNull('cedula')
-                ->where('cedula', '!=', '')
-                ->pluck('cedula')
-                ->filter(fn($v) => $v !== null && $v !== '')
-                ->unique()
-                ->sort()
-                ->values()
-                ->toArray(),
-            'nombres' => [],
-            'placas' => [],
-            'transportes' => [],
-            'rrs' => [],
         ];
 
         return Inertia::render('reparto/compensacion-variable-diaria/index', [
@@ -347,8 +299,8 @@ class CompensacionVariableDiariaController extends Controller
             'totales_mensuales' => $totalesMensuales,
             'filters' => $request->only([
                 'fecha_desde', 'fecha_hasta', 'anio', 'mes',
-                'cedula', 'nombre_completo', 'cargo', 'placa', 'transporte', 'rr'
-            ]),
+                'cedula', 'nombre_completo', 'buscar_colaborador', 'cargo', 'placa', 'transporte', 'rr'
+            ]) + ['centro_plan' => $centroPlan ?? ''],
             'catalogos' => $catalogos,
             'hay_datos' => $hayDatos,
         ]);
@@ -381,15 +333,23 @@ class CompensacionVariableDiariaController extends Controller
         return redirect()->route('reparto.compensacion-variable-diaria.index', [
             'anio' => $resultado['anio'] ?? null,
             'mes'  => $mesNombre,
+            'centro_plan' => $this->centroPlan($request),
         ])->with('status', [
             'message' => $mensaje,
             'type'    => $resultado['total_procesados'] > 0 ? 'success' : 'error',
         ]);
     }
 
-    public function detalle(string $id): JsonResponse
+    public function detalle(Request $request, string $id): JsonResponse
     {
-        $registro = CompensacionVariableDiaria::find($id);
+        $centro = $this->centroPlan($request);
+        if ($centro === null) {
+            return response()->json(['error' => 'Debe seleccionar UC o UD'], 422);
+        }
+
+        $query = CompensacionVariableDiaria::whereKey($id);
+        $this->applyCentroPlanFilter($query, $centro);
+        $registro = $query->first();
         if (!$registro) {
             return response()->json(['error' => 'Registro no encontrado'], 404);
         }
@@ -397,10 +357,10 @@ class CompensacionVariableDiariaController extends Controller
         $cedula = $registro->cedula;
         $historial = [];
         if ($cedula) {
-            $historial = CompensacionVariableDiaria::where('cedula', $cedula)
-                ->when($registro->anio, fn ($q) => $q->where('anio', $registro->anio))
-                ->orderBy('fecha', 'desc')
-                ->get();
+            $historialQuery = CompensacionVariableDiaria::where('cedula', $cedula)
+                ->when($registro->anio, fn ($q) => $q->where('anio', $registro->anio));
+            $this->applyCentroPlanFilter($historialQuery, $centro);
+            $historial = $historialQuery->orderBy('fecha', 'desc')->get();
         }
 
         return response()->json([
@@ -418,6 +378,13 @@ class CompensacionVariableDiariaController extends Controller
 
     public function exportar(Request $request): StreamedResponse
     {
+        $centroInput = $request->input('centro_plan');
+        $centroInput = is_string($centroInput) ? strtoupper(trim($centroInput)) : '';
+        $request->merge(['centro_plan' => $centroInput]);
+        $request->validate([
+            'centro_plan' => ['required', 'in:UC,UD'],
+        ]);
+
         $query = CompensacionVariableDiaria::query();
         $this->applyFilters($query, $request);
 

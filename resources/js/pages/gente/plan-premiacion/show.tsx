@@ -418,7 +418,8 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                                         </button>
                                         <span className="text-sm font-bold text-amber-800 dark:text-amber-300">{anioCalendario}</span>
                                         <button type="button" onClick={() => setAnioCalendario(a => a + 1)}
-                                            className="flex size-7 items-center justify-center rounded-lg hover:bg-muted transition">
+                                            disabled={anioCalendario >= mesActualKey.anio}
+                                            className="flex size-7 items-center justify-center rounded-lg transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">
                                             <ChevronRight className="size-4 text-amber-600" />
                                         </button>
                                     </div>
@@ -426,13 +427,17 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                                         {MESES_NOMBRES.map((nombre, idx) => {
                                             const seleccionado = idx + 1 === mes && anioCalendario === anio;
                                             const esActual = idx + 1 === mesActualKey.mes && anioCalendario === mesActualKey.anio;
+                                            const esFuturo = anioCalendario > mesActualKey.anio
+                                                || (anioCalendario === mesActualKey.anio && idx + 1 > mesActualKey.mes);
                                             return (
                                                 <button key={idx} type="button"
                                                     onClick={() => cambiarMes(idx + 1, anioCalendario)}
+                                                    disabled={esFuturo}
                                                     title={nombre}
                                                     className={`rounded-xl py-2 text-xs font-semibold transition-all ${
                                                         seleccionado ? 'bg-amber-600 text-white shadow'
                                                         : esActual ? 'border border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                                                        : esFuturo ? 'cursor-not-allowed bg-muted text-muted-foreground/50 opacity-50 dark:bg-muted'
                                                         : 'bg-muted text-muted-foreground hover:bg-amber-50 hover:text-amber-700 dark:bg-muted dark:text-muted-foreground'
                                                     }`}
                                                 >

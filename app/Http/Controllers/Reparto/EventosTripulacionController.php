@@ -171,9 +171,12 @@ class EventosTripulacionController
         } else {
             $query->whereExists(function ($sub) use ($centroPlan) {
                 $sub->select(\DB::raw(1))
-                    ->from('modulaciones')
+                    ->from('modulacion_items')
+                    ->join('modulaciones', 'modulaciones.id', '=', 'modulacion_items.modulacion_id')
                     ->where('modulaciones.centro', $centroPlan)
-                    ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)');
+                    ->whereNull('modulaciones.deleted_at')
+                    ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)')
+                    ->whereRaw('UPPER(TRIM(modulacion_items.placa)) = UPPER(TRIM(eventos_tripulacion.placa))');
             });
         }
 
@@ -298,7 +301,12 @@ class EventosTripulacionController
                 ->groupBy(DB::raw('DATE(fecha)'), 'mes', 'nombre')
                 ->get();
 
-            $stats = ['creados' => 0, 'sin_modulacion' => 0, 'omitidos' => 0];
+            $stats = [
+                'actualizados' => 0,
+                'sin_modulacion' => 0,
+                'sin_evento_importado' => 0,
+                'omitidos' => 0,
+            ];
 
             foreach ($grupos as $grupo) {
                 $placa = strtoupper(trim($grupo->placa));
@@ -316,13 +324,14 @@ class EventosTripulacionController
             }
 
             $msg = "✅ Actualización completada.\n"
-                . "• Registros creados/actualizados: {$stats['creados']}\n"
+                . "• Registros actualizados: {$stats['actualizados']}\n"
                 . "• Grupos sin modulación: {$stats['sin_modulacion']}\n"
+                . "• Alertas sin registro de Excel: {$stats['sin_evento_importado']}\n"
                 . ($stats['omitidos'] > 0
                     ? "• ⚠ Omitidos (cédula no en tabla colaboradores): {$stats['omitidos']}"
                     : '');
 
-            Log::info("[EventosTripulacion::refresh] Resumen - creados: {$stats['creados']} | sin modulacion: {$stats['sin_modulacion']} | omitidos por cédula inválida: {$stats['omitidos']}");
+            Log::info("[EventosTripulacion::refresh] Resumen - actualizados: {$stats['actualizados']} | sin evento Excel: {$stats['sin_evento_importado']} | sin modulacion: {$stats['sin_modulacion']} | omitidos por cédula inválida: {$stats['omitidos']}");
 
             return redirect()->route('reparto.eventos-tripulacion.index')->with('success', $msg);
         } catch (Throwable $e) {
@@ -357,17 +366,25 @@ class EventosTripulacionController
                 continue;
             }
 
-            EventosTripulacion::updateOrCreate(
-                ['fecha' => $fecha, 'placa' => $placa, 'documento' => $documento],
-                [
-                    'doc_transporte' => $item->doc_tras ?? null,
-                    'nombre'         => $colaboradores[$docLimpio] ?: ($persona['nombres'] ?? $persona['nombre'] ?? null),
-                    'cargo'          => $this->normalizarCargoPlaneacion($persona['cargo'] ?? null),
-                    'total_eventos'  => $totalEventos,
-                ]
-            );
+            $evento = EventosTripulacion::query()
+                ->where('fecha', $fecha)
+                ->where('placa', $placa)
+                ->where('documento', $docLimpio)
+                ->first();
 
-            $stats['creados']++;
+            if (!$evento) {
+                $stats['sin_evento_importado']++;
+                continue;
+            }
+
+            $evento->update([
+                'doc_transporte' => $item->doc_tras ?? null,
+                'nombre'         => $colaboradores[$docLimpio] ?: ($persona['nombres'] ?? $persona['nombre'] ?? null),
+                'cargo'          => $this->normalizarCargoPlaneacion($persona['cargo'] ?? null),
+                'total_eventos'  => $totalEventos,
+            ]);
+
+            $stats['actualizados']++;
         }
     }
 

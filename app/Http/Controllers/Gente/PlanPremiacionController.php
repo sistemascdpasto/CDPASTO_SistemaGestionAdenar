@@ -45,18 +45,69 @@ class PlanPremiacionController extends Controller
             : DB::raw("MONTH({$column})");
     }
 
+    private function periodoHastaHoy(int $mes, int $anio): array
+    {
+        $hoy = Carbon::today();
+
+        if ($anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month)) {
+            return [$hoy->month, $hoy->year];
+        }
+
+        return [$mes, $anio];
+    }
+
+    private function limitarFechasHastaHoy($query, string $columna, int $anio, array $meses): void
+    {
+        $hoy = Carbon::today();
+
+        if ($anio === $hoy->year && in_array($hoy->month, $meses, true)) {
+            $query->whereDate($columna, '<=', $hoy->toDateString());
+        }
+    }
+
+    private function periodoEsFuturo(int $mes, int $anio): bool
+    {
+        $hoy = Carbon::today();
+
+        return $anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month);
+    }
+
+    private function mesesChecklistHastaHoy(string $mesesChecklistStr, int $mes, int $anio): array
+    {
+        $meses = array_values(array_filter(
+            array_map('intval', explode(',', $mesesChecklistStr)),
+            fn ($mesSeleccionado) => $mesSeleccionado >= 1 && $mesSeleccionado <= 12
+        ));
+
+        if (empty($meses)) {
+            $meses = [$mes];
+        }
+
+        $hoy = Carbon::today();
+        if ($anio === $hoy->year) {
+            $meses = array_values(array_filter(
+                $meses,
+                fn ($mesSeleccionado) => $mesSeleccionado <= $hoy->month
+            ));
+        }
+
+        return $meses ?: [$mes];
+    }
+
     private function colaboradoresDelCentroReparto(int $mes, int $anio, string $centro): array
     {
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $ids = [];
         $cedulas = [];
         $monthExpr = $this->monthExpression();
 
         if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
-            $modulaciones = DB::table('modulaciones')
+            $modulacionesQuery = DB::table('modulaciones')
                 ->where('centro', $centro)
                 ->whereIn($monthExpr('fecha'), [$mes])
-                ->whereYear('fecha', $anio)
-                ->get(['id']);
+                ->whereYear('fecha', $anio);
+            $this->limitarFechasHastaHoy($modulacionesQuery, 'fecha', $anio, [$mes]);
+            $modulaciones = $modulacionesQuery->get(['id']);
 
             if ($modulaciones->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasTable('modulacion_items')) {
                 $items = DB::table('modulacion_items')
@@ -91,7 +142,7 @@ class PlanPremiacionController extends Controller
 
         if (\Illuminate\Support\Facades\Schema::hasTable('eventos_tripulacion')
             && \Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
-            $eventos = DB::table('eventos_tripulacion')
+            $eventosQuery = DB::table('eventos_tripulacion')
                 ->whereMonth('fecha', $mes)
                 ->whereYear('fecha', $anio)
                 ->whereExists(function ($query) use ($centro) {
@@ -99,8 +150,9 @@ class PlanPremiacionController extends Controller
                         ->from('modulaciones')
                         ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
                         ->where('modulaciones.centro', $centro);
-                })
-                ->get(['documento']);
+                });
+            $this->limitarFechasHastaHoy($eventosQuery, 'fecha', $anio, [$mes]);
+            $eventos = $eventosQuery->get(['documento']);
 
             foreach ($eventos as $evento) {
                 if (! empty($evento->documento)) {
@@ -124,10 +176,12 @@ class PlanPremiacionController extends Controller
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $search      = $request->string('search')->trim()->toString();
         $filtroCargo = $request->string('cargo')->trim()->toString();
         $filtroEstado = $request->string('estado')->trim()->toString();
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
+        $mesesChecklistStr = implode(',', $this->mesesChecklistHastaHoy($mesesChecklistStr, $mes, $anio));
         $centro = $this->centroSeleccionado($request);
 
         if ($centro !== null) {
@@ -235,19 +289,14 @@ class PlanPremiacionController extends Controller
         string $mesesChecklistStr = ''
     ): array {
         $centro = strtoupper(trim($centro));
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
 
         $cargosSeleccionados = array_values(array_filter(
             array_map(fn ($c) => mb_strtoupper(trim($c), 'UTF-8'), explode(',', $filtroCargo)),
             fn ($c) => $c !== '' && $c !== 'TODOS'
         ));
 
-        $mesesSeleccionados = array_values(array_filter(
-            array_map('intval', explode(',', $mesesChecklistStr)),
-            fn ($m) => $m >= 1 && $m <= 12
-        ));
-        if (empty($mesesSeleccionados)) {
-            $mesesSeleccionados = [$mes];
-        }
+        $mesesSeleccionados = $this->mesesChecklistHastaHoy($mesesChecklistStr, $mes, $anio);
         $mesesChecklist = $mesesSeleccionados;
 
         // 1. Colaboradores activos del área Operativa
@@ -305,18 +354,22 @@ class PlanPremiacionController extends Controller
         $monthExpr = $this->monthExpression();
 
         // 2. Conteo de ACIs
-        $conteosPorColaborador = Aci::whereIn($monthExpr('fecha_incidente'), $mesesSeleccionados)
-            ->whereYear('fecha_incidente', $anio)
+        $conteosQuery = Aci::whereIn($monthExpr('fecha_incidente'), $mesesSeleccionados)
+            ->whereYear('fecha_incidente', $anio);
+        $this->limitarFechasHastaHoy($conteosQuery, 'fecha_incidente', $anio, $mesesSeleccionados);
+        $conteosPorColaborador = $conteosQuery
             ->whereNotNull('colaborador_id')
             ->select('colaborador_id', DB::raw('count(*) as total'))
             ->groupBy('colaborador_id')
             ->pluck('total', 'colaborador_id');
 
         // 3. OWD Ruta
-        $preguntasRutaRaw = DB::table('evaluacion_owd_preguntas')
+        $preguntasRutaQuery = DB::table('evaluacion_owd_preguntas')
             ->join('evaluaciones_owd', 'evaluacion_owd_preguntas.evaluacion_owd_id', '=', 'evaluaciones_owd.id')
             ->whereIn($monthExpr('evaluaciones_owd.fecha_evaluacion'), $mesesSeleccionados)
-            ->whereYear('evaluaciones_owd.fecha_evaluacion', $anio)
+            ->whereYear('evaluaciones_owd.fecha_evaluacion', $anio);
+        $this->limitarFechasHastaHoy($preguntasRutaQuery, 'evaluaciones_owd.fecha_evaluacion', $anio, $mesesSeleccionados);
+        $preguntasRutaRaw = $preguntasRutaQuery
             ->where(function ($q) {
                 $q->whereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = 'ruta'")
                   ->orWhereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = '\"ruta\"'")
@@ -343,6 +396,7 @@ class PlanPremiacionController extends Controller
                     $q->orWhereNull('centro_distribucion');
                 }
             })
+            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
             ->select('identificacion', DB::raw('AVG(nota_modulo) as promedio_nota'))
             ->groupBy('identificacion')
             ->pluck('promedio_nota', 'identificacion');
@@ -357,6 +411,7 @@ class PlanPremiacionController extends Controller
         $registrosDpo = DB::table('dpo_academy')
             ->whereIn('mes', $mesesSeleccionados)
             ->where('anio', $anio)
+            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
             ->where(function ($q) use ($centro) {
                 $q->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
                 if ($centro === 'UD') {
@@ -383,8 +438,9 @@ class PlanPremiacionController extends Controller
                 if ($centro === 'UD') {
                     $q->orWhereNull('centro_costo');
                 }
-            })
-            ->get(['identificacion', 'nombre_completo']);
+            });
+        $this->limitarFechasHastaHoy($correccionesQuery, 'fecha', $anio, $mesesSeleccionados);
+        $correccionesQuery = $correccionesQuery->get(['identificacion', 'nombre_completo']);
 
         $malasMarcacionesIdentificacionesSet = [];
         $malasMarcacionesNombresSet          = [];
@@ -396,14 +452,15 @@ class PlanPremiacionController extends Controller
         // 8. Eventos Tripulación — solo datos del período
         $hayPlaneacionesCentro = false;
         if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
-            $hayPlaneacionesCentro = DB::table('modulaciones')
+            $planeacionesQuery = DB::table('modulaciones')
                 ->where('centro', $centro)
                 ->whereIn($monthExpr('fecha'), $mesesChecklist)
-                ->whereYear('fecha', $anio)
-                ->exists();
+                ->whereYear('fecha', $anio);
+            $this->limitarFechasHastaHoy($planeacionesQuery, 'fecha', $anio, $mesesChecklist);
+            $hayPlaneacionesCentro = $planeacionesQuery->exists();
         }
 
-        $eventosTripulacionRaw = DB::table('eventos_tripulacion')
+        $eventosTripulacionQuery = DB::table('eventos_tripulacion')
             ->whereIn($monthExpr('fecha'), $mesesChecklist)
             ->whereYear('fecha', $anio)
             ->when(
@@ -414,7 +471,9 @@ class PlanPremiacionController extends Controller
                         ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
                         ->where('modulaciones.centro', $centro);
                 })
-            )
+            );
+        $this->limitarFechasHastaHoy($eventosTripulacionQuery, 'eventos_tripulacion.fecha', $anio, $mesesChecklist);
+        $eventosTripulacionRaw = $eventosTripulacionQuery
             ->get(['documento','nombre','rechazos','adherencia_tiempo','rmd','adherencia_checklist_pre','adherencia_checklist_post']);
 
         $rechazosPorDocumento = []; $rechazosPorNombre = [];
@@ -455,10 +514,11 @@ class PlanPremiacionController extends Controller
         }
 
         // 9. SAC — solo datos del período
-        $sacRaw = DB::table('sac')
+        $sacQuery = DB::table('sac')
             ->whereIn($monthExpr('fecha'), $mesesSeleccionados)
-            ->whereYear('fecha', $anio)
-            ->get(['colaborador_id', 'responsable', 'cumplimiento_cierre', 'aplica']);
+            ->whereYear('fecha', $anio);
+        $this->limitarFechasHastaHoy($sacQuery, 'fecha', $anio, $mesesSeleccionados);
+        $sacRaw = $sacQuery->get(['colaborador_id', 'responsable', 'cumplimiento_cierre', 'aplica']);
 
         $sacPorColaboradorId = [];
         $sacPorResponsable   = [];
@@ -475,8 +535,10 @@ class PlanPremiacionController extends Controller
             if (!empty($row->responsable))    $sacPorResponsable[$normStr($row->responsable)][] = $val;
         }
 
-        $totalAcisMes = Aci::whereMonth('fecha_incidente', $mes)
-            ->whereYear('fecha_incidente', $anio)
+        $totalAcisQuery = Aci::whereMonth('fecha_incidente', $mes)
+            ->whereYear('fecha_incidente', $anio);
+        $this->limitarFechasHastaHoy($totalAcisQuery, 'fecha_incidente', $anio, [$mes]);
+        $totalAcisMes = $totalAcisQuery
             ->whereIn('colaborador_id', $colaboradores->pluck('id'))
             ->count();
 
@@ -769,6 +831,7 @@ class PlanPremiacionController extends Controller
 
         $mes             = $request->integer('mes')  ?: (int) now()->month;
         $anio            = $request->integer('anio') ?: (int) now()->year;
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $filtroCargo     = $request->string('cargo')->trim()->toString();
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
         $centro = $this->centroRequerido($request);
@@ -1096,6 +1159,7 @@ class PlanPremiacionController extends Controller
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $centro = $this->centroRequerido($request);
         $monthExpr = $this->monthExpression();
 
@@ -1114,8 +1178,10 @@ class PlanPremiacionController extends Controller
         }
 
         // ── ACIs del mes ─────────────────────────────────────────────────────
-        $aciRealizadas = Aci::whereMonth('fecha_incidente', $mes)
-            ->whereYear('fecha_incidente', $anio)
+        $aciQuery = Aci::whereMonth('fecha_incidente', $mes)
+            ->whereYear('fecha_incidente', $anio);
+        $this->limitarFechasHastaHoy($aciQuery, 'fecha_incidente', $anio, [$mes]);
+        $aciRealizadas = $aciQuery
             ->where('colaborador_id', $colaborador->id)
             ->count();
 
@@ -1125,8 +1191,10 @@ class PlanPremiacionController extends Controller
         $historialAci = [];
         for ($i = 5; $i >= 0; $i--) {
             $fecha  = Carbon::create($anio, $mes, 1)->subMonths($i);
-            $count  = Aci::whereMonth('fecha_incidente', $fecha->month)
-                ->whereYear('fecha_incidente', $fecha->year)
+            $historialQuery = Aci::whereMonth('fecha_incidente', $fecha->month)
+                ->whereYear('fecha_incidente', $fecha->year);
+            $this->limitarFechasHastaHoy($historialQuery, 'fecha_incidente', $fecha->year, [$fecha->month]);
+            $count  = $historialQuery
                 ->where('colaborador_id', $colaborador->id)
                 ->count();
             $historialAci[] = [
@@ -1144,10 +1212,12 @@ class PlanPremiacionController extends Controller
             return preg_replace('/[^A-Z0-9]/', '', $str) ?? $str;
         };
 
-        $preguntasRuta = DB::table('evaluacion_owd_preguntas')
+        $preguntasRutaQuery = DB::table('evaluacion_owd_preguntas')
             ->join('evaluaciones_owd', 'evaluacion_owd_preguntas.evaluacion_owd_id', '=', 'evaluaciones_owd.id')
             ->whereMonth('evaluaciones_owd.fecha_evaluacion', $mes)
-            ->whereYear('evaluaciones_owd.fecha_evaluacion', $anio)
+            ->whereYear('evaluaciones_owd.fecha_evaluacion', $anio);
+        $this->limitarFechasHastaHoy($preguntasRutaQuery, 'evaluaciones_owd.fecha_evaluacion', $anio, [$mes]);
+        $preguntasRuta = $preguntasRutaQuery
             ->where(function ($q) {
                 $q->whereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = 'ruta'")
                   ->orWhereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = '\"ruta\"'")
@@ -1169,6 +1239,7 @@ class PlanPremiacionController extends Controller
         $promedioCalif = DB::table('colaborador_calificaciones')
             ->where('identificacion', $colaborador->cedula)
             ->whereNotNull('nota_modulo')
+            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
             ->avg('nota_modulo');
         $promedioCalif = $promedioCalif !== null ? round((float) $promedioCalif, 1) : null;
 
@@ -1184,6 +1255,7 @@ class PlanPremiacionController extends Controller
                        ->whereYear('created_at', $anio);
                 });
             })
+            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
             ->get(['colaborador_id', 'qr_safety', 'nombre'])
             ->contains(function ($r) use ($colaborador, $normStr) {
                 if ($r->colaborador_id && $r->colaborador_id == $colaborador->id) return true;
@@ -1194,9 +1266,11 @@ class PlanPremiacionController extends Controller
 
         // ── Eventos Tripulación ───────────────────────────────────────────
         // Se traen TODOS los registros del mes para poder calcular el promedio
-        $eventosColaborador = DB::table('eventos_tripulacion')
+        $eventosColaboradorQuery = DB::table('eventos_tripulacion')
             ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio)
+            ->whereYear('fecha', $anio);
+        $this->limitarFechasHastaHoy($eventosColaboradorQuery, 'fecha', $anio, [$mes]);
+        $eventosColaborador = $eventosColaboradorQuery
             ->get(['documento', 'nombre', 'rechazos', 'adherencia_tiempo', 'rmd', 'adherencia_checklist_pre', 'adherencia_checklist_post'])
             ->filter(function ($r) use ($colaborador, $normStr) {
                 if (!empty($r->documento) && !empty($colaborador->cedula) && $normStr($r->documento) === $normStr($colaborador->cedula)) return true;
@@ -1227,7 +1301,11 @@ class PlanPremiacionController extends Controller
         $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
 
         // ── Malas Marcaciones ─────────────────────────────────────────────
-        $tieneMalasMarcaciones = DB::table('correcciones_marcaciones')
+        $correccionesQuery = DB::table('correcciones_marcaciones')
+            ->whereMonth('fecha', $mes)
+            ->whereYear('fecha', $anio);
+        $this->limitarFechasHastaHoy($correccionesQuery, 'fecha', $anio, [$mes]);
+        $tieneMalasMarcaciones = $correccionesQuery
             ->get(['identificacion', 'nombre_completo'])
             ->contains(function ($r) use ($colaborador, $normStr) {
                 if (!empty($r->identificacion) && !empty($colaborador->cedula) && $normStr($r->identificacion) === $normStr($colaborador->cedula)) return true;
@@ -1236,9 +1314,11 @@ class PlanPremiacionController extends Controller
             });
 
         // ── SAC ───────────────────────────────────────────────────────────
-        $casosSac = DB::table('sac')
+        $casosSacQuery = DB::table('sac')
             ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio)
+            ->whereYear('fecha', $anio);
+        $this->limitarFechasHastaHoy($casosSacQuery, 'fecha', $anio, [$mes]);
+        $casosSac = $casosSacQuery
             ->where('colaborador_id', $colaborador->id)
             ->count();
 
@@ -1347,6 +1427,9 @@ class PlanPremiacionController extends Controller
             'tipo'           => ['required', 'string', 'in:pre,post'],
             'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $centroSolicitado = $validated['centro'];
@@ -1389,6 +1472,9 @@ class PlanPremiacionController extends Controller
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $centroSolicitado = $validated['centro'];
@@ -1433,6 +1519,9 @@ class PlanPremiacionController extends Controller
             'tipo'           => ['required', 'string', 'in:pausas_activas,epp'],
             'centro'         => ['required', 'string', 'in:UC'],
         ]);
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UC');
@@ -1469,6 +1558,9 @@ class PlanPremiacionController extends Controller
             'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
             'centro'         => ['required', 'string', 'in:UD'],
         ]);
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UD');
