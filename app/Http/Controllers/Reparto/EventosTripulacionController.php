@@ -168,18 +168,17 @@ class EventosTripulacionController
         }
 
         // Filtro por centro de planeación (UC / UD):
-        // restringe a fechas que tengan al menos una modulación del centro solicitado
+        // join con modulacion para que solo entren eventos cuya fecha
+        // tenga una planeación del centro solicitado.
         if ($request->filled('centro_plan')) {
             $centro = strtoupper(trim((string) $request->input('centro_plan')));
             if (in_array($centro, ['UC', 'UD'], true)) {
-                $fechas = Modulacion::where('centro', $centro)
-                    ->pluck('fecha')
-                    ->map(fn ($f) => Carbon::parse($f)->format('Y-m-d'))
-                    ->unique()
-                    ->values()
-                    ->all();
-
-                $query->whereIn(\DB::raw("DATE_FORMAT(fecha, '%Y-%m-%d')"), $fechas);
+                $query->whereExists(function ($sub) use ($centro) {
+                    $sub->select(\DB::raw(1))
+                        ->from('modulaciones')
+                        ->where('modulaciones.centro', $centro)
+                        ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)');
+                });
             }
         }
 

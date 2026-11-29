@@ -1021,7 +1021,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 selectedFile={selectedFile}
                 isUploading={isUploading}
                 fileInputRef={fileInputRef}
-                fechasPlaneaciones={fechas_planeaciones}
+                fechasPlaneaciones={centroPlan ? fechas_planeaciones.filter((fp) => fp.centro === centroPlan) : fechas_planeaciones}
                 fechaPlaneacion={fechaImport}
                 onFechaPlaneacionChange={setFechaImport}
                 onClose={() => { setShowImportModal(false); setSelectedFile(null); setFechaImport(''); }}
