@@ -543,9 +543,14 @@ class PlanPremiacionController extends Controller
 
             // Ausentismo
             $manualAusentismo       = $checklistsManuales->get($colaborador->id);
-            $ausentismoAprobado     = $manualAusentismo ? (bool) $manualAusentismo->ausentismo_ok : true;
+            $ausentismoAprobadoUd   = $manualAusentismo ? (bool) $manualAusentismo->ausentismo_ok : true;
+            $ausentismoAprobadoUc   = (bool) ($manualAusentismo?->ausentismo_uc_ok ?? true);
+            $llegadasTardeAprobado  = (bool) ($manualAusentismo?->llegadas_tarde_ok ?? true);
+            $ausentismoAprobado     = $centro === 'UC' ? $ausentismoAprobadoUc : $ausentismoAprobadoUd;
             $porcentajeAusentismo   = $ausentismoAprobado ? 100.0 : 0.0;
             $porcentajeAusentismoLabel = $ausentismoAprobado ? '100%' : '0%';
+            $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
+            $porcentajeLlegadasTardeLabel = $llegadasTardeAprobado ? '100%' : '0%';
 
             // Malas Marcaciones
             $estaEnMalasMarcaciones = false;
@@ -602,8 +607,8 @@ class PlanPremiacionController extends Controller
 
             // Checklist Pre/Post — solo Conductores
             $esConductor = str_contains(strtoupper((string) ($colaborador->cargo ?? '')), 'CONDUCTOR');
+            $manualCheck = $checklistsManuales->get($colaborador->id);
             if ($esConductor) {
-                $manualCheck      = $checklistsManuales->get($colaborador->id);
                 $clPreAprobado    = $manualCheck ? (bool) $manualCheck->cl_pre  : true;
                 $clPostAprobado   = $manualCheck ? (bool) $manualCheck->cl_post : true;
                 $porcentajeChecklistPre      = $clPreAprobado  ? 100.0 : 0.0;
@@ -634,10 +639,18 @@ class PlanPremiacionController extends Controller
             $resultadoLabel = "{$resultadoVal}%";
 
             // Resultado Gente (15 pts)
-            $calDpo       = min((float) $porcentajeDpo, 100) / 100;
-            $calAusentism = min((float) $porcentajeAusentismo, 100) / 100;
-            $calMarc      = min((float) $porcentajeMalasMarcaciones, 100) / 100;
-            $resultadoAsistenciaVal   = round(($calDpo * 5) + ($calAusentism * 5) + ($calMarc * 5), 1);
+            if ($centro === 'UC') {
+                $resultadoAsistenciaVal = round(
+                    (($porcentajeAusentismo >= 100) ? 7.5 : 0)
+                    + (($porcentajeLlegadasTarde >= 100) ? 7.5 : 0),
+                    1
+                );
+            } else {
+                $calDpo       = min((float) $porcentajeDpo, 100) / 100;
+                $calAusentism = min((float) $porcentajeAusentismo, 100) / 100;
+                $calMarc      = min((float) $porcentajeMalasMarcaciones, 100) / 100;
+                $resultadoAsistenciaVal = round(($calDpo * 5) + ($calAusentism * 5) + ($calMarc * 5), 1);
+            }
             $resultadoAsistenciaLabel = $resultadoAsistenciaVal === round($resultadoAsistenciaVal) ? (int)$resultadoAsistenciaVal.'%' : "{$resultadoAsistenciaVal}%";
 
             // SAC
@@ -717,6 +730,8 @@ class PlanPremiacionController extends Controller
                 'porcentaje_dpo_label'         => $porcentajeDpoLabel,
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
                 'porcentaje_ausentismo_label'  => $porcentajeAusentismoLabel,
+                'porcentaje_llegadas_tarde'    => $porcentajeLlegadasTarde,
+                'porcentaje_llegadas_tarde_label' => $porcentajeLlegadasTardeLabel,
                 'porcentaje_malas_marcaciones' => $porcentajeMalasMarcaciones,
                 'porcentaje_malas_marcaciones_label' => $porcentajeMalasMarcacionesLabel,
                 'resultado_asistencia'         => $resultadoAsistenciaVal,
@@ -948,17 +963,17 @@ class PlanPremiacionController extends Controller
         $headers = [
             'Cédula', 'Colaborador / Cargo',
             'Pausas Activas (17,5%)', 'EPP (17,5%)', 'Resultado Seg.',
-            '% DPO Academy (5%)', '% Ausentismo (5%)', '% Malas Marc. (5%)', 'Resultado Gente',
+            'Ausentismo (7,5%)', 'Llegadas Tarde (7,5%)', 'Resultado Gente',
             '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
             '% CL Pre (7.5%)', '% CL Post (7.5%)', 'Resultado Flota',
             'TOTAL 100%',
         ];
         $groupStyles = [
             ['start' => 3, 'end' => 5, 'label' => 'SEGURIDAD  35%', 'color' => '059669', 'fill' => $colores['seguridad']],
-            ['start' => 6, 'end' => 9, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
-            ['start' => 10, 'end' => 14, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
-            ['start' => 15, 'end' => 17, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
-            ['start' => 18, 'end' => 18, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
+            ['start' => 6, 'end' => 8, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
+            ['start' => 9, 'end' => 13, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
+            ['start' => 14, 'end' => 16, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
+            ['start' => 17, 'end' => 17, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
         ];
 
         $columnName = fn (int $index): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
@@ -992,13 +1007,13 @@ class PlanPremiacionController extends Controller
         ]);
         $sheet->getRowDimension(2)->setRowHeight(18);
 
-        $widths = [14, 30, 20, 14, 14, 14, 16, 15, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
+        $widths = [14, 30, 20, 14, 14, 16, 18, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
         $pillarFills = array_merge(
             array_fill(0, 2, 'E2E8F0'),
             array_fill(2, 3, $colores['seguridad']),
-            array_fill(5, 4, $colores['gente']),
-            array_fill(9, 5, $colores['reparto']),
-            array_fill(14, 3, $colores['flota']),
+            array_fill(5, 3, $colores['gente']),
+            array_fill(8, 5, $colores['reparto']),
+            array_fill(13, 3, $colores['flota']),
             [$colores['total']]
         );
         foreach ($headers as $index => $label) {
@@ -1024,9 +1039,8 @@ class PlanPremiacionController extends Controller
                 $colaborador['porcentaje_pausas_activas_label'],
                 $colaborador['porcentaje_epp_label'],
                 $colaborador['resultado_label'],
-                $colaborador['porcentaje_dpo'].'%',
                 $na($colaborador['porcentaje_ausentismo']),
-                $colaborador['porcentaje_malas_marcaciones'].'%',
+                $colaborador['porcentaje_llegadas_tarde_label'],
                 $colaborador['resultado_asistencia'].'%',
                 $na($colaborador['porcentaje_rechazos']),
                 $colaborador['porcentaje_sac'].'%',
@@ -1210,9 +1224,13 @@ class PlanPremiacionController extends Controller
         $clPreAprobado  = $manualCheck ? (bool)$manualCheck->cl_pre : true;
         $clPostAprobado = $manualCheck ? (bool)$manualCheck->cl_post : true;
 
-        // ── Ausentismo — manual: default Aprobado (true), se puede marcar No Aprobado ──
-        $ausentismoAprobado   = $manualCheck ? (bool)$manualCheck->ausentismo_ok : true;
+        // ── Ausentismo manual, con estado independiente para UC ───────────
+        $ausentismoAprobado = $centro === 'UC'
+            ? (bool) ($manualCheck?->ausentismo_uc_ok ?? true)
+            : ($manualCheck ? (bool) $manualCheck->ausentismo_ok : true);
         $porcentajeAusentismo = $ausentismoAprobado ? 100.0 : 0.0;
+        $llegadasTardeAprobado = (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
+        $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
 
         // ── Malas Marcaciones ─────────────────────────────────────────────
         $tieneMalasMarcaciones = DB::table('correcciones_marcaciones')
@@ -1251,11 +1269,25 @@ class PlanPremiacionController extends Controller
                 'owd'            => ['valor' => $owdRuta, 'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 15, 'emoji' => '✅', 'titulo' => 'OWD Ruta', 'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
                 'calificaciones' => ['valor' => $promedioCalif, 'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones', 'meta_desc' => 'Promedio de notas por módulo'],
             ];
-        $metricas = array_merge($metricasSeguridad, [
-            // GENTE
-            'dpo'            => ['valor' => $estaEnDpo ? 0.0 : 100.0, 'label' => $estaEnDpo ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO Academy', 'meta_desc' => 'Sin registro = 100% | En listado = 0%'],
-            'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
-            'marcaciones'    => ['valor' => $tieneMalasMarcaciones ? 0.0 : 100.0, 'label' => $tieneMalasMarcaciones ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones', 'meta_desc' => 'Sin corrección = 100%'],
+        $metricasGente = $centro === 'UC'
+            ? [
+                'ausentismo' => [
+                    'valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%',
+                    'pilar' => 'Gente', 'peso' => 7.5, 'emoji' => '📅', 'titulo' => 'Ausentismo',
+                    'meta_desc' => 'Manual · Default 100%',
+                ],
+                'llegadas_tarde' => [
+                    'valor' => $porcentajeLlegadasTarde, 'label' => $llegadasTardeAprobado ? '100%' : '0%',
+                    'pilar' => 'Gente', 'peso' => 7.5, 'emoji' => '⏰', 'titulo' => 'Llegadas Tarde',
+                    'meta_desc' => 'Manual · Default 100%',
+                ],
+            ]
+            : [
+                'dpo'            => ['valor' => $estaEnDpo ? 0.0 : 100.0, 'label' => $estaEnDpo ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO Academy', 'meta_desc' => 'Sin registro = 100% | En listado = 0%'],
+                'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
+                'marcaciones'    => ['valor' => $tieneMalasMarcaciones ? 0.0 : 100.0, 'label' => $tieneMalasMarcaciones ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones', 'meta_desc' => 'Sin corrección = 100%'],
+            ];
+        $metricas = array_merge($metricasSeguridad, $metricasGente, [
             // REPARTO
             'rechazos'       => ['valor' => $evento?->rechazos !== null ? (float)$evento->rechazos >= 2.4 ? 0.0 : 100.0 : null, 'label' => $evento?->rechazos !== null ? ((float)$evento->rechazos >= 2.4 ? '0%' : '100%') : 'N/A', 'pilar' => 'Reparto', 'peso' => 11, 'emoji' => '🔄', 'titulo' => 'Rechazos', 'meta_desc' => '< 2.4% rechazos = 100%'],
             'sac'            => ['valor' => $casosSac === 0 ? 100.0 : 0.0, 'label' => $casosSac === 0 ? '100%' : '0%', 'pilar' => 'Reparto', 'peso' => 8, 'emoji' => '🎧', 'titulo' => 'SAC', 'meta_desc' => 'Sin casos = 100%'],
@@ -1420,18 +1452,7 @@ class PlanPremiacionController extends Controller
         ]);
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-        $evidenciaCentro = $this->colaboradoresDelCentroReparto($validated['mes'], $validated['anio'], 'UC');
-        $cedula = $this->normalizarDocumento($colaborador->cedula);
-        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
-            || ($cedula !== '' && in_array($cedula, $evidenciaCentro['cedulas'], true));
-
-        if (
-            ($centroColaborador !== '' && $centroColaborador !== 'UC')
-            || ($centroColaborador === '' && ! $pertenecePorReparto)
-        ) {
-            abort(403);
-        }
+        $this->asegurarColaboradorUc($colaborador, $validated['mes'], $validated['anio']);
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1448,5 +1469,62 @@ class PlanPremiacionController extends Controller
         $record->save();
 
         return back();
+    }
+
+    /**
+     * Alterna Ausentismo o Llegadas Tarde de UC, con ambos estados iniciando en 100%.
+     * POST /modules/gente/plan-premiacion/toggle-gente
+     */
+    public function toggleGente(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes'            => ['required', 'integer', 'min:1', 'max:12'],
+            'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
+            'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
+            'centro'         => ['required', 'string', 'in:UC'],
+        ]);
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $this->asegurarColaboradorUc($colaborador, $validated['mes'], $validated['anio']);
+
+        $record = ChecklistPlanPremiacion::firstOrCreate(
+            [
+                'colaborador_id' => $validated['colaborador_id'],
+                'mes'            => $validated['mes'],
+                'anio'           => $validated['anio'],
+            ],
+            [
+                'ausentismo_ok' => true,
+                'ausentismo_uc_ok' => true,
+                'llegadas_tarde_ok' => true,
+                'updated_by' => $request->user()?->id,
+            ]
+        );
+
+        $field = $validated['tipo'] === 'ausentismo' ? 'ausentismo_uc_ok' : 'llegadas_tarde_ok';
+        $record->{$field} = ! $record->{$field};
+        $record->updated_by = $request->user()?->id;
+        $record->save();
+
+        return back();
+    }
+
+    private function asegurarColaboradorUc(Colaborador $colaborador, int $mes, int $anio): void
+    {
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, 'UC');
+        $cedula = $this->normalizarDocumento($colaborador->cedula);
+        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
+            || ($cedula !== '' && in_array($cedula, $evidenciaCentro['cedulas'], true));
+
+        if (
+            ($centroColaborador !== '' && $centroColaborador !== 'UC')
+            || ($centroColaborador === '' && ! $pertenecePorReparto)
+        ) {
+            abort(403);
+        }
     }
 }

@@ -18,6 +18,8 @@ class ChecklistPlanPremiacion extends Model
         'cl_pre',
         'cl_post',
         'ausentismo_ok',
+        'ausentismo_uc_ok',
+        'llegadas_tarde_ok',
         'pausas_activas_ok',
         'epp_ok',
         'updated_by',
@@ -29,6 +31,8 @@ class ChecklistPlanPremiacion extends Model
         'cl_pre'        => 'boolean',
         'cl_post'       => 'boolean',
         'ausentismo_ok' => 'boolean',
+        'ausentismo_uc_ok' => 'boolean',
+        'llegadas_tarde_ok' => 'boolean',
         'pausas_activas_ok' => 'boolean',
         'epp_ok'        => 'boolean',
     ];

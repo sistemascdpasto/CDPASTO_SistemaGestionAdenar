@@ -624,8 +624,11 @@ class PlanPremiacionTest extends TestCase
             $this->assertSame('Pausas Activas (17,5%)', $sheet->getCell('C3')->getValue());
             $this->assertSame('EPP (17,5%)', $sheet->getCell('D3')->getValue());
             $this->assertSame('Resultado Seg.', $sheet->getCell('E3')->getValue());
-            $this->assertSame('% DPO Academy (5%)', $sheet->getCell('F3')->getValue());
-            $this->assertSame('TOTAL 100%', $sheet->getCell('R3')->getValue());
+            $this->assertSame('Ausentismo (7,5%)', $sheet->getCell('F3')->getValue());
+            $this->assertSame('Llegadas Tarde (7,5%)', $sheet->getCell('G3')->getValue());
+            $this->assertSame('Resultado Gente', $sheet->getCell('H3')->getValue());
+            $this->assertSame('% Rechazos (11%)', $sheet->getCell('I3')->getValue());
+            $this->assertSame('TOTAL 100%', $sheet->getCell('Q3')->getValue());
             $spreadsheet->disconnectWorksheets();
         } finally {
             unlink($tempPath);
@@ -872,6 +875,89 @@ class PlanPremiacionTest extends TestCase
                 ->where('colaboradores.0.resultado', fn ($value) => (float) $value === 35.0)
                 ->where('colaboradores.0.porcentaje_pausas_activas_label', '100%')
                 ->where('colaboradores.0.porcentaje_epp_label', '100%')
+            );
+    }
+
+    public function test_gente_uc_usa_ausentismo_y_llegadas_tarde_manual_con_peso_igual(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '30000004',
+            'nombres' => 'Sofia',
+            'apellidos' => 'UC',
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado_asistencia', fn ($value) => (float) $value === 15.0)
+                ->where('colaboradores.0.porcentaje_ausentismo_label', '100%')
+                ->where('colaboradores.0.porcentaje_llegadas_tarde_label', '100%')
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.show', [
+                'colaborador' => $colab->id,
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UC',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('metricas.ausentismo')
+                ->has('metricas.llegadas_tarde')
+                ->missing('metricas.dpo')
+                ->missing('metricas.marcaciones')
+                ->where('metricas.ausentismo.peso', 7.5)
+                ->where('metricas.llegadas_tarde.peso', 7.5)
+            );
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-gente'), [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'tipo' => 'ausentismo',
+            'centro' => 'UC',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'ausentismo_ok' => true,
+            'ausentismo_uc_ok' => false,
+            'llegadas_tarde_ok' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado_asistencia', 7.5)
+                ->where('colaboradores.0.porcentaje_ausentismo_label', '0%')
+                ->where('colaboradores.0.porcentaje_llegadas_tarde_label', '100%')
+            );
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-gente'), [
+            'colaborador_id' => $colab->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'tipo' => 'llegadas_tarde',
+            'centro' => 'UC',
+        ])->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.0.resultado_asistencia', fn ($value) => (float) $value === 0.0)
+                ->where('colaboradores.0.porcentaje_ausentismo_label', '0%')
+                ->where('colaboradores.0.porcentaje_llegadas_tarde_label', '0%')
             );
     }
 

@@ -138,10 +138,10 @@ function Barra({ pct, color }: { pct: number; color: string }) {
 
 function FilaMetrica({ metrica, onToggle, puedeEditar = false }: { metrica: Metrica; onToggle?: () => void; puedeEditar?: boolean }) {
     const esChecklist  = metrica.titulo === 'Checklist Pre' || metrica.titulo === 'Checklist Post';
-    const esAusentismo = metrica.titulo === 'Ausentismo';
+    const esGenteManual = metrica.titulo === 'Ausentismo' || metrica.titulo === 'Llegadas Tarde';
     const esSeguridadManual = metrica.titulo === 'Pausas Activas' || metrica.titulo === 'EPP';
     const aprobado     = metrica.valor !== null && metrica.valor >= 100;
-    const cumple       = (esChecklist || esAusentismo || esSeguridadManual) ? aprobado : (metrica.valor !== null && metrica.valor >= 95);
+    const cumple       = (esChecklist || esGenteManual || esSeguridadManual) ? aprobado : (metrica.valor !== null && metrica.valor >= 95);
     const PilarIcon    = PILAR_CONFIG[metrica.pilar].icon;
     return (
         <div className="flex items-start gap-3 py-3 border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
@@ -157,7 +157,7 @@ function FilaMetrica({ metrica, onToggle, puedeEditar = false }: { metrica: Metr
                         </p>
                         <p className="text-[10px] text-muted-foreground">{metrica.meta_desc}</p>
                     </div>
-                    {esAusentismo || esSeguridadManual ? (
+                    {esGenteManual || esSeguridadManual ? (
                         <button
                             type="button"
                             disabled={!puedeEditar || !onToggle}
@@ -234,9 +234,26 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     // Toggle manual de ausentismo
     const handleToggleAusentismo = () => {
         if (!puede_editar) return;
+        if (centro === 'UC') {
+            router.post(
+                '/modules/gente/plan-premiacion/toggle-gente',
+                { colaborador_id: colaborador.id, mes, anio, centro, tipo: 'ausentismo' },
+                { preserveScroll: true }
+            );
+            return;
+        }
         router.post(
             '/modules/gente/plan-premiacion/toggle-ausentismo',
             { colaborador_id: colaborador.id, mes, anio, centro },
+            { preserveScroll: true }
+        );
+    };
+
+    const handleToggleLlegadasTarde = () => {
+        if (!puede_editar || centro !== 'UC') return;
+        router.post(
+            '/modules/gente/plan-premiacion/toggle-gente',
+            { colaborador_id: colaborador.id, mes, anio, centro, tipo: 'llegadas_tarde' },
             { preserveScroll: true }
         );
     };
@@ -252,6 +269,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
 
     const getToggleMetrica = (metrica: Metrica) => {
         if (metrica.titulo === 'Ausentismo') return handleToggleAusentismo;
+        if (centro === 'UC' && metrica.titulo === 'Llegadas Tarde') return handleToggleLlegadasTarde;
         if (centro === 'UC' && metrica.titulo === 'Pausas Activas') return () => handleToggleSeguridad('pausas_activas');
         if (centro === 'UC' && metrica.titulo === 'EPP') return () => handleToggleSeguridad('epp');
         return undefined;
