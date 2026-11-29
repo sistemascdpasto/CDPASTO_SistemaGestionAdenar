@@ -13,7 +13,6 @@ use Carbon\Carbon;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -119,7 +118,8 @@ class EventosTripulacionController
     public function index(Request $request): Response
     {
         $query = EventosTripulacion::query()->orderByDesc('fecha');
-        $this->applyFilters($query, $request);
+        $centroPlan = $this->centroPlanSeleccionado($request);
+        $this->applyFilters($query, $request, $centroPlan);
 
         $perPage = (int) $request->input('per_page', 25);
         if (!in_array($perPage, [10, 25, 50, 100, 200], true)) {
@@ -141,7 +141,7 @@ class EventosTripulacionController
                 ->mapWithKeys(fn ($_, $key) => [$key => $request->input($key, '')])
                 ->merge([
                     'buscar'      => $request->input('buscar', ''),
-                    'centro_plan' => $request->input('centro_plan', ''),
+                    'centro_plan' => $centroPlan ?? '',
                     'per_page'    => $perPage,
                 ]),
             'fechas_planeaciones' => Modulacion::query()
@@ -157,8 +157,26 @@ class EventosTripulacionController
         ]);
     }
 
-    private function applyFilters($query, Request $request): void
+    private function centroPlanSeleccionado(Request $request): ?string
     {
+        $centro = strtoupper(trim((string) $request->input('centro_plan')));
+
+        return in_array($centro, ['UC', 'UD'], true) ? $centro : null;
+    }
+
+    private function applyFilters($query, Request $request, ?string $centroPlan): void
+    {
+        if ($centroPlan === null) {
+            $query->whereRaw('1 = 0');
+        } else {
+            $query->whereExists(function ($sub) use ($centroPlan) {
+                $sub->select(\DB::raw(1))
+                    ->from('modulaciones')
+                    ->where('modulaciones.centro', $centroPlan)
+                    ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)');
+            });
+        }
+
         // Filtro unificado: busca por cédula (documento) o por nombre
         if ($request->filled('buscar')) {
             $buscar = trim((string) $request->input('buscar'));
@@ -166,21 +184,6 @@ class EventosTripulacionController
                 $q->where('documento', 'LIKE', $buscar . '%')
                   ->orWhere('nombre', 'LIKE', '%' . $buscar . '%');
             });
-        }
-
-        // Filtro por centro de planeación (UC / UD):
-        // join con modulacion para que solo entren eventos cuya fecha
-        // tenga una planeación del centro solicitado.
-        if ($request->filled('centro_plan')) {
-            $centro = strtoupper(trim((string) $request->input('centro_plan')));
-            if (in_array($centro, ['UC', 'UD'], true)) {
-                $query->whereExists(function ($sub) use ($centro) {
-                    $sub->select(\DB::raw(1))
-                        ->from('modulaciones')
-                        ->where('modulaciones.centro', $centro)
-                        ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)');
-                });
-            }
         }
 
         foreach (self::FILTERS as $key => [$column, $mode]) {
@@ -359,7 +362,7 @@ class EventosTripulacionController
                 [
                     'doc_transporte' => $item->doc_tras ?? null,
                     'nombre'         => $colaboradores[$docLimpio] ?: ($persona['nombres'] ?? $persona['nombre'] ?? null),
-                    'cargo'          => isset($persona['cargo']) ? mb_strtoupper(trim((string) $persona['cargo']), 'UTF-8') : null,
+                    'cargo'          => $this->normalizarCargoPlaneacion($persona['cargo'] ?? null),
                     'total_eventos'  => $totalEventos,
                 ]
             );
@@ -385,25 +388,26 @@ class EventosTripulacionController
             return $error;
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'archivo'          => 'required|file|mimes:xlsx,xls,csv|max:20480',
             'fecha_planeacion' => 'required|date_format:Y-m-d',
-            'centro_plan'      => ['sometimes', 'string', 'in:UC,UD'],
+            'centro_plan'      => ['required', 'string', 'in:UC,UD'],
         ], [
             'archivo.required'             => 'Debes seleccionar un archivo.',
             'archivo.mimes'                => 'El archivo debe ser Excel (.xlsx, .xls) o CSV.',
             'archivo.max'                  => 'El archivo no puede superar 20 MB.',
             'fecha_planeacion.required'    => 'Debes seleccionar una planeación.',
             'fecha_planeacion.date_format' => 'La fecha de planeación no tiene un formato válido.',
+            'centro_plan.required'         => 'Debes seleccionar UC o UD antes de importar.',
         ]);
 
-        $fechaPlaneacion = $request->input('fecha_planeacion');
-        $centroPlaneacion = $request->input('centro_plan');
+        $fechaPlaneacion = $validated['fecha_planeacion'];
+        $centroPlaneacion = $validated['centro_plan'];
 
         try {
             $modulacion = $this->findPlaneacionForDate($fechaPlaneacion, $centroPlaneacion)
                 ?? throw new DomainException(
-                    "❌ No existe una planeación".($centroPlaneacion ? " del centro {$centroPlaneacion}" : '')." para la fecha {$fechaPlaneacion}."
+                    "❌ No existe una planeación del centro {$centroPlaneacion} para la fecha {$fechaPlaneacion}."
                 );
 
             $diaKey = Carbon::parse($modulacion->fecha)->format('Y-m-d');
@@ -465,7 +469,7 @@ class EventosTripulacionController
                     $registro['mes']       = $mes;
                     $registro['documento'] = $cedula;
                     $registro['nombre']    = $colaboradores[$cedula] ?? ($miembro['nombres'] ?: null);
-                    $registro['cargo']     = isset($miembro['cargo']) ? mb_strtoupper(trim((string) $miembro['cargo']), 'UTF-8') : null;
+                    $registro['cargo']     = $this->normalizarCargoPlaneacion($miembro['cargo'] ?? null);
 
                     $key = "{$diaKey}|{$placa}|{$cedula}";
                     $guardados[$cedula] = ($guardados[$cedula] ?? 0) + 1;
@@ -512,43 +516,32 @@ class EventosTripulacionController
         }
     }
 
-    private function findPlaneacionForDate(string $fecha, ?string $centro): ?Modulacion
+    private function findPlaneacionForDate(string $fecha, string $centro): ?Modulacion
     {
         $query = Modulacion::with('items')->whereDate('fecha', $fecha);
 
-        if ($centro) {
-            $modulacion = (clone $query)->where('centro', $centro)->first();
-            if ($modulacion) {
-                return $modulacion;
-            }
-
-            $placasCentro = Vehiculo::query()
-                ->where('centro', $centro)
-                ->pluck('placa')
-                ->map(fn ($placa) => strtoupper(trim((string) $placa)))
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
-
-            if ($placasCentro === []) {
-                return null;
-            }
-
-            return (clone $query)
-                ->whereNull('centro')
-                ->whereHas('items', fn ($items) => $items->whereIn(DB::raw('UPPER(placa)'), $placasCentro))
-                ->first();
+        $modulacion = (clone $query)->where('centro', $centro)->first();
+        if ($modulacion) {
+            return $modulacion;
         }
 
-        $planeaciones = $query->get();
-        if ($planeaciones->count() > 1) {
-            throw new DomainException(
-                "❌ Hay más de una planeación para la fecha {$fecha}. Selecciona UC o UD antes de importar."
-            );
+        $placasCentro = Vehiculo::query()
+            ->where('centro', $centro)
+            ->pluck('placa')
+            ->map(fn ($placa) => strtoupper(trim((string) $placa)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($placasCentro === []) {
+            return null;
         }
 
-        return $planeaciones->first();
+        return (clone $query)
+            ->whereNull('centro')
+            ->whereHas('items', fn ($items) => $items->whereIn(DB::raw('UPPER(placa)'), $placasCentro))
+            ->first();
     }
 
     // ── Pasos de store ───────────────────────────────────────────────────────
@@ -613,6 +606,13 @@ class EventosTripulacionController
             'nombres' => trim((string) $nombres),
             'cargo'   => trim((string) $cargo),
         ];
+    }
+
+    private function normalizarCargoPlaneacion(mixed $cargo): ?string
+    {
+        return $cargo !== null
+            ? mb_strtoupper(trim((string) $cargo), 'UTF-8')
+            : null;
     }
 
     /** cédula => nombre completo oficial (tabla colaboradores). */
@@ -776,8 +776,11 @@ class EventosTripulacionController
     /** Exporta todos los registros (con filtros activos) a CSV. */
     public function exportar(Request $request): StreamedResponse
     {
+        $validated = $request->validate([
+            'centro_plan' => ['required', 'string', 'in:UC,UD'],
+        ]);
         $query = EventosTripulacion::query()->orderByDesc('fecha')->orderBy('placa');
-        $this->applyFilters($query, $request);
+        $this->applyFilters($query, $request, $validated['centro_plan']);
 
         $filename = 'eventos_tripulacion_' . date('Y-m-d_H-i') . '.csv';
 
@@ -837,7 +840,7 @@ class EventosTripulacionController
      * Si existe una planeación para la fecha indicada (por defecto hoy),
      * pre-pobla una fila por cada par placa/doc_transporte único.
      */
-    public function downloadTemplate(Request $request): HttpResponse|StreamedResponse|RedirectResponse
+    public function downloadTemplate(Request $request): StreamedResponse
     {
         // Fecha: parámetro ?fecha=YYYY-MM-DD, si no se pasa usa hoy
         $fecha = $request->query('fecha');
@@ -845,17 +848,13 @@ class EventosTripulacionController
             $fecha = Carbon::today()->toDateString();
         }
         $validated = $request->validate([
-            'centro_plan' => ['sometimes', 'string', 'in:UC,UD'],
+            'centro_plan' => ['required', 'string', 'in:UC,UD'],
         ]);
-        $centro = $validated['centro_plan'] ?? null;
+        $centro = $validated['centro_plan'];
 
         // Obtener pares únicos placa / doc_transporte de la planeación del día
+        $modulacion = $this->findPlaneacionForDate($fecha, $centro);
         $filas = collect();
-        try {
-            $modulacion = $this->findPlaneacionForDate($fecha, $centro);
-        } catch (DomainException $e) {
-            return back()->with('error', $e->getMessage());
-        }
 
         if ($modulacion) {
             $filas = $modulacion->items

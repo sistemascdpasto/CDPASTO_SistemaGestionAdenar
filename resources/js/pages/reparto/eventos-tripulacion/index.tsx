@@ -224,13 +224,12 @@ interface ImportModalProps {
     onClose: () => void;
     onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     onImport: () => void;
-    onDownloadTemplate: () => void;
 }
 
 function ImportModal({
     open, selectedFile, isUploading,
     fileInputRef, fechasPlaneaciones, fechaPlaneacion, centroPlaneacion, onPlaneacionChange,
-    onClose, onFileChange, onImport, onDownloadTemplate: _onDownloadTemplate,
+    onClose, onFileChange, onImport,
 }: ImportModalProps) {
     // ── Helpers de formato ────────────────────────────────────────────────────
     const DIAS_ES  = ['DOMINGO','LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES','SÁBADO'];
@@ -316,7 +315,10 @@ function ImportModal({
     // Guard: todos los hooks ya están declarados arriba
     if (!open) return null;
 
-    const puedeImportar = !!selectedFile && !!fechaPlaneacion && !isUploading;
+    const puedeImportar = !!selectedFile
+        && !!fechaPlaneacion
+        && (centroPlaneacion === 'UC' || centroPlaneacion === 'UD')
+        && !isUploading;
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-2 sm:p-4">
@@ -499,6 +501,8 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
     };
 
     const columnasMostradas = COLUMNAS.filter(([k]) => colsVisibles.has(k));
+    const centroDatosListos = centroPlan !== '' && filters.centro_plan === centroPlan;
+    const eventosVisibles = centroDatosListos ? eventos.data : [];
 
     // Debounce para filtros de texto
     const debouncedPlaca         = useDebouncedValue(placa, 150);
@@ -567,7 +571,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
     // Importación — cierra el modal ANTES del POST para que React
     // no tenga el modal montado cuando Inertia hace el swap de DOM
     const handleImport = () => {
-        if (!selectedFile || !fechaImport) return;
+        if (!selectedFile || !fechaImport || !centroPlan || centroImport !== centroPlan) return;
 
         const fileToUpload  = selectedFile;
         const fechaToUpload = fechaImport;
@@ -602,6 +606,8 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
     };
 
     const handleDownloadTemplate = () => {
+        if (!centroPlan) return;
+
         // Prioridad para determinar la fecha de la plantilla:
         // 1. Fecha seleccionada en el modal de importación
         // 2. Filtro de planeación exacta (planeacion_fecha en el estado)
@@ -618,10 +624,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
         if (fechaEfectiva) {
             url.searchParams.set('fecha', fechaEfectiva);
         }
-        const centroEfectivo = fechaImport ? centroImport : centroPlan;
-        if (centroEfectivo === 'UC' || centroEfectivo === 'UD') {
-            url.searchParams.set('centro_plan', centroEfectivo);
-        }
+        url.searchParams.set('centro_plan', centroPlan);
         window.location.href = url.toString();
     };
 
@@ -694,7 +697,11 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                     Eventos Diarios
                                 </h1>
                                 <p className="text-sm sm:text-base text-muted-foreground mt-0.5">
-                                    {eventos.total} registro{eventos.total !== 1 ? 's' : ''} de tripulación
+                                    {!centroPlan
+                                        ? 'Selecciona UC o UD para consultar eventos de tripulación.'
+                                        : centroDatosListos
+                                            ? `${eventos.total} registro${eventos.total !== 1 ? 's' : ''} de tripulación`
+                                            : `Consultando eventos ${centroPlan}...`}
                                 </p>
                             </div>
                         </div>
@@ -742,6 +749,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                 variant="outline"
                                 size="sm"
                                 onClick={handleDownloadTemplate}
+                                disabled={!centroPlan}
                                 className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                             >
                                 <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
@@ -750,18 +758,21 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                             </Button>
 
                             <a
-                                href={route('reparto.eventos-tripulacion.exportar', {
+                                href={centroPlan ? route('reparto.eventos-tripulacion.exportar', {
                                     placa:            placa            || undefined,
                                     buscar:           buscar           || undefined,
                                     doc_transporte:   docTransporte    || undefined,
                                     fecha_desde:      fechaDesde       || undefined,
                                     fecha_hasta:      fechaHasta       || undefined,
                                     planeacion_fecha: planeacionFecha  || undefined,
-                                } as Record<string, string>)}
+                                    centro_plan:      centroPlan,
+                                } as Record<string, string>) : undefined}
+                                aria-disabled={!centroPlan}
                             >
                                 <Button
                                     variant="outline"
                                     size="sm"
+                                    disabled={!centroPlan}
                                     className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                                 >
                                     <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
@@ -773,9 +784,11 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                             <Button
                                 size="sm"
                                 onClick={() => {
+                                    if (!centroPlan) return;
                                     setShowImportModal(true);
                                     setCentroImport(centroPlan);
                                 }}
+                                disabled={!centroPlan}
                                 className="h-8 text-xs font-semibold text-white hover:brightness-110 border border-white/30"
                                 style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
                             >
@@ -915,7 +928,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                             <span className="text-sm font-extrabold text-emerald-950 dark:text-white tracking-wide">
                                 Registros de eventos
                             </span>
-                            {eventos.from !== null && (
+                            {centroDatosListos && eventos.from !== null && (
                                 <Badge className="ml-2 text-[10px] sm:text-xs whitespace-nowrap bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-400/40">
                                     {eventos.from}–{eventos.to} / {eventos.total}
                                 </Badge>
@@ -962,7 +975,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {eventos.data.length === 0 ? (
+                                    {eventosVisibles.length === 0 ? (
                                         <TableRow>
                                             <TableCell
                                                 colSpan={columnasMostradas.length + 1}
@@ -971,7 +984,11 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                                 <div className="flex flex-col items-center gap-2 px-2">
                                                     <FileSpreadsheet className="h-8 w-8 sm:h-10 sm:w-10 text-muted-foreground" />
                                                     <span className="text-xs sm:text-sm">
-                                                        {hasActiveFilters
+                                                        {!centroPlan
+                                                            ? 'Selecciona UC o UD para ver sus eventos. Actualizar seguirá funcionando sin filtro y actualizará todo.'
+                                                            : !centroDatosListos
+                                                            ? `Consultando eventos ${centroPlan}...`
+                                                            : hasActiveFilters
                                                             ? 'No se encontraron registros con ese criterio.'
                                                             : 'No hay registros. Sube un Excel o usa Actualizar.'}
                                                     </span>
@@ -979,7 +996,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        eventos.data.map((evento, idx) => (
+                                        eventosVisibles.map((evento, idx) => (
                                             <TableRow
                                                 key={evento.id}
                                                 className="hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 transition-colors border-b border-emerald-100/80 dark:border-emerald-900/40"
@@ -1005,7 +1022,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                         </div>
 
                         {/* Paginación */}
-                        {eventos.last_page > 1 && (
+                        {centroDatosListos && eventos.last_page > 1 && (
                             <div
                                 className="flex justify-center px-4 py-3 border-t border-emerald-200/80 dark:border-emerald-800/80"
                                 style={{
@@ -1049,7 +1066,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 onClose={() => { setShowImportModal(false); setSelectedFile(null); setFechaImport(''); setCentroImport(''); }}
                 onFileChange={handleFileChange}
                 onImport={handleImport}
-                onDownloadTemplate={handleDownloadTemplate}
             />
         </AppLayout>
     );

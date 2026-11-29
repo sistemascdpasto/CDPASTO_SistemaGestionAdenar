@@ -4,6 +4,7 @@ namespace Tests\Feature\Reparto;
 
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
+use App\Models\Reparto\EventosTripulacion;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,13 +33,19 @@ class EventosTripulacionImportTest extends TestCase
         return $user;
     }
 
-    private function crearPlaneacion(string $centro, string $placa, string $transporte, string $cedula): void
+    private function crearPlaneacion(
+        string $centro,
+        string $placa,
+        string $transporte,
+        string $cedula,
+        string $cargo = 'Conductor'
+    ): void
     {
         Colaborador::create([
             'cedula' => $cedula,
             'nombres' => "Tripulante {$centro}",
             'apellidos' => 'Prueba',
-            'cargo' => 'Conductor',
+            'cargo' => $cargo,
             'is_active' => true,
         ]);
 
@@ -54,7 +61,7 @@ class EventosTripulacionImportTest extends TestCase
             'tripulacion' => [[
                 'cedula' => $cedula,
                 'nombres' => "Tripulante {$centro}",
-                'cargo' => 'Conductor',
+                'cargo' => $cargo,
             ]],
         ]);
     }
@@ -99,6 +106,72 @@ class EventosTripulacionImportTest extends TestCase
         ]);
     }
 
+    public function test_el_cargo_guardado_se_toma_de_la_planeacion_y_no_del_excel(): void
+    {
+        $this->crearPlaneacion('UD', 'UD456', 'OTM-UD', '90000002', 'Auxiliar de Planeación');
+        EventosTripulacion::create([
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'cargo' => 'Cargo anterior',
+        ]);
+        $archivo = UploadedFile::fake()->createWithContent(
+            'eventos.csv',
+            "TRANSPORTE,PLACA,CARGO\nOTM-UD,UD456,Cargo del Excel\n"
+        );
+
+        $this->actingAs($this->usuarioReparto())
+            ->post(route('reparto.eventos-tripulacion.store'), [
+                'archivo' => $archivo,
+                'fecha_planeacion' => self::FECHA,
+                'centro_plan' => 'UD',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('eventos_tripulacion', [
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'cargo' => 'AUXILIAR DE PLANEACIÓN',
+        ]);
+        $this->assertDatabaseMissing('eventos_tripulacion', [
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'cargo' => 'CARGO DEL EXCEL',
+        ]);
+    }
+
+    public function test_index_no_muestra_eventos_sin_un_centro_seleccionado(): void
+    {
+        $this->crearPlaneacion('UD', 'UD456', 'OTM-UD', '90000002');
+        EventosTripulacion::create([
+            'fecha' => self::FECHA,
+            'placa' => 'UD456',
+            'documento' => '90000002',
+            'nombre' => 'Tripulante UD Prueba',
+        ]);
+        $user = $this->usuarioReparto();
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.centro_plan', '')
+                ->where('eventos.total', 0)
+                ->has('eventos.data', 0)
+            );
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.index', ['centro_plan' => 'UD']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.centro_plan', 'UD')
+                ->where('eventos.total', 1)
+            );
+    }
+
     public function test_importacion_pide_seleccionar_centro_si_hay_dos_planeaciones_para_la_fecha(): void
     {
         $this->crearPlaneacion('UC', 'UC123', 'OTM-UC', '90000001');
@@ -110,7 +183,22 @@ class EventosTripulacionImportTest extends TestCase
                 'fecha_planeacion' => self::FECHA,
             ])
             ->assertRedirect()
-            ->assertSessionHas('error', fn (string $error) => str_contains($error, 'Selecciona UC o UD'));
+            ->assertSessionHasErrors('centro_plan');
+
+        $this->assertDatabaseCount('eventos_tripulacion', 0);
+    }
+
+    public function test_importacion_requiere_centro_aunque_solo_exista_una_planeacion(): void
+    {
+        $this->crearPlaneacion('UD', 'UD456', 'OTM-UD', '90000002');
+
+        $this->actingAs($this->usuarioReparto())
+            ->post(route('reparto.eventos-tripulacion.store'), [
+                'archivo' => $this->archivoEventos('OTM-UD', 'UD456'),
+                'fecha_planeacion' => self::FECHA,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('centro_plan');
 
         $this->assertDatabaseCount('eventos_tripulacion', 0);
     }
@@ -139,5 +227,28 @@ class EventosTripulacionImportTest extends TestCase
         } finally {
             unlink($tempPath);
         }
+    }
+
+    public function test_plantilla_y_exportacion_requieren_centro(): void
+    {
+        $user = $this->usuarioReparto();
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.template', ['fecha' => self::FECHA]))
+            ->assertRedirect()
+            ->assertSessionHasErrors('centro_plan');
+
+        $this->actingAs($user)
+            ->get(route('reparto.eventos-tripulacion.exportar'))
+            ->assertRedirect()
+            ->assertSessionHasErrors('centro_plan');
+    }
+
+    public function test_actualizar_sigue_funcionando_sin_filtro_de_centro(): void
+    {
+        $this->actingAs($this->usuarioReparto())
+            ->post(route('reparto.eventos-tripulacion.refresh'))
+            ->assertRedirect(route('reparto.eventos-tripulacion.index'))
+            ->assertSessionHas('success');
     }
 }
