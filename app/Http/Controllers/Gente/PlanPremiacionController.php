@@ -21,6 +21,13 @@ class PlanPremiacionController extends Controller
     /** Umbral de adherencia (%) para aprobar cada checklist (Pre y Post). */
     public const UMBRAL_CHECKLIST = 90;
 
+    private function centroSeleccionado(Request $request): string
+    {
+        $centro = strtoupper(trim($request->string('centro')->toString()));
+
+        return in_array($centro, ['UC', 'UD'], true) ? $centro : 'UD';
+    }
+
     public function index(Request $request): Response
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
@@ -29,10 +36,17 @@ class PlanPremiacionController extends Controller
         $filtroCargo = $request->string('cargo')->trim()->toString();
         $filtroEstado = $request->string('estado')->trim()->toString();
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
+        $centro = $this->centroSeleccionado($request);
 
         $cargosDisponibles = Colaborador::query()
             ->where('is_active', true)
             ->whereRaw("LOWER(TRIM(area)) = 'operativa'")
+            ->where(function ($query) use ($centro) {
+                $query->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
+                if ($centro === 'UD') {
+                    $query->orWhereNull('centro');
+                }
+            })
             ->whereNotNull('cargo')
             ->where('cargo', '!=', '')
             ->distinct()
@@ -42,7 +56,7 @@ class PlanPremiacionController extends Controller
             ->toArray();
 
         ['todosCalculados' => $todosCalculados, 'totalAcisMes' => $totalAcisMes] =
-            $this->buildFilasFinales($mes, $anio, $search, $filtroCargo, $mesesChecklistStr);
+            $this->buildFilasFinales($mes, $anio, $search, $filtroCargo, $mesesChecklistStr, $centro);
 
         $totalPoblacion        = $todosCalculados->count();
         $cumplenMetaCount      = $todosCalculados->where('cumple', true)->count();
@@ -83,6 +97,7 @@ class PlanPremiacionController extends Controller
                 'estado'          => $filtroEstado,
                 'cargo'           => $filtroCargo,
                 'meses_checklist' => $mesesChecklistStr,
+                'centro'          => $centro,
             ],
         ]);
     }
@@ -99,8 +114,13 @@ class PlanPremiacionController extends Controller
         int $anio,
         string $search = '',
         string $filtroCargo = '',
-        string $mesesChecklistStr = ''
+        string $mesesChecklistStr = '',
+        string $centro = 'UD'
     ): array {
+        $centro = in_array(strtoupper(trim($centro)), ['UC', 'UD'], true)
+            ? strtoupper(trim($centro))
+            : 'UD';
+
         $cargosSeleccionados = array_values(array_filter(
             array_map(fn ($c) => mb_strtoupper(trim($c), 'UTF-8'), explode(',', $filtroCargo)),
             fn ($c) => $c !== '' && $c !== 'TODOS'
@@ -119,7 +139,13 @@ class PlanPremiacionController extends Controller
         $queryColaboradores = Colaborador::query()
             ->where('is_active', true)
             ->whereRaw("LOWER(TRIM(area)) = 'operativa'")
-            ->select(['id', 'cedula', 'nombres', 'apellidos', 'cargo', 'area', 'codigo_qr_skap', 'imagen']);
+            ->where(function ($query) use ($centro) {
+                $query->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
+                if ($centro === 'UD') {
+                    $query->orWhereNull('centro');
+                }
+            })
+            ->select(['id', 'cedula', 'nombres', 'apellidos', 'cargo', 'area', 'centro', 'codigo_qr_skap', 'imagen']);
 
         if (!empty($cargosSeleccionados)) {
             $queryColaboradores->whereIn('cargo', $cargosSeleccionados);
@@ -284,6 +310,7 @@ class PlanPremiacionController extends Controller
 
         $totalAcisMes = Aci::whereMonth('fecha_incidente', $mes)
             ->whereYear('fecha_incidente', $anio)
+            ->whereIn('colaborador_id', $colaboradores->pluck('id'))
             ->count();
 
         // 10. Checklists manuales
@@ -552,10 +579,11 @@ class PlanPremiacionController extends Controller
         $anio            = $request->integer('anio') ?: (int) now()->year;
         $filtroCargo     = $request->string('cargo')->trim()->toString();
         $mesesChecklistStr = $request->string('meses_checklist')->trim()->toString();
+        $centro = $this->centroSeleccionado($request);
 
         // Reutiliza exactamente el mismo pipeline del index() — sin recalcular nada.
         ['todosCalculados' => $todosCalculados] =
-            $this->buildFilasFinales($mes, $anio, '', $filtroCargo, $mesesChecklistStr);
+            $this->buildFilasFinales($mes, $anio, '', $filtroCargo, $mesesChecklistStr, $centro);
 
         // Mismo orden que la vista: mayor calificación total primero
         $filas = $todosCalculados->sortByDesc('calificacion_total')->values()->all();
@@ -722,6 +750,15 @@ class PlanPremiacionController extends Controller
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
+        $centro = $this->centroSeleccionado($request);
+
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        if (
+            ($centroColaborador !== '' && $centroColaborador !== $centro)
+            || ($centroColaborador === '' && $centro !== 'UD')
+        ) {
+            abort(404);
+        }
 
         // ── ACIs del mes ─────────────────────────────────────────────────────
         $aciRealizadas = Aci::whereMonth('fecha_incidente', $mes)
@@ -895,6 +932,7 @@ class PlanPremiacionController extends Controller
                 'cedula'         => $colaborador->cedula,
                 'cargo'          => $colaborador->cargo ?? 'Sin cargo',
                 'area'           => $colaborador->area ?? 'General',
+                'centro'         => $centro,
                 'imagen'         => $colaborador->imagen ?? null,
                 'aci_realizadas' => $aciRealizadas,
             ],
@@ -904,6 +942,7 @@ class PlanPremiacionController extends Controller
             'anio'               => $anio,
             'meses_disponibles'  => $mesesDisponibles,
             'umbral_checklist'   => self::UMBRAL_CHECKLIST,
+            'centro'             => $centro,
             'puede_editar'       => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
         ]);
     }
@@ -919,7 +958,19 @@ class PlanPremiacionController extends Controller
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'tipo'           => ['required', 'string', 'in:pre,post'],
+            'centro'         => ['sometimes', 'string', 'in:UC,UD'],
         ]);
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        $centroSolicitado = isset($validated['centro']) ? strtoupper(trim($validated['centro'])) : '';
+        if (
+            $centroSolicitado !== ''
+            && (($centroColaborador !== '' && $centroColaborador !== $centroSolicitado)
+                || ($centroColaborador === '' && $centroSolicitado !== 'UD'))
+        ) {
+            abort(403);
+        }
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -956,7 +1007,19 @@ class PlanPremiacionController extends Controller
             'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
+            'centro'         => ['sometimes', 'string', 'in:UC,UD'],
         ]);
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
+        $centroSolicitado = isset($validated['centro']) ? strtoupper(trim($validated['centro'])) : '';
+        if (
+            $centroSolicitado !== ''
+            && (($centroColaborador !== '' && $centroColaborador !== $centroSolicitado)
+                || ($centroColaborador === '' && $centroSolicitado !== 'UD'))
+        ) {
+            abort(403);
+        }
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [

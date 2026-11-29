@@ -35,6 +35,7 @@ interface ColaboradorInfo {
     cedula: string;
     cargo: string;
     area: string;
+    centro: 'UC' | 'UD';
     imagen: string | null;
     aci_realizadas: number;
 }
@@ -70,6 +71,7 @@ interface Props {
     meses_disponibles: MesDisponible[];
     umbral_checklist?: number;
     puede_editar?: boolean;
+    centro: 'UC' | 'UD';
 }
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -204,7 +206,7 @@ function FilaMetrica({ metrica, onToggle, puedeEditar = false }: { metrica: Metr
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
-export default function PlanPremiacionShow({ colaborador, metricas, historial_aci, mes, anio, puede_editar = false }: Props) {
+export default function PlanPremiacionShow({ colaborador, metricas, historial_aci, mes, anio, puede_editar = false, centro }: Props) {
 
     const metricasList = Object.values(metricas);
     const cumplidas    = metricasList.filter(m => m.valor !== null && m.valor >= 95);
@@ -234,7 +236,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
         if (!puede_editar) return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-ausentismo',
-            { colaborador_id: colaborador.id, mes, anio },
+            { colaborador_id: colaborador.id, mes, anio, centro },
             { preserveScroll: true }
         );
     };
@@ -261,7 +263,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
     const cambiarMes = (newMes: number, newAnio: number) => {
         setCalOpen(false);
         setCargando(true);
-        router.get(`/modules/gente/plan-premiacion/${colaborador.id}`, { mes: newMes, anio: newAnio }, {
+        router.get(`/modules/gente/plan-premiacion/${colaborador.id}`, { mes: newMes, anio: newAnio, centro }, {
             preserveState: true,
             onFinish: () => setCargando(false),
         });
@@ -277,7 +279,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
                     <div>
                         <button
                             type="button"
-                            onClick={() => router.get('/modules/gente/plan-premiacion')}
+                            onClick={() => router.get('/modules/gente/plan-premiacion', { centro })}
                             className="mb-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground dark:hover:text-foreground transition"
                         >
                             <ChevronLeft className="size-3.5" />

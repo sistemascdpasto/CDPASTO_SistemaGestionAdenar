@@ -778,8 +778,34 @@ export default function CompensacionVariableDiariaIndex() {
             placa: parseFilterArray(filters.placa),
             transporte: parseFilterArray(filters.transporte),
         }));
+        setCentroPlan(
+            filters.centro_plan === 'UC' || filters.centro_plan === 'UD'
+                ? filters.centro_plan
+                : ''
+        );
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [filtersKey]);
+
+    const handleCentroChange = (nextCentro: 'UC' | 'UD') => {
+        if (centroPlan === nextCentro) return;
+        setCentroPlan(nextCentro);
+
+        const cleanParams: Record<string, string> = {};
+        Object.entries(formFilters).forEach(([k, v]) => {
+            if (Array.isArray(v)) {
+                if (v.length > 0) cleanParams[k] = v.join(',');
+            } else if (v !== '' && v !== null && v !== undefined) {
+                cleanParams[k] = String(v);
+            }
+        });
+        cleanParams['centro_plan'] = nextCentro;
+
+        router.get(route('reparto.compensacion-variable-diaria.index'), cleanParams, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
 
     const executeFilterQuery = (filtersObj: typeof formFilters) => {
         const cleanParams: Record<string, string> = {};
@@ -882,7 +908,8 @@ export default function CompensacionVariableDiariaIndex() {
 
     const hasFilters = (formFilters.fecha_desde || formFilters.fecha_hasta || (formFilters.cargo as string[])?.length > 0 ||
         (formFilters.cedula as string[])?.length > 0 || (formFilters.nombre_completo as string[])?.length > 0 ||
-        (formFilters.placa as string[])?.length > 0 || (formFilters.transporte as string[])?.length > 0);
+        (formFilters.placa as string[])?.length > 0 || (formFilters.transporte as string[])?.length > 0 ||
+        Boolean(centroPlan));
 
     // ─── RENDER ────────────────────────────────────────────────────────────────
     return (
@@ -932,6 +959,23 @@ export default function CompensacionVariableDiariaIndex() {
 
                             {/* Botones de acción */}
                             <div className="flex gap-2 flex-wrap items-center">
+                                <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
+                                    {(['UC', 'UD'] as const).map((centro) => (
+                                        <button
+                                            key={centro}
+                                            type="button"
+                                            onClick={() => handleCentroChange(centro)}
+                                            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                                                centroPlan === centro
+                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                                            }`}
+                                            aria-pressed={centroPlan === centro}
+                                        >
+                                            {centro}
+                                        </button>
+                                    ))}
+                                </div>
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -948,7 +992,10 @@ export default function CompensacionVariableDiariaIndex() {
                                     className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                                     asChild
                                 >
-                                    <a href={route('reparto.compensacion-variable-diaria.exportar', formFilters as Record<string, unknown>)}>
+                                    <a href={route('reparto.compensacion-variable-diaria.exportar', {
+                                        ...formFilters,
+                                        ...(centroPlan ? { centro_plan: centroPlan } : {}),
+                                    } as Record<string, unknown>)}>
                                         <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
                                         <span className="hidden sm:inline">Exportar</span>
                                         <span className="sm:hidden">Exp.</span>
@@ -1124,7 +1171,11 @@ export default function CompensacionVariableDiariaIndex() {
                                         <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Mostrar:</span>
                                         <select
                                             defaultValue={data?.per_page ?? 15}
-                                            onChange={(e) => router.get(route('reparto.compensacion-variable-diaria.index'), { ...formFilters, per_page: e.target.value }, { preserveState: true, preserveScroll: true, replace: true })}
+                                            onChange={(e) => router.get(route('reparto.compensacion-variable-diaria.index'), {
+                                                ...formFilters,
+                                                ...(centroPlan ? { centro_plan: centroPlan } : {}),
+                                                per_page: e.target.value,
+                                            }, { preserveState: true, preserveScroll: true, replace: true })}
                                             className="h-7 rounded-lg border border-emerald-300/80 dark:border-emerald-700 bg-white/90 dark:bg-card px-2 text-xs font-semibold text-emerald-950 dark:text-emerald-100 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
                                         >
                                             <option value="10">10 registros</option>

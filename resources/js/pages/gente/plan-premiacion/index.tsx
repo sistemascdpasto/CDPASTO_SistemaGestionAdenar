@@ -115,6 +115,7 @@ interface Filters {
     search: string;
     estado: string;
     cargo: string;
+    centro: 'UC' | 'UD';
 }
 
 interface Props {
@@ -142,6 +143,9 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [podioVisible, setPodioVisible] = useState<boolean>(true);
     const [estado] = useState<string>(filters.estado || 'todos');
     const [selectedCargos, setSelectedCargos] = useState<string[]>(parseCargosFilter(filters.cargo));
+    const [centro, setCentro] = useState<'UC' | 'UD'>(
+        filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : 'UD'
+    );
 
     // Paginación
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -230,7 +234,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const paginatedColabs = colaboradores.slice((safePage - 1) * pageSize, safePage * pageSize);
 
 
-    const handleFilter = (newMes = mes, newAnio = anio, newSearch = search, newEstado = estado, newCargos = selectedCargos) => {
+    const handleFilter = (newMes = mes, newAnio = anio, newSearch = search, newEstado = estado, newCargos = selectedCargos, newCentro = centro) => {
         setCurrentPage(1);
         const cargoParam = newCargos.length > 0 ? newCargos.join(',') : '';
         router.get(
@@ -242,6 +246,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 estado: newEstado === 'todos' ? '' : newEstado,
                 cargo: cargoParam,
                 meses_checklist: String(newMes),
+                centro: newCentro,
             },
             { preserveState: false, replace: true },
         );
@@ -282,6 +287,15 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         handleFilter(mes, anio, search, estado, next);
     };
 
+    const handleCentroChange = (newCentro: 'UC' | 'UD') => {
+        if (newCentro === centro) return;
+        setCentro(newCentro);
+        setSelectedCargos([]);
+        setSearch('');
+        setCurrentPage(1);
+        handleFilter(mes, anio, '', estado, [], newCentro);
+    };
+
     const handleToggleChecklist = (colaboradorId: number, tipo: 'pre' | 'post', e: React.MouseEvent) => {
         e.stopPropagation();
         if (!puede_editar) return;
@@ -292,6 +306,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 mes,
                 anio,
                 tipo,
+                centro,
             },
             { preserveScroll: true }
         );
@@ -306,6 +321,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 colaborador_id: colaboradorId,
                 mes,
                 anio,
+                centro,
             },
             { preserveScroll: true }
         );
@@ -323,6 +339,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         `?mes=${mes}`,
         `&anio=${anio}`,
         `&meses_checklist=${mes}`,
+        `&centro=${centro}`,
         search ? `&search=${encodeURIComponent(search)}` : '',
         estado && estado !== 'todos' ? `&estado=${encodeURIComponent(estado)}` : '',
         cargoParam ? `&cargo=${encodeURIComponent(cargoParam)}` : '',
@@ -354,6 +371,23 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                         <div className="flex flex-col gap-2 items-end shrink-0">
                             {/* Botones de acción */}
                             <div className="flex flex-wrap items-center gap-2">
+                                <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
+                                    {(['UC', 'UD'] as const).map((centroOption) => (
+                                        <button
+                                            key={centroOption}
+                                            type="button"
+                                            onClick={() => handleCentroChange(centroOption)}
+                                            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                                                centro === centroOption
+                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                                            }`}
+                                            aria-pressed={centro === centroOption}
+                                        >
+                                            {centroOption}
+                                        </button>
+                                    ))}
+                                </div>
                                 {/* Selector de columnas */}
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
@@ -776,7 +810,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                             <TableRow key={colab.id} className="cursor-pointer hover:bg-amber-50/50 dark:hover:bg-amber-950/10 transition-colors">
                                                 <TableCell className="font-semibold text-foreground">
                                                     <a
-                                                        href={`/modules/gente/plan-premiacion/${colab.id}?mes=${mes}&anio=${anio}`}
+                                                        href={`/modules/gente/plan-premiacion/${colab.id}?mes=${mes}&anio=${anio}&centro=${centro}`}
                                                         className="flex items-center gap-1 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                                                     >
                                                         {colab.nombre_completo}
