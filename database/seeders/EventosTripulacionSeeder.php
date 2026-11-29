@@ -15,14 +15,14 @@ class EventosTripulacionSeeder extends Seeder
         if ($colaboradores->isEmpty()) {
             $nombresEjemplo = [
                 ['cedula' => '1004624253', 'nombres' => 'ÁLVARO ALEXANDER', 'apellidos' => 'CERÓN RAMÍREZ', 'cargo' => 'AUXILIAR DE REPARTO'],
-                ['cedula' => '1085291834', 'nombres' => 'CARLOS ANDRÉS',     'apellidos' => 'MENDOZA GÓMEZ', 'cargo' => 'CONDUCTOR DE REPARTO'],
-                ['cedula' => '1085304921', 'nombres' => 'JUAN DAVID',        'apellidos' => 'MARTÍNEZ LÓPEZ', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['cedula' => '1085291834', 'nombres' => 'CARLOS ANDRÉS',     'apellidos' => 'MENDOZA GÓMEZ', 'cargo' => 'CONDUCTOR'],
+                ['cedula' => '1085304921', 'nombres' => 'JUAN DAVID',        'apellidos' => 'MARTÍNEZ LÓPEZ', 'cargo' => 'CONDUCTOR'],
                 ['cedula' => '1085412890', 'nombres' => 'DIEGO FERNANDO',    'apellidos' => 'RODRÍGUEZ SILVA', 'cargo' => 'AUXILIAR DE REPARTO'],
-                ['cedula' => '1085523901', 'nombres' => 'LUIS FELIPE',       'apellidos' => 'RUIZ BENAVIDES', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['cedula' => '1085523901', 'nombres' => 'LUIS FELIPE',       'apellidos' => 'RUIZ BENAVIDES', 'cargo' => 'CONDUCTOR'],
                 ['cedula' => '1085634012', 'nombres' => 'EDGAR ALEXANDER',   'apellidos' => 'PATIÑO ERAZO',   'cargo' => 'AUXILIAR DE REPARTO'],
-                ['cedula' => '1085745123', 'nombres' => 'OSCAR EDUARDO',     'apellidos' => 'ROSERO SOLARTE', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['cedula' => '1085745123', 'nombres' => 'OSCAR EDUARDO',     'apellidos' => 'ROSERO SOLARTE', 'cargo' => 'CONDUCTOR'],
                 ['cedula' => '1085856234', 'nombres' => 'HECTOR FABIO',      'apellidos' => 'BURBANO PAREDES', 'cargo' => 'AUXILIAR DE REPARTO'],
-                ['cedula' => '1085967345', 'nombres' => 'HAROLD ALBERTO',    'apellidos' => 'CABRERA VALLEJO', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['cedula' => '1085967345', 'nombres' => 'HAROLD ALBERTO',    'apellidos' => 'CABRERA VALLEJO', 'cargo' => 'CONDUCTOR'],
                 ['cedula' => '1086078456', 'nombres' => 'JHON JAIRO',        'apellidos' => 'DELGADO GUERRERO', 'cargo' => 'AUXILIAR DE REPARTO'],
             ];
 

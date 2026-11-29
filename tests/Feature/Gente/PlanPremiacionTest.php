@@ -414,7 +414,7 @@ class PlanPremiacionTest extends TestCase
             'cedula' => '66778899',
             'nombres' => 'Yoshi',
             'apellidos' => 'Dino',
-            'cargo' => 'Conductor de Reparto',
+            'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
             'is_active' => true,
         ]);

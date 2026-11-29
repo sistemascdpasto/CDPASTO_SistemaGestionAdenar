@@ -39,7 +39,7 @@ class IndicadoresEntregaRangoTest extends TestCase
             'fecha' => now()->toDateString(),
             'documento' => '900900900',
             'nombre' => 'Ana Prueba',
-            'cargo' => 'Conductor de Reparto',
+            'cargo' => 'CONDUCTOR',
             'placa' => 'ABC123',
             'entrega_en_rango' => 92.0,
         ]);

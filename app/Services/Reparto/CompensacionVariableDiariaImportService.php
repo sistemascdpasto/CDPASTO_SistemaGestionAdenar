@@ -77,9 +77,9 @@ class CompensacionVariableDiariaImportService
 
         // ── Lookup valor CVD por cargo (una sola query) ───────────────────────
         // Mapa: CARGO_EN_MAYÚSCULAS → valor_cvd (int|null)
-        // El cargo de eventos_tripulacion viene de la planeación y puede llegar
-        // como "CONDUCTOR DE REPARTO" mientras que la tabla cargos puede tener
-        // "Conductor" u otras variantes. Se normaliza a mayúsculas en ambos lados.
+        // El cargo de eventos_tripulacion viene de la planeación. Se normaliza
+        // a mayúsculas en ambos lados para comparación exacta (ej: "conductor"
+        // o "CONDUCTOR" → coincide con "CONDUCTOR" en la tabla cargos).
         $valorCvdPorCargo = Cargo::whereNotNull('valor_cvd')
             ->pluck('valor_cvd', 'nombre')
             ->mapWithKeys(fn($valor, $nombre) => [
@@ -128,21 +128,12 @@ class CompensacionVariableDiariaImportService
                 $cargo = (string) $evento->cargo;
 
                 // ── Valor diario según cargo ───────────────────────────────────
-                // Se lee de la tabla cargos (campo valor_cvd). Ambos lados ya
-                // están en MAYÚSCULAS: el cargo del evento (normalizado al
-                // guardar en eventos_tripulacion) y las claves de $valorCvdPorCargo.
-                // Se intenta coincidencia exacta primero; si no hay, se acepta
-                // que un lado contenga al otro (ej. "CONDUCTOR" ⊂ "CONDUCTOR DE REPARTO").
+                // Se lee de la tabla cargos (campo valor_cvd). Ambos lados se
+                // normalizan a MAYÚSCULAS. El cargo del evento puede llegar como
+                // "conductor", "CONDUCTOR", etc. — siempre se busca coincidencia
+                // exacta contra los nombres de la tabla cargos.
                 $cargoUpper = mb_strtoupper(trim($cargo), 'UTF-8');
                 $valorMensual = $valorCvdPorCargo[$cargoUpper] ?? null;
-                if ($valorMensual === null) {
-                    foreach ($valorCvdPorCargo as $claveCargo => $valorCvd) {
-                        if (str_contains($cargoUpper, $claveCargo) || str_contains($claveCargo, $cargoUpper)) {
-                            $valorMensual = $valorCvd;
-                            break;
-                        }
-                    }
-                }
                 $valorXDia = $valorMensual !== null && $valorMensual > 0
                     ? round($valorMensual / 26, 2)
                     : 0.0;

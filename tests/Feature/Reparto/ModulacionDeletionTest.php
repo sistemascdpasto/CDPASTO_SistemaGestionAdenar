@@ -143,9 +143,9 @@ class ModulacionDeletionTest extends TestCase
             'modulacion_id' => $modulacion->id,
             'placa' => 'ABC123',
             'nombres' => 'Carlos Conductor',
-            'cargo' => 'CONDUCTOR DE REPARTO',
+            'cargo' => 'CONDUCTOR',
             'tripulacion' => [
-                ['nombres' => 'Carlos Conductor', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['nombres' => 'Carlos Conductor', 'cargo' => 'CONDUCTOR'],
                 ['nombres' => 'Ana Responsable', 'cargo' => 'RESPONSABLE DE REPARTO'],
             ],
             'viajes' => [],
@@ -327,7 +327,7 @@ class ModulacionDeletionTest extends TestCase
         $ruta->update([
             'tripulacion' => [
                 ['nombres' => 'Responsable de ruta', 'cargo' => 'RESPONSABLE DE RUTA'],
-                ['nombres' => 'Carlos Conductor', 'cargo' => 'CONDUCTOR DE REPARTO'],
+                ['nombres' => 'Carlos Conductor', 'cargo' => 'CONDUCTOR'],
             ],
         ]);
 

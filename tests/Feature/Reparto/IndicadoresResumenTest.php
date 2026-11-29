@@ -29,7 +29,7 @@ class IndicadoresResumenTest extends TestCase
             'fecha' => now()->toDateString(),
             'documento' => '900900900',
             'nombre' => 'Ana Prueba',
-            'cargo' => 'Conductor de Reparto',
+            'cargo' => 'CONDUCTOR',
             'placa' => 'ABC123',
             'adherencia_tiempo' => 88.0,
             'entrega_en_rango' => 92.0,
