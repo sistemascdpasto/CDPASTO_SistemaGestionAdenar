@@ -1329,6 +1329,8 @@ export default function ModulacionIndex({
     const [novedadesLocal, setNovedadesLocal] = useState<ModulacionNovedadData[]>(() =>
         modulacion?.novedades?.length ? [...modulacion.novedades] : novedadesDesdeFijos(fijosIniciales),
     );
+    // Mantener una referencia estable a fijosIniciales para no causar re-ejecución del efecto
+    const fijosInicialesRef = useRef(fijosIniciales);
     // Fijos iniciales (id < 0) que el usuario eliminó explícitamente — no deben re-propagarse al guardar
     const [fijosExcluidos, setFijosExcluidos] = useState<ModulacionNovedadData[]>([]);
     const [nuevaNovedad, setNuevaNovedad] = useState(NUEVA_NOVEDAD_VACIA);
@@ -1417,6 +1419,10 @@ export default function ModulacionIndex({
     useEffect(() => setVehiculos(vehiculos), [vehiculos]);
     useEffect(() => setCargosCatalogoActualizados(cargosCatalogo), [cargosCatalogo]);
     useEffect(() => () => dateCheckController.current?.abort(), []);
+    // Actualizar ref de fijos solo cuando no hay modulación activa (para que el efecto de novedades los use)
+    useEffect(() => {
+        if (!modulacion) fijosInicialesRef.current = fijosIniciales;
+    }, [fijosIniciales, modulacion]);
 
     // Encabezado al recibir una nueva modulación
     useEffect(() => {
@@ -1453,11 +1459,13 @@ export default function ModulacionIndex({
         if (modulacion?.novedades?.length) {
             setNovedadesLocal([...modulacion.novedades]);
         } else if (!modulacion) {
-            setNovedadesLocal(novedadesDesdeFijos(fijosIniciales));
+            // Usar ref para no re-ejecutar este efecto cada vez que Inertia recrea el array
+            setNovedadesLocal(novedadesDesdeFijos(fijosInicialesRef.current));
         } else {
             setNovedadesLocal([]);
         }
-    }, [modulacion, fijosIniciales, readOnly]);
+        // Solo reaccionar a cambios en modulacion — fijosIniciales se lee por ref
+    }, [modulacion]);
 
     // Centro detectado a partir de las rutas cargadas
     const centrosEnRutas = useMemo(() => {

@@ -139,14 +139,18 @@ class EventosTripulacionController
             'filters' => collect(self::FILTERS)
                 ->mapWithKeys(fn ($_, $key) => [$key => $request->input($key, '')])
                 ->merge([
-                    'buscar'   => $request->input('buscar', ''),
-                    'per_page' => $perPage,
+                    'buscar'      => $request->input('buscar', ''),
+                    'centro_plan' => $request->input('centro_plan', ''),
+                    'per_page'    => $perPage,
                 ]),
             'fechas_planeaciones' => Modulacion::query()
                 ->orderByDesc('fecha')
-                ->pluck('fecha')
-                ->map(fn ($f) => Carbon::parse($f)->format('Y-m-d'))
-                ->unique()
+                ->get(['fecha', 'centro'])
+                ->map(fn ($m) => [
+                    'fecha'  => Carbon::parse($m->fecha)->format('Y-m-d'),
+                    'centro' => $m->centro ?? '',
+                ])
+                ->unique('fecha')
                 ->values(),
             'flash' => session()->only(['success', 'error', 'warning']),
         ]);
@@ -161,6 +165,22 @@ class EventosTripulacionController
                 $q->where('documento', 'LIKE', $buscar . '%')
                   ->orWhere('nombre', 'LIKE', '%' . $buscar . '%');
             });
+        }
+
+        // Filtro por centro de planeación (UC / UD):
+        // restringe a fechas que tengan al menos una modulación del centro solicitado
+        if ($request->filled('centro_plan')) {
+            $centro = strtoupper(trim((string) $request->input('centro_plan')));
+            if (in_array($centro, ['UC', 'UD'], true)) {
+                $fechas = Modulacion::where('centro', $centro)
+                    ->pluck('fecha')
+                    ->map(fn ($f) => Carbon::parse($f)->format('Y-m-d'))
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $query->whereIn(\DB::raw("DATE_FORMAT(fecha, '%Y-%m-%d')"), $fechas);
+            }
         }
 
         foreach (self::FILTERS as $key => [$column, $mode]) {

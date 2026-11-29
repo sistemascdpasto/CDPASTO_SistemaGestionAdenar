@@ -68,6 +68,11 @@ interface Paginator {
     links: PaginationLink[];
 }
 
+interface FechaPlaneacion {
+    fecha: string;
+    centro: string;
+}
+
 interface Props {
     eventos: Paginator;
     filters: {
@@ -77,9 +82,10 @@ interface Props {
         fecha_desde: string;
         fecha_hasta: string;
         planeacion_fecha: string;
+        centro_plan: string;
         per_page?: number | string;
     };
-    fechas_planeaciones: string[];
+    fechas_planeaciones: FechaPlaneacion[];
     flash?: { success?: string; error?: string; warning?: string };
     errors?: { archivo?: string; [key: string]: string | undefined };
 }
@@ -201,6 +207,7 @@ type Filters = {
     placa: string; buscar: string;
     doc_transporte: string; fecha_desde: string; fecha_hasta: string;
     planeacion_fecha: string;
+    centro_plan?: string;
     per_page?: number | string;
 };
 
@@ -210,7 +217,7 @@ interface ImportModalProps {
     selectedFile: File | null;
     isUploading: boolean;
     fileInputRef: React.RefObject<HTMLInputElement | null>;
-    fechasPlaneaciones: string[];
+    fechasPlaneaciones: FechaPlaneacion[];
     fechaPlaneacion: string;
     onFechaPlaneacionChange: (f: string) => void;
     onClose: () => void;
@@ -276,9 +283,10 @@ function ImportModal({
     /** Filtra las opciones según lo que el usuario escribió */
     const opcionesFiltradas = React.useMemo(() => {
         const q = normalize(inputText);
-        if (!q) return fechasPlaneaciones;
+        const isos = fechasPlaneaciones.map((fp) => fp.fecha);
+        if (!q) return isos;
         const iso = dmy2iso(inputText);
-        return fechasPlaneaciones.filter((f) => {
+        return isos.filter((f) => {
             if (iso && f.startsWith(iso)) return true;
             return normalize(toSpanish(f)).includes(q);
         });
@@ -288,7 +296,8 @@ function ImportModal({
         setInputText(e.target.value);
         setShowList(true);
         const iso = dmy2iso(e.target.value);
-        const exactMatch = fechasPlaneaciones.find(
+        const isos = fechasPlaneaciones.map((fp) => fp.fecha);
+        const exactMatch = isos.find(
             (f) => normalize(toSpanish(f)) === normalize(e.target.value) || (iso && f === iso)
         );
         onFechaPlaneacionChange(exactMatch ?? '');
@@ -436,6 +445,9 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
     const [fechaDesde,    setFechaDesde]    = useState(filters.fecha_desde ?? '');
     const [fechaHasta,    setFechaHasta]    = useState(filters.fecha_hasta ?? '');
     const [planeacionFecha, setPlaneacionFecha] = useState(filters.planeacion_fecha ?? '');
+    const [centroPlan,      setCentroPlan]      = useState<'UC' | 'UD' | ''>(
+        (filters.centro_plan === 'UC' || filters.centro_plan === 'UD') ? filters.centro_plan : ''
+    );
     const [perPage,         setPerPage]         = useState<number>(Number(filters.per_page) || eventos.per_page || 25);
     const [isRefreshing,    setIsRefreshing]    = useState(false);
     const [showWarning,     setShowWarning]     = useState(true);
@@ -503,6 +515,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 fecha_desde:      overrides.fecha_desde      ?? debouncedFechaDesde,
                 fecha_hasta:      overrides.fecha_hasta      ?? debouncedFechaHasta,
                 planeacion_fecha: overrides.planeacion_fecha ?? planeacionFecha,
+                centro_plan:      overrides.centro_plan      ?? centroPlan,
                 per_page:         overrides.per_page         ?? perPage,
             },
             { preserveState: true, preserveScroll: true, replace: true }
@@ -519,16 +532,16 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
         if (isFirstRender.current) { isFirstRender.current = false; return; }
         applyFilters({});
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [debouncedPlaca, debouncedBuscar, debouncedDocTransporte, debouncedFechaDesde, debouncedFechaHasta, planeacionFecha]);
+    }, [debouncedPlaca, debouncedBuscar, debouncedDocTransporte, debouncedFechaDesde, debouncedFechaHasta, planeacionFecha, centroPlan]);
 
     const handleClear = () => {
         setPlaca(''); setBuscar('');
         setDocTransporte(''); setFechaDesde(''); setFechaHasta('');
-        setPlaneacionFecha('');
+        setPlaneacionFecha(''); setCentroPlan('');
         router.get(route('reparto.eventos-tripulacion.index'), { per_page: perPage }, { preserveState: false });
     };
 
-    const hasActiveFilters = placa || buscar || docTransporte || fechaDesde || fechaHasta || planeacionFecha;
+    const hasActiveFilters = placa || buscar || docTransporte || fechaDesde || fechaHasta || planeacionFecha || centroPlan;
 
     // Actualizar desde alertas existentes
     const handleRefresh = () => {
@@ -765,6 +778,35 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                 )}
                             </Button>
                         </div>
+                    </div>
+
+                    {/* ── Selector UC / UD ─────────────────────────────────────────── */}
+                    <div className="flex items-center gap-3 border-t border-border/50 mt-4 pt-3">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Centro:</span>
+                        <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/50">
+                            {(['UC', 'UD'] as const).map((c) => (
+                                <button
+                                    key={c}
+                                    type="button"
+                                    onClick={() => {
+                                        const next = centroPlan === c ? '' : c;
+                                        setCentroPlan(next);
+                                    }}
+                                    className={`px-5 py-1.5 rounded-md text-sm font-bold transition-all ${
+                                        centroPlan === c
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                    }`}
+                                >
+                                    {c}
+                                </button>
+                            ))}
+                        </div>
+                        {centroPlan && (
+                            <span className="text-xs text-muted-foreground">
+                                Mostrando solo planeaciones <span className="font-semibold text-foreground">{centroPlan}</span>
+                            </span>
+                        )}
                     </div>
                 </div>
                 {/* ── Fin Card 1 ─────────────────────────────────────────────────── */}
