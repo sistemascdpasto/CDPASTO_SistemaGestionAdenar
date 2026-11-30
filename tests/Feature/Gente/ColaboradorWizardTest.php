@@ -3,6 +3,7 @@
 namespace Tests\Feature\Gente;
 
 use App\Models\Seguridad\Colaborador;
+use App\Models\Gente\Cargo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -13,6 +14,11 @@ use Tests\TestCase;
 class ColaboradorWizardTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function asociarCargo(string $nombre, string $area): void
+    {
+        Cargo::query()->updateOrCreate(['nombre' => $nombre], ['area' => $area]);
+    }
 
     private function genteUser(): User
     {
@@ -27,6 +33,8 @@ class ColaboradorWizardTest extends TestCase
     public function test_full_wizard_flow_creates_a_complete_colaborador_with_cargo_history(): void
     {
         $user = $this->genteUser();
+        $this->asociarCargo('CONDUCTOR', 'Operativa');
+        $this->asociarCargo('SUPERVISOR DE ÁREA', 'Administrativa');
 
         // Paso 1: crea el borrador.
         $response = $this->actingAs($user)->post(route('gente.colaboradores.store'), [
@@ -192,6 +200,7 @@ class ColaboradorWizardTest extends TestCase
     public function test_deactivating_creates_a_finalized_contract_and_new_inactive_cargo_history(): void
     {
         $user = $this->genteUser();
+        $this->asociarCargo('SUPERVISOR', 'Operativa');
         $fechaInicio = now()->addDay()->toDateString();
         $fechaFin = now()->addMonths(6)->toDateString();
         $inicioAnterior = now()->subYear()->toDateString();
@@ -248,6 +257,7 @@ class ColaboradorWizardTest extends TestCase
     public function test_reactivating_creates_a_new_contract_and_cargo_and_syncs_the_linked_user(): void
     {
         $user = $this->genteUser();
+        $this->asociarCargo('CONDUCTOR', 'Operativa');
         $cuenta = User::factory()->create(['is_active' => false]);
         $fechaInicio = now()->addDay()->toDateString();
         $fechaFin = now()->addMonths(6)->toDateString();
@@ -550,6 +560,7 @@ class ColaboradorWizardTest extends TestCase
     public function test_paso3_update_accepts_a_cargo_change_without_a_start_date(): void
     {
         $user = $this->genteUser();
+        $this->asociarCargo('SUPERVISOR DE ÁREA', 'Operativa');
 
         $colaborador = Colaborador::create([
             'cedula' => '900100208',
@@ -567,12 +578,14 @@ class ColaboradorWizardTest extends TestCase
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
             'cargo' => 'SUPERVISOR DE ÁREA',
+            'area' => 'Operativa',
             'cargo_fecha_inicio' => '',
         ])->assertSessionHasNoErrors()
             ->assertRedirect(route('gente.colaboradores.wizard', ['colaborador' => $colaborador, 'paso' => 4]));
 
         $this->assertSame('SUPERVISOR DE ÁREA', $colaborador->fresh()->cargo);
         $this->assertSame('SUPERVISOR DE ÁREA', $colaborador->cargoActual->fresh()->cargo);
+        $this->assertSame('Operativa', $colaborador->cargoActual->fresh()->area);
         $this->assertSame(1, $colaborador->cargos()->count());
     }
 
@@ -615,6 +628,7 @@ class ColaboradorWizardTest extends TestCase
     public function test_paso3_can_register_date_and_profile_for_an_existing_legacy_cargo(): void
     {
         $user = $this->genteUser();
+        $this->asociarCargo('CONDUCTOR', 'Operativa');
         $colaborador = Colaborador::create([
             'cedula' => '900100211',
             'nombres' => 'Cargo',

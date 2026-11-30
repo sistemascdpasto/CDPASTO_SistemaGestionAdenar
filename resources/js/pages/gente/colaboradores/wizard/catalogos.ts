@@ -13,6 +13,7 @@ export type WizardCatalogos = {
     arlOpciones: string[];
     areasOpciones: string[];
     cargos: string[];
+    areasPorCargo: Record<string, string>;
     perfilesCargos: Record<string, string>;
     centros: string[];
     centrosTrabajo: string[];

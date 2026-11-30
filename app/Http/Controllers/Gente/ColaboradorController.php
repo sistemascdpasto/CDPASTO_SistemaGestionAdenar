@@ -12,6 +12,7 @@ use App\Http\Requests\Gente\UpdateColaboradorPaso3Request;
 use App\Http\Requests\Gente\UpdateColaboradorPaso4Request;
 use App\Http\Requests\Gente\UpdateColaboradorRequest;
 use App\Http\Requests\Gente\ProrrogarContratoRequest;
+use App\Models\Gente\Cargo;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Gente\OpcionCatalogo;
 use App\Models\Gente\TipoDocumento;
@@ -32,6 +33,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -315,7 +317,7 @@ class ColaboradorController extends Controller
     }
 
     /**
-     * @return array<string, array<int, string>>
+     * @return array<string, array<int|string, string>>
      */
     private function catalogos(ColaboradorCatalogoService $catalogos): array
     {
@@ -333,6 +335,7 @@ class ColaboradorController extends Controller
             'tiposContrato' => $catalogos->tiposContrato(),
             'cargosAnteriores' => OpcionCatalogo::opcionesDe('cargo_anterior'),
             'cargos' => $catalogos->cargos(),
+            'areasPorCargo' => $catalogos->areasPorCargo(),
             'perfilesCargos' => $catalogos->perfilesCargos(),
             'centros' => config('gente.colaboradores.centros'),
             'centrosTrabajo' => config('gente.colaboradores.centros_trabajo'),
@@ -786,13 +789,24 @@ class ColaboradorController extends Controller
 
         $validated = $request->validate([
             'cargo' => ['required', 'string', 'max:100'],
-            'area' => ['nullable', 'string', 'max:100'],
+            'area' => ['required', 'string', 'in:Operativa,Administrativa'],
             'perfil_nombre' => ['nullable', 'string', 'max:150'],
             'perfil' => ['nullable', 'string'],
             'fecha_inicio' => ['required', 'date'],
             'fecha_fin' => ['nullable', 'date'],
             'estado' => ['nullable', 'string', 'in:ACTIVO,INACTIVO'],
         ]);
+
+        $cargoNombre = mb_strtoupper(trim($validated['cargo']), 'UTF-8');
+        $relacionCambio = $cargoNombre !== $cargoModel->cargo || $validated['area'] !== $cargoModel->area;
+        if ($relacionCambio && Cargo::query()
+            ->where('nombre', $cargoNombre)
+            ->where('area', $validated['area'])
+            ->doesntExist()) {
+            throw ValidationException::withMessages([
+                'cargo' => 'El cargo no está asociado al área seleccionada. Verifique la relación en Configuración de catálogos.',
+            ]);
+        }
 
         $cargoModel->update($validated);
 

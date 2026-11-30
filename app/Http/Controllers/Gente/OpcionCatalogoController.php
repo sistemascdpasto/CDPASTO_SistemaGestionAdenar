@@ -85,6 +85,12 @@ class OpcionCatalogoController extends Controller
             $enUso = Colaborador::where($columna, $opcionCatalogo->nombre)->exists();
 
             if ($enUso) {
+                if ($opcionCatalogo->categoria === 'arl') {
+                    return back()->withErrors([
+                        'opcionCatalogo' => 'No se puede eliminar esta ARL mientras esté asignada a colaboradores. Cambie primero su ARL.',
+                    ]);
+                }
+
                 // Deja el campo vacío en los colaboradores que la tenían
                 Colaborador::where($columna, $opcionCatalogo->nombre)
                     ->update([$columna => null]);

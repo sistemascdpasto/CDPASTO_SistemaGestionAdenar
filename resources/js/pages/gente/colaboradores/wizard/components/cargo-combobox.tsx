@@ -6,6 +6,8 @@ interface CargoComboboxProps {
     value: string;
     onChange: (value: string) => void;
     cargos: string[];
+    area: string;
+    areasPorCargo: Record<string, string>;
     placeholder?: string;
     disabled?: boolean;
     id?: string;
@@ -16,7 +18,9 @@ export function CargoCombobox({
     value,
     onChange,
     cargos,
-    placeholder = 'Buscar o escribir cargo...',
+    area,
+    areasPorCargo,
+    placeholder = 'Buscar cargo asociado al área...',
     disabled = false,
     id,
     className = '',
@@ -33,22 +37,20 @@ export function CargoCombobox({
         const handler = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
                 setOpen(false);
-                // Si cerró sin seleccionar y el query no coincide con ninguna opción,
-                // se emite igual como valor libre
-                if (query !== value) onChange(query);
+                if (query !== value) setQuery(value ?? '');
             }
         };
         document.addEventListener('mousedown', handler);
         return () => document.removeEventListener('mousedown', handler);
     }, [query, value, onChange]);
 
+    const cargosDelArea = area ? cargos.filter((cargo) => areasPorCargo[cargo] === area) : [];
     const filtrados = query.trim()
-        ? cargos.filter((c) => c.toLowerCase().includes(query.toLowerCase()))
-        : cargos;
+        ? cargosDelArea.filter((c) => c.toLowerCase().includes(query.toLowerCase()))
+        : cargosDelArea;
 
     const handleInput = (txt: string) => {
         setQuery(txt);
-        onChange(txt);          // emitir en tiempo real para el filtro de tabla
         setOpen(true);
     };
 
@@ -113,9 +115,9 @@ export function CargoCombobox({
                 </div>
             )}
 
-            {open && filtrados.length === 0 && query.trim() !== '' && (
+            {open && filtrados.length === 0 && (
                 <div className="absolute z-50 mt-1 w-full rounded-md border border-input bg-popover px-3 py-2 text-sm text-muted-foreground shadow-md">
-                    No hay cargos que coincidan — se usará "<strong>{query}</strong>"
+                    No hay cargos asociados a esta área. Asígnela al cargo desde Configuración de catálogos.
                 </div>
             )}
         </div>

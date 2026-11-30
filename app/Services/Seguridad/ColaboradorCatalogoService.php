@@ -26,14 +26,27 @@ class ColaboradorCatalogoService
             ->unique()
             ->values();
 
-        $this->sincronizarCargosGeovictoria($cargosGeovictoria);
+        $cargosAsignados = ColaboradorCargo::query()
+            ->whereNotNull('cargo')
+            ->where('cargo', '!=', '')
+            ->distinct()
+            ->pluck('cargo')
+            ->merge(
+                Colaborador::query()
+                    ->whereNotNull('cargo')
+                    ->where('cargo', '!=', '')
+                    ->distinct()
+                    ->pluck('cargo'),
+            )
+            ->map(fn (string $cargo) => mb_strtoupper(trim($cargo), 'UTF-8'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $this->sincronizarCargosCatalogo($cargosGeovictoria->merge($cargosAsignados));
 
         return $cargosGeovictoria
-            ->merge(ColaboradorCargo::query()
-                ->whereNotNull('cargo')
-                ->where('cargo', '!=', '')
-                ->distinct()
-                ->pluck('cargo'))
+            ->merge($cargosAsignados)
             ->map(fn (string $cargo) => mb_strtoupper(trim($cargo), 'UTF-8'))
             ->unique()
             ->sort()
@@ -42,12 +55,27 @@ class ColaboradorCatalogoService
     }
 
     /**
-     * Adds GeoVictoria cargo names to the local catalog without replacing
-     * profiles already maintained in the application.
+     * @return array<string, string>
+     */
+    public function areasPorCargo(): array
+    {
+        return Cargo::query()
+            ->whereNotNull('area')
+            ->where('area', '!=', '')
+            ->pluck('area', 'nombre')
+            ->mapWithKeys(fn (string $area, string $cargo) => [
+                mb_strtoupper(trim($cargo), 'UTF-8') => $area,
+            ])
+            ->all();
+    }
+
+    /**
+     * Adds observed cargo names to the catalog without replacing profiles
+     * already maintained in the application.
      *
      * @param  iterable<mixed>  $nombres
      */
-    public function sincronizarCargosGeovictoria(iterable $nombres): void
+    public function sincronizarCargosCatalogo(iterable $nombres): void
     {
         foreach (collect($nombres)->map(fn ($cargo) => mb_strtoupper(trim((string) $cargo), 'UTF-8'))->filter()->unique() as $nombre) {
             Cargo::firstOrCreate(['nombre' => $nombre]);

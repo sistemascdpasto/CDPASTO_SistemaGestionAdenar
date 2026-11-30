@@ -92,7 +92,10 @@ export function Paso3InformacionPuesto({
 }: Paso3Props) {
     const contratoPrincipal = historialContratos[0] ?? null;
     const cargoInicial = (colaborador.cargo as string) ?? '';
-    const areaInicial = (colaborador.area as Paso3FormData['area']) ?? 'Operativa';
+    const areaInicial =
+        (colaborador.area as Paso3FormData['area']) ??
+        (catalogos.areasPorCargo[cargoInicial] as Paso3FormData['area'] | undefined) ??
+        'Operativa';
     const [esNuevoContrato, setEsNuevoContrato] = useState(redirectTo === 'contratos' || esReingreso);     // Si viene desde contratos con redirect_to, activar el checkbox por defecto.
     const [nuevoFechaInicio, setNuevoFechaInicio] = useState('');
     const [nuevoFechaFin, setNuevoFechaFin] = useState('');
@@ -165,6 +168,16 @@ export function Paso3InformacionPuesto({
             }
             return updated;
         });
+    };
+
+    const cambiarAreaBase = (area: string) => {
+        setData('area', area as Paso3FormData['area']);
+        if (data.cargo && catalogos.areasPorCargo[data.cargo] !== area) {
+            setData('cargo', '');
+            setData('perfil_nombre', '');
+            setData('perfil', '');
+        }
+        setCargoBaseEditado(true);
     };
 
     const setFechaContratoPrincipal = (field: 'fecha_inicio' | 'fecha_fin', value: string) => {
@@ -515,6 +528,7 @@ export function Paso3InformacionPuesto({
                     {/* Campos editables de los cargos registrados */}
                     {cargosEditables.length > 0 ? (
                         <div className="space-y-4">
+                            <InputError message={errors.cargos_editados} />
                             {cargosEditables.map((c, i) => (
                                 <div key={c.id} className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                                     <div className="flex items-center justify-between border-b pb-2 sm:col-span-2">
@@ -558,8 +572,15 @@ export function Paso3InformacionPuesto({
                                     <div className="grid gap-2">
                                         <Label>Área o dependencia</Label>
                                         <Select
-                                            value={c.area ?? 'Operativa'}
-                                            onValueChange={(value) => setCargoField(c.id, 'area', value)}
+                                            value={c.area ?? catalogos.areasPorCargo[c.cargo] ?? 'Operativa'}
+                                            onValueChange={(value) => {
+                                                setCargoField(c.id, 'area', value);
+                                                if (c.cargo && catalogos.areasPorCargo[c.cargo] !== value) {
+                                                    setCargoField(c.id, 'cargo', '');
+                                                    setCargoField(c.id, 'perfil_nombre', '');
+                                                    setCargoField(c.id, 'perfil', '');
+                                                }
+                                            }}
                                             disabled={processing}
                                         >
                                             <SelectTrigger>
@@ -584,6 +605,8 @@ export function Paso3InformacionPuesto({
                                                 setCargoField(c.id, 'perfil', perfil);
                                             }}
                                             cargos={catalogos.cargos}
+                                            area={c.area ?? catalogos.areasPorCargo[c.cargo] ?? 'Operativa'}
+                                            areasPorCargo={catalogos.areasPorCargo}
                                             disabled={processing}
                                         />
                                         {catalogos.perfilesCargos[c.cargo] && (
@@ -625,8 +648,7 @@ export function Paso3InformacionPuesto({
                                 <Select
                                     value={data.area}
                                     onValueChange={(value) => {
-                                        setData('area', value as Paso3FormData['area']);
-                                        setCargoBaseEditado(true);
+                                        cambiarAreaBase(value);
                                     }}
                                     disabled={processing}
                                 >
@@ -653,6 +675,8 @@ export function Paso3InformacionPuesto({
                                         setCargoBaseEditado(true);
                                     }}
                                     cargos={catalogos.cargos}
+                                    area={data.area}
+                                    areasPorCargo={catalogos.areasPorCargo}
                                     disabled={processing}
                                 />
                                 <InputError message={errors.cargo} />
@@ -723,7 +747,7 @@ export function Paso3InformacionPuesto({
                                         <Label htmlFor="nueva_area_cambio">Nueva área o dependencia</Label>
                                         <Select
                                             value={data.area}
-                                            onValueChange={(value) => setData('area', value as Paso3FormData['area'])}
+                                            onValueChange={cambiarAreaBase}
                                             disabled={processing}
                                         >
                                             <SelectTrigger id="nueva_area_cambio">
@@ -749,6 +773,8 @@ export function Paso3InformacionPuesto({
                                                 setData('perfil', perfil);
                                             }}
                                             cargos={catalogos.cargos}
+                                            area={data.area}
+                                            areasPorCargo={catalogos.areasPorCargo}
                                             disabled={processing}
                                         />
                                         {catalogos.perfilesCargos[data.cargo ?? ''] && (

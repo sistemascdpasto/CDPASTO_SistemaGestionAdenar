@@ -84,6 +84,7 @@ function TablaOpciones({
     campoExtra?: { label: string; name: string; tipo: 'input' | 'textarea' };
 }) {
     const [editando, setEditando] = useState<OpcionItem | null>(null);
+    const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
 
     const formCrear = useForm<Record<string, string>>({ nombre: '', ...(campoExtra ? { [campoExtra.name]: '' } : {}) });
     const formEditar = useForm<Record<string, string>>({ nombre: '', ...(campoExtra ? { [campoExtra.name]: '' } : {}) });
@@ -106,8 +107,17 @@ function TablaOpciones({
     };
 
     const handleEliminar = (opcion: OpcionItem) => {
-        if (!confirm(`¿Eliminar "${opcion.nombre}"? Los colaboradores que la usaban quedarán con ese campo vacío.`)) return;
-        router.delete(rutaDestroy(opcion.id), { preserveScroll: true });
+        const detalle = titulo === 'ARL'
+            ? 'Si está asignada a colaboradores, primero tendrás que cambiar su ARL.'
+            : 'Los colaboradores que la usaban quedarán con ese campo vacío.';
+        if (!confirm(`¿Eliminar "${opcion.nombre}"? ${detalle}`)) return;
+        setErrorEliminar(null);
+        router.delete(rutaDestroy(opcion.id), {
+            preserveScroll: true,
+            onError: (errors) => {
+                setErrorEliminar(errors.opcionCatalogo ?? 'No se pudo eliminar la opción.');
+            },
+        });
     };
 
     return (
@@ -178,6 +188,12 @@ function TablaOpciones({
                     </DialogContent>
                 </Dialog>
             </div>
+
+            {errorEliminar && (
+                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {errorEliminar}
+                </p>
+            )}
 
             <div className="overflow-hidden rounded-xl border border-border">
                 <Table>
@@ -417,7 +433,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                                                         </SelectContent>
                                                     </Select>
                                                     <p className="text-[11px] text-muted-foreground">
-                                                        Al guardar, se actualizará el área de todos los colaboradores que tengan este cargo.
+                                                        Al guardar, se actualizará el área de los colaboradores activos y de su cargo activo. El historial anterior se conserva.
                                                     </p>
                                                     <InputError message={formEditar.errors.area} />
                                                 </div>
@@ -538,7 +554,7 @@ export default function ConfiguracionCatalogo({
                         Cargos
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                        Los cargos se sincronizan automáticamente desde GeoVictoria. Aquí puedes configurar el valor mensual de compensación variable diaria (CVD) para cada cargo operativo.
+                        Asocia cada cargo con su área; esa relación determina qué cargos se pueden seleccionar en el formulario de colaboradores. También puedes configurar el valor mensual de compensación variable diaria (CVD).
                     </p>
                     <TablaCargos cargos={cargos} />
                 </section>

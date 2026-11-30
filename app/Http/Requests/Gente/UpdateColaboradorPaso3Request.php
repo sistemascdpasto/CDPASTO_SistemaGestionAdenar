@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Gente;
 
 use App\Http\Requests\Gente\Concerns\ValidatesCargoHistorial;
+use App\Http\Requests\Gente\Concerns\ValidatesCargoArea;
 use App\Http\Requests\Gente\Concerns\ValidatesColaboradorDocumentos;
 use App\Http\Requests\Seguridad\Concerns\ValidatesFutureDates;
 use App\Models\Seguridad\Colaborador;
@@ -16,6 +17,7 @@ class UpdateColaboradorPaso3Request extends FormRequest
     use ValidatesColaboradorDocumentos;
     use ValidatesFutureDates;
     use ValidatesCargoHistorial;
+    use ValidatesCargoArea;
 
     public function authorize(): bool
     {
@@ -122,6 +124,64 @@ class UpdateColaboradorPaso3Request extends FormRequest
             $v,
             $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial'),
         ));
+
+        $validator->after(fn (Validator $v) => $this->validarRelacionesCargoArea($v));
+    }
+
+    private function validarRelacionesCargoArea(Validator $validator): void
+    {
+        $colaborador = $this->route('colaborador');
+        if (! $colaborador instanceof Colaborador) {
+            return;
+        }
+
+        $creaContrato = $this->boolean('es_nuevo_contrato') || $this->cambiaEstado() || $colaborador->esReingreso();
+        if ($creaContrato) {
+            $this->validarCargoAreaAsignacion(
+                $validator,
+                $this->input('nuevo_cargo') ?: $this->input('cargo'),
+                $this->input('nuevo_area') ?: $this->input('area'),
+                $colaborador->cargo,
+                $colaborador->area,
+                'cargo',
+                true,
+            );
+        } else {
+            $this->validarCargoAreaAsignacion(
+                $validator,
+                $this->input('cargo'),
+                $this->input('area'),
+                $colaborador->cargo,
+                $colaborador->area,
+                'cargo',
+                $this->boolean('registrar_cargo_inicial'),
+            );
+        }
+
+        $cargosEditados = json_decode((string) $this->input('cargos_editados', '[]'), true);
+        if (! is_array($cargosEditados)) {
+            return;
+        }
+
+        foreach ($cargosEditados as $cargoData) {
+            if (! is_array($cargoData)) {
+                continue;
+            }
+
+            $cargoActual = $colaborador->cargos()->find($cargoData['id'] ?? null);
+            if (! $cargoActual) {
+                continue;
+            }
+
+            $this->validarCargoAreaAsignacion(
+                $validator,
+                $cargoData['cargo'] ?? $cargoActual->cargo,
+                $cargoData['area'] ?? $cargoActual->area,
+                $cargoActual->cargo,
+                $cargoActual->area,
+                'cargos_editados',
+            );
+        }
     }
 
     private function cambiaEstado(): bool

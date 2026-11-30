@@ -69,19 +69,25 @@ class CargoHistorialService
      * Actualiza el cargo del colaborador sin generar un nuevo registro
      * en el historial (corrige o actualiza el cargo activo actual si existe).
      */
-    public function actualizarSinHistorial(Colaborador $colaborador, string $cargo): void
+    public function actualizarSinHistorial(Colaborador $colaborador, string $cargo, ?string $area = null): void
     {
-        DB::transaction(function () use ($colaborador, $cargo) {
+        DB::transaction(function () use ($colaborador, $cargo, $area) {
             $cargoActivo = $colaborador->cargos()
                 ->where('estado', 'ACTIVO')
                 ->latest('fecha_inicio')
                 ->first();
 
-            if ($cargoActivo && $cargoActivo->cargo !== $cargo) {
-                $cargoActivo->update(['cargo' => $cargo]);
+            if ($cargoActivo) {
+                $cargoActivo->update([
+                    'cargo' => $cargo,
+                    ...($area !== null ? ['area' => $area] : []),
+                ]);
             }
 
-            $colaborador->update(['cargo' => $cargo]);
+            $colaborador->update([
+                'cargo' => $cargo,
+                ...($area !== null ? ['area' => $area] : []),
+            ]);
         });
     }
 
@@ -146,10 +152,7 @@ class CargoHistorialService
             return null;
         }
 
-        $this->actualizarSinHistorial($colaborador, $cargo);
-        if ($area !== null) {
-            $colaborador->update(['area' => $area]);
-        }
+        $this->actualizarSinHistorial($colaborador, $cargo, $area);
 
         return null;
     }
