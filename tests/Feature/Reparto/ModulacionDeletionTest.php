@@ -76,6 +76,153 @@ class ModulacionDeletionTest extends TestCase
         ]);
     }
 
+    public function test_editar_fecha_traslada_la_planeacion_existente_sin_crear_copia(): void
+    {
+        $origen = Modulacion::create([
+            'fecha' => '2026-09-29',
+            'centro' => 'UC',
+            'ud_programado_por' => 'Usuario origen',
+        ]);
+        $rutaOrigen = ModulacionItem::create([
+            'modulacion_id' => $origen->id,
+            'placa' => 'AAA111',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+
+        $destino = Modulacion::create([
+            'fecha' => '2026-09-30',
+            'centro' => 'UC',
+            'ud_programado_por' => 'Usuario destino',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $destino->id,
+            'placa' => 'BBB222',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+
+        $this->actingAs($this->usuarioReparto())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'fecha' => '2026-09-30',
+                'centro' => 'UC',
+                'modo' => 'editar',
+                'traslado_conflicto' => 'reemplazar',
+                'modulacion_id' => $origen->id,
+                'rutas' => [
+                    [
+                        'placa' => 'AAA111',
+                        'tripulacion' => [],
+                        'viajes' => [],
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('reparto.modulacion.index', [
+                'fecha' => '2026-09-30',
+                'centro' => 'UC',
+                'readOnly' => 'true',
+            ]));
+
+        $this->assertDatabaseHas('modulaciones', [
+            'id' => $origen->id,
+            'fecha' => '2026-09-30',
+            'centro' => 'UC',
+        ]);
+        $this->assertDatabaseMissing('modulaciones', ['id' => $destino->id]);
+        $this->assertDatabaseMissing('modulacion_items', ['id' => $rutaOrigen->id]);
+        $this->assertDatabaseMissing('modulaciones', [
+            'fecha' => '2026-09-29',
+            'centro' => 'UC',
+        ]);
+        $this->assertDatabaseHas('modulacion_items', [
+            'modulacion_id' => $origen->id,
+            'placa' => 'AAA111',
+        ]);
+        $this->assertDatabaseMissing('modulacion_items', [
+            'placa' => 'BBB222',
+        ]);
+    }
+
+    public function test_edicion_con_conflicto_de_fecha_requiere_elegir_estrategia(): void
+    {
+        $origen = $this->crearPlaneacion();
+        $this->crearRuta($origen, 'AAA111');
+
+        $destino = Modulacion::create([
+            'fecha' => '2026-09-30',
+            'centro' => 'UC',
+            'ud_programado_por' => 'Usuario destino',
+        ]);
+        $rutaDestino = $this->crearRuta($destino, 'BBB222');
+
+        $this->actingAs($this->usuarioReparto())
+            ->from(route('reparto.modulacion.index', ['fecha' => $origen->fecha, 'centro' => 'UC']))
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'fecha' => '2026-09-30',
+                'centro' => 'UC',
+                'modo' => 'editar',
+                'modulacion_id' => $origen->id,
+                'rutas' => [
+                    ['placa' => 'AAA111', 'tripulacion' => [], 'viajes' => []],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('rutas');
+
+        $this->assertDatabaseHas('modulaciones', ['id' => $origen->id, 'fecha' => '2026-09-29']);
+        $this->assertDatabaseHas('modulaciones', ['id' => $destino->id, 'fecha' => '2026-09-30']);
+        $this->assertDatabaseHas('modulacion_items', ['id' => $rutaDestino->id, 'placa' => 'BBB222']);
+    }
+
+    public function test_modo_creacion_no_puede_trasladar_una_planeacion_existente(): void
+    {
+        $origen = $this->crearPlaneacion();
+        $this->crearRuta($origen, 'AAA111');
+
+        $this->actingAs($this->usuarioReparto())
+            ->from(route('reparto.modulacion.index', ['fecha' => $origen->fecha, 'centro' => 'UC']))
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'fecha' => '2026-09-30',
+                'centro' => 'UC',
+                'modo' => 'crear',
+                'modulacion_id' => $origen->id,
+                'rutas' => [
+                    ['placa' => 'AAA111', 'tripulacion' => [], 'viajes' => []],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('rutas');
+
+        $this->assertDatabaseHas('modulaciones', ['id' => $origen->id, 'fecha' => '2026-09-29']);
+        $this->assertDatabaseMissing('modulaciones', ['fecha' => '2026-09-30', 'centro' => 'UC']);
+    }
+
+    public function test_novedad_sin_colaborador_ni_cedula_no_se_guarda(): void
+    {
+        $this->actingAs($this->usuarioReparto())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'fecha' => '2026-10-01',
+                'centro' => 'UC',
+                'rutas' => [
+                    [
+                        'placa' => 'AAA111',
+                        'tripulacion' => [],
+                        'viajes' => [],
+                    ],
+                ],
+                'novedades' => [
+                    [
+                        'nombres' => 'Novedad sin identidad',
+                        'observaciones' => 'No debe fusionarse con otras novedades',
+                        'fijo' => false,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('modulacion_novedades', 0);
+    }
+
     public function test_guardar_varios_municipios_en_un_viaje_sin_barrios(): void
     {
         $this->actingAs($this->usuarioReparto())

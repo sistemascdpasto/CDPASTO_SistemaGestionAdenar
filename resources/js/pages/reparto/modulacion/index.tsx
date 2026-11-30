@@ -1,7 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import {
     AlertDialog,
-    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -152,6 +151,7 @@ interface FijoInicial {
 interface Props {
     fecha: string;
     centro?: string; // opcional: centro activo enviado por el backend
+    modo?: 'crear' | 'editar';
     modulacion: ModulacionData | null;
     colaboradores: ColaboradorOption[];
     cargosCatalogo?: string[];
@@ -184,6 +184,16 @@ interface CheckFechaResponse {
     vehiculos?: VehiculoOption[];
 }
 
+interface BatchApiResponse {
+    message?: string;
+    errors?: Record<string, string>;
+    modulacion_id?: number;
+    modulacion?: {
+        items?: ModulacionItemData[];
+        novedades?: ModulacionNovedadData[];
+    } | null;
+}
+
 interface UltimaRutaPlacaResponse {
     found: boolean;
     fecha_origen?: string;
@@ -209,6 +219,24 @@ interface ClaveColaborador {
 interface ReferenciaColaborador {
     colaborador_id?: number | string | null;
     cedula?: string | null;
+}
+
+type EstrategiaTraslado = 'mezclar' | 'reemplazar' | 'seleccionar';
+type SeleccionRutaTraslado = 'origen' | 'destino' | 'combinar' | 'omitir' | 'pendiente';
+
+interface GrupoRutaTraslado {
+    key: string;
+    placa: string;
+    origen: RutaFormState[];
+    destino: RutaFormState[];
+}
+
+interface TrasladoPendiente {
+    nuevaFecha: string;
+    rutasOrigen: RutaFormState[];
+    rutasDestino: RutaFormState[];
+    novedadesOrigen: ModulacionNovedadData[];
+    novedadesDestino: ModulacionNovedadData[];
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -373,6 +401,79 @@ const combinarViajes = (...listas: Viaje[][]): Viaje[] => {
     });
 
     return viajes;
+};
+
+const agruparRutasPorPlaca = (origen: RutaFormState[], destino: RutaFormState[]): GrupoRutaTraslado[] => {
+    const grupos = new Map<string, GrupoRutaTraslado>();
+
+    const agregar = (ruta: RutaFormState, tipo: 'origen' | 'destino') => {
+        const key = normalizar(ruta.placa);
+        const grupo = grupos.get(key) ?? { key, placa: ruta.placa, origen: [], destino: [] };
+        grupo[tipo].push(ruta);
+        grupos.set(key, grupo);
+    };
+
+    origen.forEach((ruta) => agregar(ruta, 'origen'));
+    destino.forEach((ruta) => agregar(ruta, 'destino'));
+
+    return [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa));
+};
+
+const combinarGrupoRutas = (grupo: GrupoRutaTraslado): RutaFormState[] => {
+    if (grupo.origen.length === 0) return grupo.destino.map((ruta) => ({ ...ruta, id: undefined }));
+    if (grupo.destino.length === 0) return grupo.origen.map((ruta) => ({ ...ruta, id: undefined }));
+
+    const rutaDestino = grupo.destino[0];
+    const rutas = [...grupo.destino, ...grupo.origen];
+    const tripulacion = rutas.flatMap((ruta) => ruta.tripulacion ?? []);
+    const tripulacionUnica = tripulacion.filter((miembro, index) => {
+        const key = miembro.colaborador_id
+            ? `id:${miembro.colaborador_id}`
+            : miembro.cedula?.trim()
+                ? `cedula:${miembro.cedula.trim()}`
+                : `nombre:${miembro.nombres}:${miembro.cargo}`;
+        return tripulacion.findIndex((otro) => {
+            const otraClave = otro.colaborador_id
+                ? `id:${otro.colaborador_id}`
+                : otro.cedula?.trim()
+                    ? `cedula:${otro.cedula.trim()}`
+                    : `nombre:${otro.nombres}:${otro.cargo}`;
+            return otraClave === key;
+        }) === index;
+    });
+
+    return [{
+        ...rutaDestino,
+        id: undefined,
+        placa_adicional: rutaDestino.placa_adicional || grupo.origen[0].placa_adicional,
+        doc_tras: rutaDestino.doc_tras || grupo.origen[0].doc_tras,
+        cargo: rutaDestino.cargo || grupo.origen[0].cargo,
+        viajes: combinarViajes(...rutas.map((ruta) => ruta.viajes ?? [])),
+        tripulacion: tripulacionUnica,
+    }];
+};
+
+const claveNovedad = (novedad: ModulacionNovedadData): string => {
+    if (novedad.colaborador_id) return `id:${novedad.colaborador_id}`;
+    if (novedad.cedula?.trim()) return `cedula:${novedad.cedula.trim()}`;
+    return `nov:${novedad.id}`;
+};
+
+const mezclarNovedades = (
+    origen: ModulacionNovedadData[],
+    destino: ModulacionNovedadData[],
+): ModulacionNovedadData[] => {
+    const resultado = [...destino];
+    const claves = new Set(destino.map(claveNovedad));
+
+    origen.forEach((novedad) => {
+        const clave = claveNovedad(novedad);
+        if (claves.has(clave)) return;
+        claves.add(clave);
+        resultado.push(novedad);
+    });
+
+    return resultado;
 };
 
 const formatearDestino = (destino: DestinoViaje): string =>
@@ -1242,6 +1343,7 @@ function NarinoMunicipioInput({
 export default function ModulacionIndex({
     fecha: initialFecha,
     centro: centroProp = '',
+    modo: modoProp,
     modulacion,
     colaboradores: colaboradoresIniciales = [],
     cargosCatalogo = [],
@@ -1252,6 +1354,8 @@ export default function ModulacionIndex({
     fijosIniciales = [],
     isAdmin = false,
 }: Props) {
+    const modoInicial = modoProp ?? (modulacion ? 'editar' : 'crear');
+    const modoCrear = modoInicial === 'crear';
     // ─── Estado general ──────────────────────────────────────────────────────
     // Modo edición: false por defecto si se llega en modo lectura
     const [isEditing, setIsEditing] = useState(() => !readOnly);
@@ -1260,18 +1364,10 @@ export default function ModulacionIndex({
     const [fechaTexto, setFechaTexto] = useState<string>(() =>
         modulacion?.fecha ? String(modulacion.fecha) : initialFecha ? String(initialFecha) : fechaLocalHoy(),
     );
-    // ID de la modulación original antes de un cambio de fecha (para borrarla tras guardar en la nueva)
-    const modulacionOrigenRef = useRef<number | null>(null);
-
-    // Modal de combinación de fechas
-    interface PendienteCombinacion {
-        nuevaFecha: string;
-        rutasOrigen: RutaFormState[];          // rutas que el usuario traía
-        rutasDestino: RutaFormState[];         // rutas ya existentes en la nueva fecha
-        modulacionDestinoId: number | null;    // id de la modulación de destino (si existe)
-        novedadesDestino: ModulacionNovedadData[];
-    }
-    const [pendienteCombinacion, setPendienteCombinacion] = useState<PendienteCombinacion | null>(null);
+    const trasladoConflictoRef = useRef<EstrategiaTraslado | null>(null);
+    const [trasladoPendiente, setTrasladoPendiente] = useState<TrasladoPendiente | null>(null);
+    const [etapaConflicto, setEtapaConflicto] = useState<'opciones' | 'confirmar-reemplazo' | 'seleccionar'>('opciones');
+    const [seleccionRutasTraslado, setSeleccionRutasTraslado] = useState<Record<string, SeleccionRutaTraslado>>({});
     const [activeModulacionId, setActiveModulacionId] = useState<number | null>(modulacion?.id ?? null);
     const [colaboradores, setColaboradores] = useState<ColaboradorOption[]>(colaboradoresIniciales);
     const [vehiculosState, setVehiculos] = useState<VehiculoOption[]>(vehiculos);
@@ -1531,12 +1627,13 @@ export default function ModulacionIndex({
         const controller = new AbortController();
         dateCheckController.current = controller;
 
-        reiniciarPlaneacion();
-
         try {
             const data = await consultarPlaneacion(fecha, centro, controller.signal);
             if (!data || controller.signal.aborted) return;
 
+            reiniciarPlaneacion();
+            setFechaTexto(fecha);
+            setFilterCentro(centro);
             aplicarCatalogos(data);
 
             if (data.exists && data.modulacion) {
@@ -1555,119 +1652,140 @@ export default function ModulacionIndex({
         } catch (err) {
             if (controller.signal.aborted) return;
             console.error('Error al consultar la planeación:', err);
+            alert('No fue posible consultar la planeación. Verifique su conexión e inténtelo de nuevo.');
         }
     };
 
+    const gruposTraslado = useMemo(
+        () => trasladoPendiente
+            ? agruparRutasPorPlaca(trasladoPendiente.rutasOrigen, trasladoPendiente.rutasDestino)
+            : [],
+        [trasladoPendiente],
+    );
+
     const handleFechaChange = async (newFecha: string) => {
         if (!newFecha || newFecha === fechaTexto) return;
+
+        if (modoCrear || !activeModulacionId) {
+            const hayCambios = rutas.length > 0 || novedadesLocal.length > 0 || Boolean(currentRoute.placa.trim());
+            if (hayCambios && !confirm('Al cambiar la fecha se cargarán los datos de la fecha seleccionada. ¿Desea continuar?')) {
+                return;
+            }
+
+            trasladoConflictoRef.current = null;
+            await cargarPlaneacion(newFecha, filterCentro, true);
+            return;
+        }
 
         dateCheckController.current?.abort();
         const controller = new AbortController();
         dateCheckController.current = controller;
 
-        // Capturar las rutas actuales ANTES de cualquier limpieza
-        const rutasEnCurso = [...rutas];
-        const novedadesEnCurso = [...novedadesLocal];
-
-        // Si no hay nada en pantalla, simplemente cambiar la fecha y cargar lo que haya
-        if (rutasEnCurso.length === 0 && novedadesEnCurso.length === 0) {
-            setFechaTexto(newFecha);
-            await cargarPlaneacion(newFecha, filterCentro, false);
-            return;
-        }
-
-        // Consultar si la nueva fecha ya tiene planeación
         try {
             const data = await consultarPlaneacion(newFecha, filterCentro, controller.signal);
             if (!data || controller.signal.aborted) return;
 
             aplicarCatalogos(data);
 
-            if (data.exists && data.modulacion) {
-                // La fecha destino tiene planeación → mostrar modal de combinación
-                const rutasDestino = mapModulacionItems(data.modulacion.items ?? []).filter(
-                    (r) => !esCentroAjeno(filterCentro, vehiculoDePlaca(r.placa)?.centro),
-                );
-                setPendienteCombinacion({
-                    nuevaFecha: newFecha,
-                    rutasOrigen: rutasEnCurso,
-                    rutasDestino,
-                    modulacionDestinoId: data.modulacion.id ?? null,
-                    novedadesDestino: Array.isArray(data.modulacion.novedades) ? [...data.modulacion.novedades] : [],
-                });
-            } else {
-                // La fecha destino está vacía → conservar rutas actuales y mover la fecha
-                // Guardar el id de origen para borrarlo después de guardar en la nueva fecha
-                modulacionOrigenRef.current = activeModulacionId;
+            if (data.modulacion?.id === activeModulacionId) {
+                trasladoConflictoRef.current = null;
                 setFechaTexto(newFecha);
-                setActiveModulacionId(null);
-                // Limpiar ids de BD para que se creen nuevos registros en la nueva fecha
-                setRutas(rutasEnCurso.map((r) => ({ ...r, id: undefined })));
-                setRutasGuardadas([]);
-                // Novedades sin id de BD
-                setNovedadesLocal(novedadesEnCurso.map((n) => ({ ...n, id: -Math.abs(n.id), modulacion_id: 0 })));
-                setIsEditing(true);
+                return;
             }
+
+            if (!data.exists || !data.modulacion) {
+                trasladoConflictoRef.current = null;
+                setFechaTexto(newFecha);
+                setIsEditing(true);
+                return;
+            }
+
+            const rutasOrigen = [...rutas];
+            if (
+                currentRoute.placa.trim()
+                && editingIndex === null
+                && !rutasOrigen.some((ruta) => normalizar(ruta.placa) === normalizar(currentRoute.placa))
+            ) {
+                rutasOrigen.push(currentRoute);
+            }
+
+            const rutasDestino = mapModulacionItems(data.modulacion.items ?? []).filter(
+                (ruta) => !esCentroAjeno(filterCentro, vehiculoDePlaca(ruta.placa)?.centro),
+            );
+            const novedadesDestino = Array.isArray(data.modulacion.novedades) ? [...data.modulacion.novedades] : [];
+            const siguiente = {
+                nuevaFecha: newFecha,
+                rutasOrigen,
+                rutasDestino,
+                novedadesOrigen: [...novedadesLocal],
+                novedadesDestino,
+            };
+
+            setTrasladoPendiente(siguiente);
+            setEtapaConflicto('opciones');
+            setSeleccionRutasTraslado(Object.fromEntries(
+                agruparRutasPorPlaca(rutasOrigen, rutasDestino).map((grupo) => [
+                    grupo.key,
+                    grupo.origen.length > 0 && grupo.destino.length > 0
+                        ? 'pendiente'
+                        : grupo.origen.length > 0 ? 'origen' : 'destino',
+                ]),
+            ));
         } catch (err) {
             if (controller.signal.aborted) return;
             console.error('Error al consultar la planeación:', err);
+            alert('No fue posible consultar la planeación destino. Verifique su conexión e inténtelo de nuevo.');
         }
     };
 
-    /** Combina rutas de origen con las de destino: si hay placa repetida, une sus viajes. */
-    const combinarRutasFecha = (origen: RutaFormState[], destino: RutaFormState[]): RutaFormState[] => {
-        const resultado = [...destino];
-        origen.forEach((rutaOrigen) => {
-            const idx = resultado.findIndex((r) => normalizar(r.placa) === normalizar(rutaOrigen.placa));
-            if (idx >= 0) {
-                // Placa ya existe en destino: combinar viajes (deduplica por id)
-                resultado[idx] = {
-                    ...resultado[idx],
-                    viajes: combinarViajes(resultado[idx].viajes ?? [], rutaOrigen.viajes ?? []),
-                    tripulacion: resultado[idx].tripulacion?.length
-                        ? resultado[idx].tripulacion
-                        : (rutaOrigen.tripulacion ?? []),
-                };
-            } else {
-                // Placa nueva: agregar sin id de BD para que se cree en la fecha destino
-                resultado.push({ ...rutaOrigen, id: undefined });
+    const confirmarTraslado = (estrategia: EstrategiaTraslado) => {
+        if (!trasladoPendiente) return;
+
+        let rutasSeleccionadas: RutaFormState[];
+        if (estrategia === 'reemplazar') {
+            rutasSeleccionadas = trasladoPendiente.rutasOrigen.map((ruta) => ({ ...ruta, id: undefined }));
+        } else if (estrategia === 'mezclar') {
+            rutasSeleccionadas = gruposTraslado.flatMap(combinarGrupoRutas);
+        } else {
+            if (Object.values(seleccionRutasTraslado).some((seleccion) => seleccion === 'pendiente')) {
+                return;
             }
-        });
-        return resultado;
-    };
 
-    const confirmarCombinacion = () => {
-        if (!pendienteCombinacion) return;
-        const { nuevaFecha, rutasOrigen, rutasDestino, modulacionDestinoId, novedadesDestino } = pendienteCombinacion;
-
-        const rutasCombinadas = combinarRutasFecha(rutasOrigen, rutasDestino);
-
-        // Si la modulación origen es distinta a la de destino, marcarla para borrar tras guardar
-        if (activeModulacionId && activeModulacionId !== modulacionDestinoId) {
-            modulacionOrigenRef.current = activeModulacionId;
+            rutasSeleccionadas = gruposTraslado.flatMap((grupo) => {
+                const seleccion = seleccionRutasTraslado[grupo.key];
+                if (seleccion === 'omitir' || !seleccion) return [];
+                if (seleccion === 'combinar') return combinarGrupoRutas(grupo);
+                const rutas = seleccion === 'origen' ? grupo.origen : grupo.destino;
+                return rutas.map((ruta) => ({ ...ruta, id: undefined }));
+            });
         }
 
-        setFechaTexto(nuevaFecha);
-        setActiveModulacionId(modulacionDestinoId);
-        setRutas(rutasCombinadas);
-        setRutasGuardadas(rutasDestino); // referencia de lo que ya había guardado
-        // Combinar novedades: las de destino tienen prioridad; agregar las de origen que no estén
-        const idsDestino = new Set(novedadesDestino.map((n) => String(n.colaborador_id ?? n.cedula ?? n.id)));
-        const novedadesOrigen = novedadesLocal.filter(
-            (n) => !idsDestino.has(String(n.colaborador_id ?? n.cedula ?? n.id)),
-        );
-        setNovedadesLocal([...novedadesDestino, ...novedadesOrigen.map((n) => ({ ...n, id: -(Math.abs(n.id) + Date.now()), modulacion_id: 0 }))]);
+        if (rutasSeleccionadas.length === 0) {
+            alert('Seleccione al menos una ruta para trasladar.');
+            return;
+        }
+
+        const novedades = estrategia === 'reemplazar'
+            ? trasladoPendiente.novedadesOrigen
+            : mezclarNovedades(trasladoPendiente.novedadesOrigen, trasladoPendiente.novedadesDestino);
+
+        trasladoConflictoRef.current = estrategia;
+        setFechaTexto(trasladoPendiente.nuevaFecha);
+        setRutas(rutasSeleccionadas);
+        setRutasGuardadas([]);
+        setNovedadesLocal(novedades);
+        limpiarRutaEnEdicion();
         setIsEditing(true);
-        setPendienteCombinacion(null);
+        setTrasladoPendiente(null);
     };
 
-    const cancelarCombinacion = () => {
-        setPendienteCombinacion(null);
+    const cancelarTraslado = () => {
+        setTrasladoPendiente(null);
+        setEtapaConflicto('opciones');
     };
 
     const handleCentroChange = async (val: string) => {
         if (!esCentroValido(val) || val === filterCentro) return;
-        setFilterCentro(val);
         await cargarPlaneacion(fechaTexto, val);
     };
 
@@ -2131,8 +2249,6 @@ export default function ModulacionIndex({
                 cargo: nov.cargo ?? null,
                 observaciones: null,
                 fijo: false,
-                fijo_rescate: false,
-                fijo_taller: false,
                 permiso: false,
                 no_asitio: false,
                 incapacidad: false,
@@ -2142,24 +2258,64 @@ export default function ModulacionIndex({
 
         const payload = {
             modulacion_id: activeModulacionId,
-            modulacion_id_origen: modulacionOrigenRef.current ?? null,
+            modo: modoInicial,
+            traslado_conflicto: trasladoConflictoRef.current,
             fecha: fechaTexto,
             centro: filterCentro,
             ud_programado_por: udProgramadoPor,
             despachado_por_colaborador_id: despachadoPorId ? Number(despachadoPorId) : null,
             despachado_por_nombre: despachadoPorNombre,
-            rutas: finalRutas,
-            novedades: novedadesConExcluidos,
+            rutas: finalRutas.map((ruta) => ({
+                id: ruta.id,
+                placa: ruta.placa,
+                placa_adicional: ruta.placa_adicional,
+                doc_tras: ruta.doc_tras,
+                cargo: ruta.cargo,
+                tripulacion: ruta.tripulacion.map((miembro) => ({
+                    colaborador_id: miembro.colaborador_id,
+                    cedula: miembro.cedula,
+                    nombres: miembro.nombres,
+                    cargo: miembro.cargo,
+                })),
+                viajes: ruta.viajes.map((viaje) => ({
+                    id: viaje.id,
+                    lugares: viaje.lugares,
+                    barrio: viaje.barrio,
+                    destinos: viaje.destinos?.map((destino) => ({
+                        lugares: destino.lugares,
+                        barrio: destino.barrio,
+                        hora: destino.hora,
+                    })),
+                    cliente: viaje.cliente,
+                    peso: viaje.peso,
+                })),
+            })),
+            novedades: novedadesConExcluidos.map((novedad) => ({
+                id: 'id' in novedad && typeof novedad.id === 'number' ? novedad.id : undefined,
+                modulacion_id: 'modulacion_id' in novedad && typeof novedad.modulacion_id === 'number'
+                    ? novedad.modulacion_id
+                    : undefined,
+                colaborador_id: novedad.colaborador_id,
+                cedula: novedad.cedula,
+                nombres: novedad.nombres,
+                cargo: novedad.cargo,
+                observaciones: novedad.observaciones,
+                fijo: novedad.fijo,
+                permiso: novedad.permiso,
+                no_asitio: novedad.no_asitio,
+                incapacidad: novedad.incapacidad,
+                vacaciones: novedad.vacaciones,
+            })),
             read_only: readOnlyMode,
         };
 
         if (!isAutoSave) {
             // Guardado final completo — usa Inertia router.post para la redirección
-            router.post(route('reparto.modulacion.storeBatch'), payload as unknown as Record<string, unknown>, {
+            router.post(route('reparto.modulacion.storeBatch'), payload, {
                 preserveScroll: true,
                 preserveState: false,
                 onSuccess: () => {
-                    modulacionOrigenRef.current = null;
+                    trasladoConflictoRef.current = null;
                     setIsSubmitting(false);
                     alert('Planeación ruta guardada correctamente.');
                 },
@@ -2181,7 +2337,7 @@ export default function ModulacionIndex({
         })
             .then(async (res) => {
                 const isJson = res.headers.get('content-type')?.includes('application/json');
-                const data = isJson ? await res.json() : null;
+                const data: BatchApiResponse | null = isJson ? await res.json() : null;
 
                 if (!res.ok) {
                     const msg = data?.message || data?.errors?.rutas || 'Error al auto-guardar en la base de datos.';
@@ -2192,7 +2348,7 @@ export default function ModulacionIndex({
 
                 // Actualizar el ID de la modulación si fue creada por primera vez
                 if (data?.modulacion_id && !activeModulacionId) setActiveModulacionId(data.modulacion_id);
-                modulacionOrigenRef.current = null;
+                trasladoConflictoRef.current = null;
 
                 // Sincronizar rutas locales con los IDs y viajes del servidor
                 if (data?.modulacion?.items) {
@@ -3659,61 +3815,125 @@ export default function ModulacionIndex({
         </AppLayout>
 
         {/* ── Modal de combinación de fechas ──────────────────────────── */}
-        <AlertDialog open={!!pendienteCombinacion} onOpenChange={(open) => { if (!open) cancelarCombinacion(); }}>
-            <AlertDialogContent className="max-w-lg">
+        <AlertDialog open={!!trasladoPendiente} onOpenChange={(open) => { if (!open) cancelarTraslado(); }}>
+            <AlertDialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                 <AlertDialogHeader>
                     <AlertDialogTitle className="flex items-center gap-2">
                         <Calendar className="size-5 text-emerald-600" />
-                        La fecha {pendienteCombinacion?.nuevaFecha} ya tiene planeación
+                        Conflicto de planeaciones para {trasladoPendiente?.nuevaFecha}
                     </AlertDialogTitle>
                     <AlertDialogDescription asChild>
                         <div className="space-y-3 text-sm">
-                            <p>
-                                Esta fecha ya tiene{' '}
-                                <strong>{pendienteCombinacion?.rutasDestino.length ?? 0} ruta(s)</strong>{' '}
-                                registradas. Las rutas que traes se combinarán con las existentes.
-                            </p>
-                            {(pendienteCombinacion?.rutasDestino.length ?? 0) > 0 && (
-                                <div className="rounded-md border border-sidebar-border/60 bg-muted/40 p-3">
-                                    <p className="mb-1.5 text-xs font-semibold text-foreground">Rutas ya registradas en {pendienteCombinacion?.nuevaFecha}:</p>
-                                    <ul className="space-y-0.5">
-                                        {pendienteCombinacion?.rutasDestino.map((r) => (
-                                            <li key={r.placa} className="font-mono text-xs text-foreground">
-                                                {r.placa}
-                                                {r.placa_adicional ? <span className="text-red-500"> + {r.placa_adicional}</span> : null}
-                                                {' — '}
-                                                <span className="text-muted-foreground">{r.viajes.length} viaje(s)</span>
-                                            </li>
-                                        ))}
-                                    </ul>
+                            {etapaConflicto === 'opciones' && (
+                                <>
+                                    <p>
+                                        La fecha destino ya tiene {trasladoPendiente?.rutasDestino.length ?? 0} ruta(s).
+                                        Elija cómo trasladar esta planeación; no se cambiará ningún dato hasta que seleccione una opción.
+                                    </p>
+                                    <div className="grid gap-2 sm:grid-cols-3">
+                                        <Button type="button" variant="outline" className="h-auto min-h-24 flex-col items-start whitespace-normal p-3 text-left" onClick={() => confirmarTraslado('mezclar')}>
+                                            <span className="font-semibold">Mezclar planeaciones</span>
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                Conserva ambas; si una placa está en las dos, une sus viajes.
+                                            </span>
+                                        </Button>
+                                        <Button type="button" variant="outline" className="h-auto min-h-24 flex-col items-start whitespace-normal p-3 text-left" onClick={() => setEtapaConflicto('confirmar-reemplazo')}>
+                                            <span className="font-semibold">Reemplazar destino</span>
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                Elimina las rutas y novedades de destino y usa las de esta planeación.
+                                            </span>
+                                        </Button>
+                                        <Button type="button" variant="outline" className="h-auto min-h-24 flex-col items-start whitespace-normal p-3 text-left" onClick={() => setEtapaConflicto('seleccionar')}>
+                                            <span className="font-semibold">Revisar y seleccionar</span>
+                                            <span className="text-xs font-normal text-muted-foreground">
+                                                Decida qué conservar por placa y resuelva los conflictos manualmente.
+                                            </span>
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
+
+                            {etapaConflicto === 'confirmar-reemplazo' && (
+                                <div className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-4">
+                                    <p className="font-semibold text-destructive">Confirme el reemplazo de la planeación destino.</p>
+                                    <p>
+                                        Se eliminarán permanentemente sus {trasladoPendiente?.rutasDestino.length ?? 0} ruta(s)
+                                        y sus novedades. Se conservarán únicamente las rutas y novedades de la planeación que está trasladando.
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Button type="button" variant="outline" onClick={() => setEtapaConflicto('opciones')}>Volver</Button>
+                                        <Button type="button" variant="destructive" onClick={() => confirmarTraslado('reemplazar')}>
+                                            Confirmar reemplazo y traslado
+                                        </Button>
+                                    </div>
                                 </div>
                             )}
-                            {(pendienteCombinacion?.rutasOrigen.length ?? 0) > 0 && (
-                                <div className="rounded-md border border-sidebar-border/60 bg-muted/40 p-3">
-                                    <p className="mb-1.5 text-xs font-semibold text-foreground">Rutas que traes de la planeación anterior:</p>
-                                    <ul className="space-y-0.5">
-                                        {pendienteCombinacion?.rutasOrigen.map((r) => (
-                                            <li key={r.placa} className="font-mono text-xs text-foreground">
-                                                {r.placa}
-                                                {r.placa_adicional ? <span className="text-red-500"> + {r.placa_adicional}</span> : null}
-                                                {' — '}
-                                                <span className="text-muted-foreground">{r.viajes.length} viaje(s)</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
+
+                            {etapaConflicto === 'seleccionar' && (
+                                <>
+                                    <p>Seleccione qué rutas conservar. Para una misma placa puede elegir destino, origen, combinar viajes o excluirla.</p>
+                                    <div className="space-y-2">
+                                        {gruposTraslado.map((grupo) => {
+                                            const conflicto = grupo.origen.length > 0 && grupo.destino.length > 0;
+                                            const seleccion = seleccionRutasTraslado[grupo.key] ?? 'pendiente';
+                                            return (
+                                                <div key={grupo.key} className="grid gap-3 rounded-md border border-sidebar-border/60 p-3 sm:grid-cols-[1fr_12rem] sm:items-center">
+                                                    <div className="min-w-0">
+                                                        <p className="font-mono text-sm font-semibold">{grupo.placa}</p>
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {grupo.origen.length > 0 && `Origen: ${grupo.origen.length} ruta(s), ${grupo.origen.reduce((n, r) => n + (r.viajes?.length ?? 0), 0)} viaje(s)`}
+                                                            {conflicto && ' · '}
+                                                            {grupo.destino.length > 0 && `Destino: ${grupo.destino.length} ruta(s), ${grupo.destino.reduce((n, r) => n + (r.viajes?.length ?? 0), 0)} viaje(s)`}
+                                                        </p>
+                                                    </div>
+                                                    <Select
+                                                        value={seleccion}
+                                                        onValueChange={(value: SeleccionRutaTraslado) =>
+                                                            setSeleccionRutasTraslado((prev) => ({ ...prev, [grupo.key]: value }))
+                                                        }
+                                                    >
+                                                        <SelectTrigger aria-label={`Elegir rutas para placa ${grupo.placa}`}>
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {conflicto ? (
+                                                                <>
+                                                                    <SelectItem value="pendiente">Seleccione una opción</SelectItem>
+                                                                    <SelectItem value="destino">Conservar destino</SelectItem>
+                                                                    <SelectItem value="origen">Usar origen</SelectItem>
+                                                                    <SelectItem value="combinar">Combinar viajes</SelectItem>
+                                                                </>
+                                                            ) : (
+                                                                <SelectItem value={grupo.origen.length > 0 ? 'origen' : 'destino'}>
+                                                                    Conservar ruta
+                                                                </SelectItem>
+                                                            )}
+                                                            <SelectItem value="omitir">Excluir esta placa</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </>
                             )}
-                            <p className="text-muted-foreground">
-                                Si una placa aparece en ambas listas, sus viajes se unirán. ¿Desea continuar?
-                            </p>
                         </div>
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel onClick={cancelarCombinacion}>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction onClick={confirmarCombinacion} className="bg-emerald-600 hover:bg-emerald-700">
-                        Combinar y continuar
-                    </AlertDialogAction>
+                    <AlertDialogCancel onClick={cancelarTraslado}>Cancelar traslado</AlertDialogCancel>
+                    {etapaConflicto === 'seleccionar' && (
+                        <Button
+                            type="button"
+                            onClick={() => confirmarTraslado('seleccionar')}
+                            disabled={
+                                Object.values(seleccionRutasTraslado).some((seleccion) => seleccion === 'pendiente')
+                                || Object.values(seleccionRutasTraslado).every((seleccion) => seleccion === 'omitir')
+                            }
+                        >
+                            Trasladar selección
+                        </Button>
+                    )}
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

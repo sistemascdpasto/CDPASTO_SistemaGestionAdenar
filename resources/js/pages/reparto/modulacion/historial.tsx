@@ -495,7 +495,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                 <span className="sm:hidden">Excel</span>
                             </Button>
                             <Button asChild disabled={!centro} className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50 bg-background border" variant="outline">
-                                <Link href={rutaModulacion()}>
+                                <Link href={rutaModulacion({ modo: 'crear' })}>
                                     <Truck className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
                                     <span className="hidden sm:inline">Nueva planeación</span>
                                     <span className="sm:hidden">Nueva</span>
@@ -709,7 +709,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                                             </Link>
                                                         </Button>
                                                         <Button size="icon" variant="ghost" className="size-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" asChild title={`Editar planeación del ${formatFecha(plan.fecha)}`}>
-                                                            <Link href={rutaModulacion({ fecha: plan.fecha })}>
+                                                            <Link href={rutaModulacion({ fecha: plan.fecha, modo: 'editar' })}>
                                                                 <Pencil className="size-4" />
                                                             </Link>
                                                         </Button>
