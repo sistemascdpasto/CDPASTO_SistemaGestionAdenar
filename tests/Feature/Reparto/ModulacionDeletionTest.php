@@ -9,6 +9,8 @@ use App\Models\GeovictoriaAsistencia;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -74,6 +76,99 @@ class ModulacionDeletionTest extends TestCase
             'modulacion_id' => $modulacion->id,
             'placa'         => 'AAA111',
         ]);
+    }
+
+    public function test_creacion_inicia_manana_segun_la_zona_horaria_de_bogota(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-01 04:00:00', 'UTC'));
+
+        try {
+            $this->actingAs($this->usuarioReparto())
+                ->get(route('reparto.modulacion.index', ['modo' => 'crear']))
+                ->assertInertia(fn ($page) => $page
+                    ->component('reparto/modulacion/index')
+                    ->where('fecha', '2026-12-01'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_dejar_de_ser_fijo_no_se_propaga_y_conserva_colaborador_e_historial(): void
+    {
+        $colaborador = Colaborador::create([
+            'cedula'          => '900777888',
+            'nombres'         => 'Laura',
+            'apellidos'       => 'Prueba',
+            'cargo'           => 'Operaria',
+            'area'            => 'Operativa',
+            'centro'          => 'UC',
+            'estado_registro' => 'completo',
+            'is_active'       => true,
+        ]);
+        $planeacionAnterior = Modulacion::create(['fecha' => '2026-09-28', 'centro' => 'UC']);
+        $fijoAnterior = ModulacionNovedad::create([
+            'modulacion_id'  => $planeacionAnterior->id,
+            'colaborador_id' => $colaborador->id,
+            'cedula'         => $colaborador->cedula,
+            'nombres'        => 'Laura Prueba',
+            'cargo'          => 'Operaria',
+            'fijo'           => true,
+        ]);
+        $planeacionActual = Modulacion::create(['fecha' => '2026-09-29', 'centro' => 'UC']);
+        $fijoDesactivado = ModulacionNovedad::create([
+            'modulacion_id'  => $planeacionActual->id,
+            'colaborador_id' => $colaborador->id,
+            'cedula'         => $colaborador->cedula,
+            'nombres'        => 'Laura Prueba',
+            'cargo'          => 'Operaria',
+            'fijo'           => false,
+        ]);
+
+        $this->actingAs($this->usuarioReparto())
+            ->get(route('reparto.modulacion.index', ['fecha' => '2026-09-30', 'centro' => 'UC']))
+            ->assertInertia(fn ($page) => $page
+                ->component('reparto/modulacion/index')
+                ->where('fijosIniciales', []));
+
+        $this->assertModelExists($colaborador);
+        $this->assertDatabaseHas('modulacion_novedades', ['id' => $fijoAnterior->id, 'fijo' => true]);
+        $this->assertDatabaseHas('modulacion_novedades', ['id' => $fijoDesactivado->id, 'fijo' => false]);
+        $this->assertFalse(Schema::hasColumn('modulacion_novedades', 'fijo_rescate'));
+        $this->assertFalse(Schema::hasColumn('modulacion_novedades', 'fijo_taller'));
+    }
+
+    public function test_cobertura_clasifica_los_colaboradores_unicamente_como_personal_fijo(): void
+    {
+        $colaborador = Colaborador::create([
+            'cedula'          => '900888777',
+            'nombres'         => 'Andrés',
+            'apellidos'       => 'Prueba',
+            'cargo'           => 'Operario',
+            'area'            => 'Operativa',
+            'centro'          => 'UC',
+            'estado_registro' => 'completo',
+            'is_active'       => true,
+        ]);
+        $planeacion = Modulacion::create(['fecha' => '2026-09-29', 'centro' => 'UC']);
+        ModulacionNovedad::create([
+            'modulacion_id'  => $planeacion->id,
+            'colaborador_id' => $colaborador->id,
+            'cedula'         => $colaborador->cedula,
+            'nombres'        => 'Andrés Prueba',
+            'cargo'          => 'Operario',
+            'fijo'           => true,
+        ]);
+
+        $cobertura = app(\App\Services\Seguridad\CoberturaPlaneacionService::class);
+
+        $this->assertSame(
+            'Personal Fijo',
+            $cobertura->resolverPlaneacionRuta($colaborador, '2026-09-29')['ruta_asignada'],
+        );
+        $this->assertSame(
+            'Personal Fijo',
+            $cobertura->obtenerResumenCobertura('2026-09-29', '2026-09-29')['todos_planeados'][0]['ruta_asignada'],
+        );
     }
 
     public function test_editar_fecha_traslada_la_planeacion_existente_sin_crear_copia(): void
@@ -382,6 +477,33 @@ class ModulacionDeletionTest extends TestCase
             ->assertJsonPath('colaboradores.0.cargo', 'CARGO VIGENTE');
 
         $this->assertDatabaseHas('cargos', ['nombre' => 'CARGO ACTUALIZADO']);
+    }
+
+    public function test_check_fecha_solo_existencia_precarga_la_planeacion_sin_refrescar_catalogos(): void
+    {
+        GeovictoriaAsistencia::create([
+            'identificador' => '900444444',
+            'fecha'         => '2026-11-13',
+            'nombres'       => 'Diego',
+            'cargo'         => 'CARGO NO DEBE ACTUALIZARSE',
+        ]);
+        $modulacion = $this->crearPlaneacion();
+        $this->crearRuta($modulacion, 'AAA111');
+
+        $this->actingAs($this->usuarioReparto())
+            ->getJson(route('reparto.modulacion.checkFecha', [
+                'fecha'          => '2026-09-29',
+                'centro'         => 'UC',
+                'solo_existencia' => true,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('exists', true)
+            ->assertJsonPath('modulacion.items.0.placa', 'AAA111')
+            ->assertJsonMissingPath('cargosCatalogo')
+            ->assertJsonMissingPath('colaboradores')
+            ->assertJsonMissingPath('fijosIniciales');
+
+        $this->assertDatabaseMissing('cargos', ['nombre' => 'CARGO NO DEBE ACTUALIZARSE']);
     }
 
     public function test_nueva_programacion_guarda_el_cargo_vigente_del_colaborador(): void

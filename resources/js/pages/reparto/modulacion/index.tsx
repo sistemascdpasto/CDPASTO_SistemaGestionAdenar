@@ -525,6 +525,69 @@ const leerEncabezado = (m: EncabezadoModulacion | null | undefined, currentUser:
     despachadoPorNombre: cleanString(m?.despachado_por_nombre, DESPACHADO_POR_DEFECTO),
 });
 
+interface FechaPlaneacionInputProps {
+    value: string;
+    disabled: boolean;
+    onCommit: (fecha: string) => Promise<boolean | void>;
+    onDraftChange: () => void;
+}
+
+const FechaPlaneacionInput = React.memo(function FechaPlaneacionInput({
+    value,
+    disabled,
+    onCommit,
+    onDraftChange,
+}: FechaPlaneacionInputProps) {
+    const [draft, setDraft] = useState(value);
+    const draftRef = useRef(value);
+    const pendingDate = useRef<string | null>(null);
+
+    useEffect(() => {
+        draftRef.current = value;
+        setDraft(value);
+    }, [value]);
+
+    const confirmarFecha = () => {
+        if (!draft || draft === value || pendingDate.current === draft) return;
+
+        pendingDate.current = draft;
+        void onCommit(draft)
+            .then((accepted) => {
+                if (accepted === false && draftRef.current === draft) {
+                    draftRef.current = value;
+                    setDraft(value);
+                }
+            })
+            .finally(() => {
+                if (pendingDate.current === draft) pendingDate.current = null;
+            });
+    };
+
+    return (
+        <Input
+            id="filtro-fecha"
+            type="date"
+            value={draft}
+            onChange={(event) => {
+                if (event.target.value === draft) return;
+                onDraftChange();
+                draftRef.current = event.target.value;
+                setDraft(event.target.value);
+            }}
+            onBlur={confirmarFecha}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                }
+            }}
+            disabled={disabled}
+            className="h-10 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+            title={disabled ? 'Seleccione primero el centro UC o UD' : ''}
+        />
+    );
+});
+
 // ═════════════════════════════════════════════════════════════════════════════
 // Acceso a la API
 // ═════════════════════════════════════════════════════════════════════════════
@@ -537,8 +600,14 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<{ response:
 }
 
 /** El centro es SIEMPRE parte de la consulta: el backend solo debe devolver datos de ese centro. */
-async function consultarPlaneacion(fecha: string, centro: string, signal?: AbortSignal): Promise<CheckFechaResponse | null> {
+async function consultarPlaneacion(
+    fecha: string,
+    centro: string,
+    signal?: AbortSignal,
+    soloExistencia = false,
+): Promise<CheckFechaResponse | null> {
     const params = new URLSearchParams({ fecha, centro });
+    if (soloExistencia) params.set('solo_existencia', '1');
 
     const res = await fetch(`/modules/reparto/modulacion/check-fecha?${params.toString()}`, {
         headers: HEADERS_JSON,
@@ -1573,7 +1642,6 @@ export default function ModulacionIndex({
         return set;
     }, [rutas, centroDePlaca]);
     const centroDetectado: Centro | '' = centrosEnRutas.size === 1 ? [...centrosEnRutas][0] : '';
-    const centroBloqueado = centrosEnRutas.size > 0;
 
     // Fijar automáticamente el centro si todas las rutas son del mismo (también en modo lectura)
     useEffect(() => {
@@ -1619,7 +1687,7 @@ export default function ModulacionIndex({
         aplicarEncabezado(leerEncabezado(null, currentUser));
     };
 
-    /** ÚNICO cargador: lo usan el cambio de fecha y el cambio de centro. Solo trae/muestra datos del centro dado. */
+    /** Cargador completo para cambiar el centro; la fecha de creación usa solo la consulta de existencia. */
     const cargarPlaneacion = async (fecha: string, centro: string, notificar = false) => {
         if (!fecha || !esCentroValido(centro)) return;
 
@@ -1667,13 +1735,46 @@ export default function ModulacionIndex({
         if (!newFecha || newFecha === fechaTexto) return;
 
         if (modoCrear || !activeModulacionId) {
-            const hayCambios = rutas.length > 0 || novedadesLocal.length > 0 || Boolean(currentRoute.placa.trim());
-            if (hayCambios && !confirm('Al cambiar la fecha se cargarán los datos de la fecha seleccionada. ¿Desea continuar?')) {
-                return;
-            }
-
             trasladoConflictoRef.current = null;
-            await cargarPlaneacion(newFecha, filterCentro, true);
+            dateCheckController.current?.abort();
+            const controller = new AbortController();
+            dateCheckController.current = controller;
+
+            try {
+                const data = await consultarPlaneacion(newFecha, filterCentro, controller.signal, true);
+                if (controller.signal.aborted) return false;
+                if (!data) {
+                    alert('No fue posible consultar la planeación. Verifique su conexión e inténtelo de nuevo.');
+                    return false;
+                }
+
+                if (
+                    data.exists
+                    && data.modulacion
+                    && !confirm(`La fecha ${newFecha} ya tiene una planeación. ¿Desea continuar y cargarla?`)
+                ) {
+                    return false;
+                }
+
+                reiniciarPlaneacion();
+                setFechaTexto(newFecha);
+
+                if (data.exists && data.modulacion) {
+                    const rutasDelCentro = mapModulacionItems(data.modulacion.items ?? []).filter(
+                        (ruta) => !esCentroAjeno(filterCentro, vehiculoDePlaca(ruta.placa)?.centro),
+                    );
+                    aplicarPlaneacionExistente(data.modulacion, rutasDelCentro);
+                    aplicarEncabezado(leerEncabezado(data.modulacion, currentUser));
+                }
+
+                if (!readOnly) setIsEditing(true);
+                return true;
+            } catch (err) {
+                if (controller.signal.aborted) return false;
+                console.error('Error al consultar la planeación:', err);
+                alert('No fue posible consultar la planeación. Verifique su conexión e inténtelo de nuevo.');
+                return false;
+            }
             return;
         }
 
@@ -2543,7 +2644,7 @@ export default function ModulacionIndex({
             if (novedadOriginal) {
                 setFijosExcluidos((prev) => {
                     const yaExiste = prev.some((n) => n.id === id);
-                    return yaExiste ? prev : [...prev, { ...novedadOriginal, fijo: false, fijo_rescate: false, fijo_taller: false }];
+                    return yaExiste ? prev : [...prev, { ...novedadOriginal, fijo: false }];
                 });
             }
             return;
@@ -2900,61 +3001,42 @@ export default function ModulacionIndex({
                     </div>
                 </div>
 
-                {/* ── Filtros de centro, fecha y placa ───────────────────── */}
+                {/* ── Filtros de fecha y placa ──────────────────────────── */}
                 {/* Se muestran al editar y, en modo lectura, mientras no haya centro definido */}
                 {(isEditing || !centroSeleccionado) && (
-                    <div className="grid grid-cols-1 gap-4 rounded-xl border border-sidebar-border/70 bg-card p-4 sm:grid-cols-3 dark:border-sidebar-border">
-                        {/* 1. CENTRO — primero, porque condiciona todo lo demás */}
-                        <div>
-                            <Label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-foreground">
-                                <Filter className="size-3.5 text-emerald-600" />
-                                Centro <span className="text-red-500">*</span>
-                                {centroBloqueado && filterCentro && (
-                                    <span className="ml-1 text-[10px] font-normal text-muted-foreground">— fijado en {filterCentro}</span>
-                                )}
-                            </Label>
-                            <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/50">
-                                {(['UC', 'UD'] as const).map((c) => (
-                                    <button
-                                        key={c}
-                                        type="button"
-                                        onClick={() => void handleCentroChange(c)}
-                                        className={`px-5 py-1.5 rounded-md text-sm font-bold transition-all ${
-                                            filterCentro === c
-                                                ? 'bg-emerald-600 text-white shadow-sm'
-                                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                                        }`}
-                                    >
-                                        {c}
-                                    </button>
-                                ))}
-                            </div>
-
-                        </div>
-
-                        {/* 2. FECHA — solo habilitado cuando hay centro */}
+                    <div className="grid grid-cols-1 gap-4 rounded-xl border border-sidebar-border/70 bg-card p-4 sm:grid-cols-2 dark:border-sidebar-border">
+                        {/* 1. FECHA — solo habilitado cuando hay centro */}
                         <div>
                             <Label htmlFor="filtro-fecha" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                 <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                                 Fecha de la planeación
                                 {!filterCentro && <span className="ml-1 text-[10px] font-normal text-muted-foreground">— seleccione centro primero</span>}
                             </Label>
-                            <Input
-                                id="filtro-fecha"
-                                type="date"
-                                value={fechaTexto}
-                                onChange={(e) => {
-                                    if (!filterCentro) {
-                                        alert('Seleccione primero el centro (UC o UD) antes de elegir la fecha.');
-                                        e.target.value = fechaTexto;
-                                        return;
-                                    }
-                                    void handleFechaChange(e.target.value);
-                                }}
-                                disabled={!filterCentro}
-                                className="h-10 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                                title={!filterCentro ? 'Seleccione primero el centro UC o UD' : ''}
-                            />
+                            {modoCrear || !activeModulacionId ? (
+                                <FechaPlaneacionInput
+                                    value={fechaTexto}
+                                    onCommit={handleFechaChange}
+                                    onDraftChange={() => dateCheckController.current?.abort()}
+                                    disabled={!filterCentro}
+                                />
+                            ) : (
+                                <Input
+                                    id="filtro-fecha"
+                                    type="date"
+                                    value={fechaTexto}
+                                    onChange={(event) => {
+                                        if (!filterCentro) {
+                                            alert('Seleccione primero el centro (UC o UD) antes de elegir la fecha.');
+                                            event.target.value = fechaTexto;
+                                            return;
+                                        }
+                                        void handleFechaChange(event.target.value);
+                                    }}
+                                    disabled={!filterCentro}
+                                    className="h-10 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                                    title={!filterCentro ? 'Seleccione primero el centro UC o UD' : ''}
+                                />
+                            )}
                             {activeModulacionId && rutasGuardadas.length > 0 && rutas.length === 0 && (
                                 <Button
                                     type="button"
@@ -2972,7 +3054,7 @@ export default function ModulacionIndex({
                             )}
                         </div>
 
-                        {/* 3. PLACA */}
+                        {/* 2. PLACA */}
                         <div>
                             <Label htmlFor="filtro-placa" className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-foreground">
                                 <Filter className="size-3.5 text-emerald-600" />
@@ -3596,18 +3678,20 @@ export default function ModulacionIndex({
                                                 {isEditing && (
                                                     <TableCell className="align-top">
                                                         <div className="flex flex-col items-center gap-1 pt-0.5">
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                aria-label={`Editar ruta ${item.placa}`}
-                                                                title="Editar ruta"
-                                                                onClick={() => handleEditRuta(rutaIndex)}
-                                                                className="size-7 hover:bg-accent/10"
-                                                                style={{ color: '#059669' }}
-                                                            >
-                                                                <Pencil className="size-3.5" />
-                                                            </Button>
+                                                            {modoInicial !== 'editar' && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    aria-label={`Editar ruta ${item.placa}`}
+                                                                    title="Editar ruta"
+                                                                    onClick={() => handleEditRuta(rutaIndex)}
+                                                                    className="size-7 hover:bg-accent/10"
+                                                                    style={{ color: '#059669' }}
+                                                                >
+                                                                    <Pencil className="size-3.5" />
+                                                                </Button>
+                                                            )}
                                                             <Button
                                                                 type="button"
                                                                 variant="ghost"

@@ -140,10 +140,10 @@ class ModulacionController extends Controller
         return $centro ? $tripulacion->colaboradoresActivos($centro) : [];
     }
 
-    /** Última fecha anterior a $fecha con colaboradores fijos, SOLO del centro indicado. */
-    private function ultimaFechaConFijos(string $fecha, string $centro): ?string
+    /** Última fecha anterior a $fecha con novedades, SOLO del centro indicado. */
+    private function ultimaFechaConNovedades(string $fecha, string $centro): ?string
     {
-        return Modulacion::whereHas('novedades', fn ($q) => $q->where('fijo', true))
+        return Modulacion::whereHas('novedades')
             ->where('centro', $centro)
             ->whereDate('fecha', '<', $fecha)
             ->orderByDesc('fecha')
@@ -153,7 +153,7 @@ class ModulacionController extends Controller
     /** Fijos de la última planeación anterior del MISMO centro (array listo para el front). */
     private function fijosInicialesDelCentro(string $fecha, ?string $centro): array
     {
-        $ultima = $centro ? $this->ultimaFechaConFijos($fecha, $centro) : null;
+        $ultima = $centro ? $this->ultimaFechaConNovedades($fecha, $centro) : null;
 
         return ! $ultima ? [] : ModulacionNovedad::whereHas('modulacion', fn ($q) => $q->whereDate('fecha', $ultima)->where('centro', $centro))
             ->where('fijo', true)
@@ -181,7 +181,7 @@ class ModulacionController extends Controller
 
     /** Planeación exacta de (fecha, centro). Nunca mezcla centros.
      *  Para planeaciones antiguas (centro = null) busca por las placas de la flota del centro. */
-    private function buscarModulacion(string $fecha, ?string $centro): ?Modulacion
+    private function buscarModulacion(string $fecha, ?string $centro, bool $actualizarCentroLegacy = true): ?Modulacion
     {
         if (! $centro) return null;
 
@@ -195,7 +195,9 @@ class ModulacionController extends Controller
             ->whereHas('items', fn ($q) => $q->whereIn(DB::raw('UPPER(TRIM(placa))'), $placas))
             ->first() : null;
 
-        $legacy?->updateQuietly(['centro' => $centro]);
+        if ($legacy && $actualizarCentroLegacy) {
+            $legacy->updateQuietly(['centro' => $centro]);
+        }
 
         return $legacy;
     }
@@ -210,7 +212,12 @@ class ModulacionController extends Controller
         ModulacionTripulacionService $tripulacion,
     ): Response
     {
-        $fecha  = trim((string) $request->input('fecha', '')) ?: date('Y-m-d');
+        $modo   = $request->input('modo') === 'editar' ? 'editar' : 'crear';
+        $hoy    = now('America/Bogota');
+        $fechaPredeterminada = $modo === 'crear'
+            ? $hoy->copy()->addDay()->toDateString()
+            : $hoy->toDateString();
+        $fecha = trim((string) $request->input('fecha', '')) ?: $fechaPredeterminada;
         $centro = $this->normalizarCentro($request->input('centro'));
         $user   = $request->user();
 
@@ -226,7 +233,7 @@ class ModulacionController extends Controller
         return Inertia::render('reparto/modulacion/index', [
             'fecha'          => $fecha,
             'centro'         => $centro,
-            'modo'           => $request->input('modo') === 'editar' ? 'editar' : 'crear',
+            'modo'           => $modo,
             'modulacion'     => $modulacion,
             // Fijos iniciales cuando no existe planeación todavía para este (fecha, centro)
             'fijosIniciales' => $modulacion ? [] : $this->fijosInicialesDelCentro($fecha, $centro),
@@ -250,7 +257,15 @@ class ModulacionController extends Controller
         $centro = $this->normalizarCentro($request->input('centro'));
 
         // Planeación exacta del (fecha, centro) — nunca mezclar
-        $modulacion = $this->buscarModulacion($fecha, $centro);
+        $soloExistencia = $request->boolean('solo_existencia');
+        $modulacion = $this->buscarModulacion($fecha, $centro, actualizarCentroLegacy: ! $soloExistencia);
+
+        if ($soloExistencia) {
+            return response()->json([
+                'exists'     => (bool) $modulacion,
+                'modulacion' => $modulacion,
+            ]);
+        }
 
         return response()->json([
             'exists'         => (bool) $modulacion,

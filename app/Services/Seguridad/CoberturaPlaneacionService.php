@@ -88,16 +88,14 @@ class CoberturaPlaneacionService
             $coincide = ($novColId && $novColId === (int) $colaborador->id) || ($novCedula && $novCedula === trim((string) $colaborador->cedula));
 
             if ($coincide) {
-                $esFijo = ! empty($nov->fijo) || ! empty($nov->fijo_rescate) || ! empty($nov->fijo_taller);
+                $esFijo = ! empty($nov->fijo);
                 $ausente = ! empty($nov->permiso) || ! empty($nov->incapacidad) || ! empty($nov->vacaciones);
 
                 if ($esFijo && ! $ausente) {
-                    $role = $nov->fijo_rescate ? 'Personal Fijo - Rescate' : ($nov->fijo_taller ? 'Personal Fijo - Taller' : 'Personal Fijo');
-
                     return [
                         'pertenece_planeacion' => true,
                         'modulacion_id' => $modulacion->id,
-                        'ruta_asignada' => $role,
+                        'ruta_asignada' => 'Personal Fijo',
                     ];
                 }
             }
@@ -183,7 +181,7 @@ class CoberturaPlaneacionService
 
             // Personal fijo activo en novedades
             foreach ($modulacion->novedades as $nov) {
-                $esFijo = ! empty($nov->fijo) || ! empty($nov->fijo_rescate) || ! empty($nov->fijo_taller);
+                $esFijo = ! empty($nov->fijo);
                 $ausente = ! empty($nov->permiso) || ! empty($nov->incapacidad) || ! empty($nov->vacaciones);
 
                 if ($esFijo && ! $ausente) {
@@ -195,7 +193,6 @@ class CoberturaPlaneacionService
                         $fullKey = $fechaMod . '_' . $itemKey;
 
                         if (! isset($planeadosMap[$fullKey])) {
-                            $role = $nov->fijo_rescate ? 'Personal Fijo - Rescate' : ($nov->fijo_taller ? 'Personal Fijo - Taller' : 'Personal Fijo');
                             $planeadosMap[$fullKey] = [
                                 'key' => $fullKey,
                                 'fecha' => $fechaMod,
@@ -204,7 +201,7 @@ class CoberturaPlaneacionService
                                 'cedula' => $novCedula,
                                 'nombres' => $nov->nombres ?? '',
                                 'cargo' => $nov->cargo ?? '',
-                                'ruta_asignada' => $role,
+                                'ruta_asignada' => 'Personal Fijo',
                                 'placa' => null,
                                 'ud' => null,
                             ];
