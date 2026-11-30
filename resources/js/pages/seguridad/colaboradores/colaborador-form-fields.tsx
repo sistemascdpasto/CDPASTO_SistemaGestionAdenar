@@ -5,6 +5,7 @@ export type DocumentInfo = {
     path: string;
     fecha: string | null;
     name?: string;
+    deleteUrl?: string;
 };
 
 export function calcularEdad(fechaNacimiento: string): string {

@@ -1,6 +1,7 @@
 import InputError from '@/components/input-error';
 import { cn } from '@/lib/utils';
 import { type DocumentInfo } from '@/pages/seguridad/colaboradores/colaborador-form-fields';
+import { router } from '@inertiajs/react';
 import { FileText, Paperclip, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -18,6 +19,7 @@ interface SimpleFileFieldProps {
 export function SimpleFileField({ label, files, existing = [], onRemoveExisting, onChange, error, disabled, multiple = true }: SimpleFileFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [isDragging, setIsDragging] = useState(false);
+    const [isRemovingExisting, setIsRemovingExisting] = useState(false);
     const dragCounter = useRef(0);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,19 +128,31 @@ export function SimpleFileField({ label, files, existing = [], onRemoveExisting,
                                 <FileText className="size-3" />
                                 {displayName} (Ver PDF)
                             </a>
-                            {onRemoveExisting && (
+                            {(onRemoveExisting || doc.deleteUrl) && (
                                 <button
                                     type="button"
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        onRemoveExisting(index);
+                                        if (onRemoveExisting) {
+                                            onRemoveExisting(index);
+                                            return;
+                                        }
+
+                                        if (!doc.deleteUrl || isRemovingExisting) return;
+                                        if (!window.confirm(`¿Eliminar permanentemente el archivo "${displayName}"? Esta acción no se puede deshacer.`)) return;
+
+                                        setIsRemovingExisting(true);
+                                        router.delete(doc.deleteUrl, {
+                                            preserveScroll: true,
+                                            onFinish: () => setIsRemovingExisting(false),
+                                        });
                                     }}
-                                    disabled={disabled}
-                                    className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-primary/20"
-                                    aria-label={`Quitar ${displayName}`}
-                                    title="Quitar archivo"
+                                    disabled={disabled || isRemovingExisting}
+                                    className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-destructive/15"
+                                    aria-label={`Eliminar ${displayName}`}
+                                    title="Eliminar archivo permanentemente"
                                 >
-                                    <X className="size-3 text-primary" />
+                                    <X className="size-3 text-destructive" />
                                 </button>
                             )}
                         </span>

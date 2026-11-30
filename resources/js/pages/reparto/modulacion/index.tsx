@@ -1917,26 +1917,6 @@ export default function ModulacionIndex({
         actualizarRutaActual({ [field]: value } as Partial<RutaFormState>);
     };
 
-    // BOTÓN EDITAR RUTA COMPLETA EN LA TABLA
-    const handleEditRuta = (rutaIndex: number) => {
-        const routeToEdit = rutas[rutaIndex];
-        if (!routeToEdit) return;
-        setCurrentRoute({
-            ...routeToEdit,
-            doc_tras: routeToEdit.doc_tras ?? '',
-            cargo: routeToEdit.cargo ?? '',
-            tripulacion: [...(routeToEdit.tripulacion ?? [])],
-            viajes: [...(routeToEdit.viajes ?? [])],
-        });
-        setCurrentViajeForm(crearViajeVacio());
-        setDestinosViajePendientes([]);
-        setHoraDestinoPendiente('');
-        setEditingIndex(rutaIndex);
-        setEditingViajeIndex(null);
-        setIsEditing(true);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-
     // BOTÓN ELIMINAR RUTA COMPLETA EN LA TABLA
     const handleDeleteRuta = (rutaIndex: number) => {
         const ruta = rutas[rutaIndex];
@@ -3678,20 +3658,6 @@ export default function ModulacionIndex({
                                                 {isEditing && (
                                                     <TableCell className="align-top">
                                                         <div className="flex flex-col items-center gap-1 pt-0.5">
-                                                            {modoInicial !== 'editar' && (
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    aria-label={`Editar ruta ${item.placa}`}
-                                                                    title="Editar ruta"
-                                                                    onClick={() => handleEditRuta(rutaIndex)}
-                                                                    className="size-7 hover:bg-accent/10"
-                                                                    style={{ color: '#059669' }}
-                                                                >
-                                                                    <Pencil className="size-3.5" />
-                                                                </Button>
-                                                            )}
                                                             <Button
                                                                 type="button"
                                                                 variant="ghost"

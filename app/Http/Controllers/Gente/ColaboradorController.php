@@ -18,6 +18,7 @@ use App\Models\Gente\TipoDocumento;
 use App\Models\Seguridad\Alerta;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\ColaboradorCargo;
+use App\Models\Seguridad\ColaboradorDocumento;
 use App\Models\Seguridad\Entrenamiento;
 use App\Models\User;
 use App\Services\Seguridad\CargoHistorialService;
@@ -29,6 +30,7 @@ use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -416,6 +418,51 @@ class ColaboradorController extends Controller
         $colaborador->update(['imagen' => null]);
 
         return back()->with('status', 'Foto eliminada correctamente.');
+    }
+
+    public function destroyDocumento(Colaborador $colaborador, int $documento): RedirectResponse
+    {
+        $this->asegurarEditable($colaborador);
+
+        $documento = $colaborador->documentos()->whereKey($documento)->firstOrFail();
+        $path = $documento->path;
+
+        DB::transaction(function () use ($documento, $path): void {
+            if (! $documento->delete()) {
+                throw new \RuntimeException('No fue posible eliminar el registro del documento.');
+            }
+
+            $this->eliminarArchivoPublico($path);
+        });
+
+        return back()->with('status', 'Documento eliminado permanentemente.');
+    }
+
+    public function destroyDocumentoLegacy(Colaborador $colaborador, string $campo): RedirectResponse
+    {
+        $this->asegurarEditable($colaborador);
+
+        abort_unless(
+            in_array($campo, ColaboradorDocumentoCampos::todas(), true)
+            && in_array($campo, $colaborador->getFillable(), true),
+            404,
+        );
+
+        $path = $colaborador->getAttribute($campo);
+        if (! is_string($path) || $path === '') {
+            return back()->with('status', 'El archivo ya fue eliminado.');
+        }
+
+        DB::transaction(function () use ($colaborador, $campo, $path): void {
+            $colaborador->setAttribute($campo, null);
+            if (! $colaborador->save()) {
+                throw new \RuntimeException('No fue posible eliminar el registro del documento.');
+            }
+
+            $this->eliminarArchivoPublico($path);
+        });
+
+        return back()->with('status', 'Documento eliminado permanentemente.');
     }
 
     public function updatePaso2(UpdateColaboradorPaso2Request $request, Colaborador $colaborador): RedirectResponse
@@ -1207,6 +1254,18 @@ class ColaboradorController extends Controller
         }
     }
 
+    private function eliminarArchivoPublico(?string $path): void
+    {
+        if (! $path) {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($path) && ! $disk->delete($path)) {
+            throw new \RuntimeException('No fue posible eliminar el archivo almacenado.');
+        }
+    }
+
     private function usuariosVinculables(?Colaborador $colaborador = null): Collection
     {
         return User::role(Role::Colaborador->value)
@@ -1243,15 +1302,31 @@ class ColaboradorController extends Controller
         $paths = [];
 
         foreach (ColaboradorDocumentoCampos::todas() as $field) {
-            $paths[$field] = $colaborador->{$field}
-                ? [['path' => $colaborador->{$field}, 'fecha' => null]]
+            $path = $colaborador->{$field};
+            $paths[$field] = $path
+                ? [[
+                    'path' => $path,
+                    'fecha' => null,
+                    'deleteUrl' => route('gente.colaboradores.documentos.legacy.destroy', [
+                        'colaborador' => $colaborador,
+                        'campo' => $field,
+                    ]),
+                ]]
                 : [];
         }
 
         foreach ($colaborador->documentos as $documento) {
+            if (! $documento->path) {
+                continue;
+            }
+
             $paths[$documento->campo][] = [
                 'path' => $documento->path,
                 'fecha' => $documento->fecha_documento?->format('Y-m-d'),
+                'deleteUrl' => route('gente.colaboradores.documentos.destroy', [
+                    'colaborador' => $colaborador,
+                    'documento' => $documento->id,
+                ]),
             ];
         }
 

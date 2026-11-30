@@ -6,6 +6,7 @@ use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -698,5 +699,102 @@ class ColaboradorWizardTest extends TestCase
 
         $this->assertSame('1', $colaborador->fresh()->es_padrino);
         $this->assertSame('Apadrinado', $colaborador->fresh()->tipo_padrino);
+    }
+
+    public function test_eliminar_documento_del_colaborador_borra_registro_y_archivo_y_solo_permite_su_propietario(): void
+    {
+        Storage::fake('public');
+        $user = $this->genteUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100212',
+            'nombres' => 'Archivo',
+            'apellidos' => 'Propio',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $otroColaborador = Colaborador::create([
+            'cedula' => '900100213',
+            'nombres' => 'Otro',
+            'apellidos' => 'Colaborador',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $path = 'colaboradores/documentos/cedula.pdf';
+        Storage::disk('public')->put($path, 'contenido');
+        $documento = $colaborador->documentos()->create([
+            'campo' => 'documento_cedula',
+            'path' => $path,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.edit', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where(
+                    'colaborador.documento_cedula.0.deleteUrl',
+                    route('gente.colaboradores.documentos.destroy', [
+                        'colaborador' => $colaborador,
+                        'documento' => $documento->id,
+                    ]),
+                ));
+
+        $this->actingAs($user)
+            ->delete(route('gente.colaboradores.documentos.destroy', [
+                'colaborador' => $otroColaborador,
+                'documento' => $documento->id,
+            ]))
+            ->assertNotFound();
+
+        $this->assertModelExists($documento);
+        Storage::disk('public')->assertExists($path);
+
+        $this->actingAs($user)
+            ->delete(route('gente.colaboradores.documentos.destroy', [
+                'colaborador' => $colaborador,
+                'documento' => $documento->id,
+            ]))
+            ->assertRedirect();
+
+        $this->assertModelMissing($documento);
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_eliminar_documento_legacy_limpia_su_columna_y_archivo(): void
+    {
+        Storage::fake('public');
+        $user = $this->genteUser();
+        $path = 'colaboradores/documentos/cedula-legacy.pdf';
+        Storage::disk('public')->put($path, 'contenido');
+        $colaborador = Colaborador::create([
+            'cedula' => '900100214',
+            'nombres' => 'Archivo',
+            'apellidos' => 'Legacy',
+            'documento_cedula' => $path,
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.edit', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where(
+                    'colaborador.documento_cedula.0.deleteUrl',
+                    route('gente.colaboradores.documentos.legacy.destroy', [
+                        'colaborador' => $colaborador,
+                        'campo' => 'documento_cedula',
+                    ]),
+                ));
+
+        $this->actingAs($user)
+            ->delete(route('gente.colaboradores.documentos.legacy.destroy', [
+                'colaborador' => $colaborador,
+                'campo' => 'documento_cedula',
+            ]))
+            ->assertRedirect();
+
+        $this->assertNull($colaborador->fresh()->documento_cedula);
+        Storage::disk('public')->assertMissing($path);
     }
 }
