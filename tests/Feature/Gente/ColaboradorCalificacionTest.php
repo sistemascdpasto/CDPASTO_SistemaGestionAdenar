@@ -80,7 +80,7 @@ class ColaboradorCalificacionTest extends TestCase
             'colaborador' => 'Maria Rodriguez',
             'modulo' => 'Manejo Defensivo',
             'modulo_id_externo' => 'MOD-202',
-            'cargo' => 'Conductor',
+            'cargo' => 'CONDUCTOR',
             'centro_distribucion' => 'CD Medellin',
             'nota_modulo' => 88.00,
         ]);

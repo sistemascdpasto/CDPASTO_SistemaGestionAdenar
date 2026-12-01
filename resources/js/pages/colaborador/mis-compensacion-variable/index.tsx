@@ -5,6 +5,8 @@ import {
     AlertTriangle,
     BarChart3,
     CalendarDays,
+    ChevronDown,
+    ChevronUp,
     CircleDollarSign,
     ExternalLink,
     Info,

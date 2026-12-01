@@ -95,7 +95,7 @@ class EncuestaMorbilidadTest extends TestCase
                 ->component('colaborador/encuesta-morbilidad/index')
                 ->where('colaborador.nombre_completo', 'Laura Portal')
                 ->where('colaborador.cedula', '1002003004')
-                ->where('colaborador.area', 'Ruta Norte')
+                ->where('colaborador.area', 'RUTA NORTE')
                 ->where('colaborador.cargo', 'CONDUCTOR')
             );
 

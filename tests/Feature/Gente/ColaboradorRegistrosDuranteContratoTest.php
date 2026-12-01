@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Gente;
 
+use App\Models\Gente\Cargo;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\Entrenamiento;
@@ -389,6 +390,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
     public function test_new_regular_contract_starts_its_own_prorroga_count_after_apprenticeship(): void
     {
         $user = $this->genteUser();
+        Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'OPERATIVA']);
         $colaborador = $this->colaboradorCompleto();
         $colaborador->update([
             'tipo_contrato' => 'Aprendiz SENA',
@@ -424,10 +426,12 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_retiro_empresa' => '2028-03-31',
             'es_nuevo_contrato' => '1',
             'nuevo_tipo_contrato' => 'Término fijo',
+            'nuevo_cargo' => 'CONDUCTOR',
+            'nuevo_area' => 'OPERATIVA',
             'nuevo_fecha_inicio' => '2028-04-01',
             'nuevo_fecha_fin' => '2028-04-30',
             'contratos_editados' => '[]',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $contratoNuevo = app(ContratoVigenciaService::class)->contratoActual($colaborador->fresh());
 

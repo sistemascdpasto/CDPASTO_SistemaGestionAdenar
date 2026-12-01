@@ -82,7 +82,7 @@ class DpoAcademyTest extends TestCase
             'negocio' => 'Logistica',
             'qr_safety' => 'QR-500',
             'nombre' => 'Pedro Picapiedra',
-            'cargo' => 'Conductor',
+            'cargo' => 'CONDUCTOR',
             'coronita' => 'Plata',
             'calificacion' => 95.50,
             'status' => 'Completado',
