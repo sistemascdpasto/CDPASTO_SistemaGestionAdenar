@@ -537,12 +537,14 @@ class PortalController extends Controller
             'cl_pre' => [
                 'valor'    => $esConductorPortal ? ($clPreAprobado ? 100.0 : 0.0) : null,
                 'label'    => $esConductorPortal ? ($clPreAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
+                'aplica'   => $esConductorPortal,
                 'pilar' => 'Flota', 'peso' => 7.5, 'emoji' => '🔍', 'titulo' => 'Checklist Pre',
                 'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
             ],
             'cl_post' => [
                 'valor'    => $esConductorPortal ? ($clPostAprobado ? 100.0 : 0.0) : null,
                 'label'    => $esConductorPortal ? ($clPostAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
+                'aplica'   => $esConductorPortal,
                 'pilar' => 'Flota', 'peso' => 7.5, 'emoji' => '🏁', 'titulo' => 'Checklist Post',
                 'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
             ],

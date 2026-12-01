@@ -175,7 +175,35 @@ class PortalAccessTest extends TestCase
                 ->component('colaborador/mi-plan-premiacion/index')
                 ->has('colaborador')
                 ->has('metricas')
+                ->where('metricas.cl_pre.aplica', true)
+                ->where('metricas.cl_post.aplica', true)
                 ->has('historial_aci')
+            );
+    }
+
+    public function test_mi_plan_premiacion_marks_checklists_not_applicable_for_non_drivers(): void
+    {
+        $role = Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        Colaborador::create([
+            'user_id' => $user->id,
+            'cedula' => '1002003005',
+            'nombres' => 'Laura',
+            'apellidos' => 'Portal',
+            'cargo' => 'Auxiliar',
+            'turno' => 'manana',
+            'area' => 'Ruta Norte',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('portal.mi-plan-premiacion'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('metricas.cl_pre.aplica', false)
+                ->where('metricas.cl_post.aplica', false)
             );
     }
 }

@@ -503,8 +503,18 @@ const mapModulacionItems = (items: ModulacionItemData[]): RutaFormState[] =>
         })),
     }));
 
+const ordenarNovedadesPorObservaciones = <T extends { observaciones?: string | null }>(novedades: T[]): T[] =>
+    [...novedades].sort((a, b) => {
+        const observacionesA = (a.observaciones ?? '').trim();
+        const observacionesB = (b.observaciones ?? '').trim();
+        if (!observacionesA) return observacionesB ? 1 : 0;
+        if (!observacionesB) return -1;
+
+        return observacionesA.localeCompare(observacionesB, 'es', { sensitivity: 'base' });
+    });
+
 const novedadesDesdeFijos = (fijos: FijoInicial[] | undefined): ModulacionNovedadData[] =>
-    (fijos ?? []).map((f, i) => ({
+    ordenarNovedadesPorObservaciones((fijos ?? []).map((f, i) => ({
         id: -(i + 1),
         modulacion_id: 0,
         colaborador_id: f.colaborador_id,
@@ -517,7 +527,7 @@ const novedadesDesdeFijos = (fijos: FijoInicial[] | undefined): ModulacionNoveda
         no_asitio: f.no_asitio ?? false,
         incapacidad: f.incapacidad ?? false,
         vacaciones: f.vacaciones ?? false,
-    }));
+    })));
 
 const leerEncabezado = (m: EncabezadoModulacion | null | undefined, currentUser: string) => ({
     udProgramadoPor: cleanString(m?.ud_programado_por, cleanString(currentUser, '')),
@@ -1492,7 +1502,9 @@ export default function ModulacionIndex({
 
     // Novedades — estado local unificado (servidor + fijos iniciales + pendientes nuevas)
     const [novedadesLocal, setNovedadesLocal] = useState<ModulacionNovedadData[]>(() =>
-        modulacion?.novedades?.length ? [...modulacion.novedades] : novedadesDesdeFijos(fijosIniciales),
+        ordenarNovedadesPorObservaciones(
+            modulacion?.novedades?.length ? modulacion.novedades : novedadesDesdeFijos(fijosIniciales),
+        ),
     );
     // Mantener una referencia estable a fijosIniciales para no causar re-ejecución del efecto
     const fijosInicialesRef = useRef(fijosIniciales);
@@ -1622,7 +1634,7 @@ export default function ModulacionIndex({
     // Novedades al recibir una nueva modulación o fijos iniciales
     useEffect(() => {
         if (modulacion?.novedades?.length) {
-            setNovedadesLocal([...modulacion.novedades]);
+            setNovedadesLocal(ordenarNovedadesPorObservaciones(modulacion.novedades));
         } else if (!modulacion) {
             // Usar ref para no re-ejecutar este efecto cada vez que Inertia recrea el array
             setNovedadesLocal(novedadesDesdeFijos(fijosInicialesRef.current));
@@ -2305,7 +2317,7 @@ export default function ModulacionIndex({
 
         setIsSubmitting(true);
 
-        const novedadesPayload = novedadesVisibles.map((nov) => ({
+        const novedadesPayload = ordenarNovedadesPorObservaciones(novedadesVisibles).map((nov) => ({
             ...(nov.id < 0 ? {} : { id: nov.id }),
             colaborador_id: nov.colaborador_id ?? null,
             cedula: nov.cedula ?? null,
@@ -2460,7 +2472,7 @@ export default function ModulacionIndex({
                         const pendientes = prevLocal.filter((n) => n.id < 0);
                         const idsServidor = new Set(novedadesServidor.map((n) => n.id));
                         const pendientesSinDuplicar = pendientes.filter((n) => !idsServidor.has(n.id));
-                        return [...novedadesServidor, ...pendientesSinDuplicar];
+                        return ordenarNovedadesPorObservaciones([...novedadesServidor, ...pendientesSinDuplicar]);
                     });
                 }
 
@@ -2724,18 +2736,12 @@ export default function ModulacionIndex({
                 const enRutaActual = estaEnRutaActual(clave);
                 const nov = novedadesVisibles.find((n) => coincideConColaborador(n, clave));
 
-                const tiposNovedad = nov ? CAMPOS_NOVEDAD.filter(({ campo }) => nov[campo]).map(({ etiqueta }) => etiqueta) : [];
-                const esBloqueante = tiposNovedad.length > 0;
-                if (nov && !esBloqueante && nov.observaciones) tiposNovedad.push(`Obs: ${nov.observaciones}`);
-
                 return {
                     ...col,
                     enOtraRuta,
                     enRutaActual,
                     novedad: nov,
-                    tipoNovedadStr: tiposNovedad.join(', '),
-                    esBloqueante,
-                    faltaProgramar: !enOtraRuta && !enRutaActual,
+                    faltaProgramar: !enOtraRuta && !enRutaActual && !nov,
                 };
             }),
         [baseColaboradoresOperativos, estaEnOtraRuta, estaEnRutaActual, novedadesVisibles],
@@ -2749,11 +2755,8 @@ export default function ModulacionIndex({
     const statsPendientes = useMemo(() => {
         const contar = (fn: (p: (typeof personalFaltantePorProgramar)[number]) => boolean) => personalFaltantePorProgramar.filter(fn).length;
         return {
-            total: personalFaltantePorProgramar.length,
-            programados: contar((p) => p.enOtraRuta || p.enRutaActual),
             pendientes: contar((p) => p.faltaProgramar),
-            disponibles: contar((p) => p.faltaProgramar && !p.esBloqueante),
-            conNovedad: contar((p) => p.faltaProgramar && p.esBloqueante),
+            conNovedad: contar((p) => !p.enOtraRuta && !p.enRutaActual && Boolean(p.novedad)),
         };
     }, [personalFaltantePorProgramar]);
 
@@ -3330,7 +3333,11 @@ export default function ModulacionIndex({
                                 <Users className="size-4 text-emerald-600" />
                                 <span className="text-sm font-bold text-foreground">Personal Pendiente por Programar en Rutas</span>
                                 <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/5 font-mono text-xs text-emerald-600 dark:text-emerald-400">
-                                    {statsPendientes.pendientes > 0 ? `${statsPendientes.pendientes} sin programar` : 'Todos programados'}
+                                    {statsPendientes.pendientes > 0
+                                        ? `${statsPendientes.pendientes} sin programar`
+                                        : statsPendientes.conNovedad > 0
+                                          ? `${statsPendientes.conNovedad} en novedades`
+                                          : 'Todos programados'}
                                 </Badge>
                             </div>
                             <Button
@@ -3350,19 +3357,23 @@ export default function ModulacionIndex({
                                 {personalPendiente.length === 0 ? (
                                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-muted/10 py-6 text-center text-muted-foreground">
                                         <CheckCircle2 className="mb-1 size-8 text-emerald-500" />
-                                        <p className="text-sm font-medium text-foreground">¡Todo el personal operativo ha sido programado!</p>
-                                        <p className="text-xs text-muted-foreground">No quedan colaboradores pendientes por asignar a las rutas de hoy.</p>
+                                        <p className="text-sm font-medium text-foreground">
+                                            {statsPendientes.conNovedad > 0
+                                                ? 'No hay colaboradores disponibles para programar.'
+                                                : '¡Todo el personal operativo ha sido programado!'}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {statsPendientes.conNovedad > 0
+                                                ? 'Los colaboradores registrados en Novedades no aparecen en esta lista.'
+                                                : 'No quedan colaboradores pendientes por asignar a las rutas de hoy.'}
+                                        </p>
                                     </div>
                                 ) : (
                                     <div className="grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                                         {personalPendiente.map((col) => (
                                             <div
                                                 key={`pendiente-${col.id ?? col.cedula}`}
-                                                className={`flex flex-col justify-between rounded-lg border p-3 text-xs transition-all ${
-                                                    col.esBloqueante
-                                                        ? 'border-amber-200 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20'
-                                                        : 'border-border bg-background hover:border-sidebar-border hover:shadow-xs'
-                                                }`}
+                                                className="flex flex-col justify-between rounded-lg border border-border bg-background p-3 text-xs transition-all hover:border-sidebar-border hover:shadow-xs"
                                             >
                                                 <div className="space-y-1">
                                                     <p className="truncate text-xs font-semibold text-foreground" title={col.nombre_completo}>

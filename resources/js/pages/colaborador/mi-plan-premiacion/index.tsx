@@ -1,18 +1,18 @@
 import AppLayout from '@/layouts/app-layout';
+import HeadingSmall from '@/components/heading-small';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import {
     Award,
     CalendarDays,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Gem,
     ShieldCheck,
     Sparkles,
     Star,
-    TrendingUp,
     Trophy,
-    User,
     Users,
     Truck,
     Wrench,
@@ -41,6 +41,7 @@ interface ColaboradorInfo {
 interface Metrica {
     valor: number | null;
     label: string;
+    aplica?: boolean;
     pilar: 'Seguridad' | 'Gente' | 'Reparto' | 'Flota';
     peso: number;
     titulo: string;
@@ -186,7 +187,7 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
 
 export default function MiPlanPremiacion({ colaborador, metricas, historial_aci, mes, anio }: Props) {
 
-    const metricasList = Object.values(metricas);
+    const metricasList = Object.values(metricas).filter((metrica) => metrica.aplica !== false);
     const cumplidas    = metricasList.filter(m => m.valor !== null && m.valor >= 95);
     const porMejorar   = metricasList.filter(m => m.valor !== null && m.valor < 95);
     const sinDato      = metricasList.filter(m => m.valor === null);
@@ -199,7 +200,7 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
         const items  = metricasList.filter(m => m.pilar === pilar);
         const puntos = items.reduce((acc, m) => acc + (m.valor !== null ? (Math.min(m.valor, 100) / 100) * m.peso : 0), 0);
         return { pilar, puntos: Math.min(puntos, PILAR_CONFIG[pilar].max), max: PILAR_CONFIG[pilar].max };
-    });
+    }).filter(({ pilar }) => metricasList.some((metrica) => metrica.pilar === pilar));
     const calificacionTotal = resultadoPilares.reduce((acc, p) => acc + p.puntos, 0);
 
     // Selector de mes
@@ -232,120 +233,87 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
             <Head title="Mi Plan Premiación" />
             <div className="flex flex-col gap-4 px-4 pb-10 sm:px-6">
 
-                {/* Título */}
-                <div>
-                    <h1 className="text-2xl font-bold text-foreground sm:text-3xl shared-card page-title-card px-8 py-6">
-                        Mi Plan Premiación
-                    </h1>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                        Tus indicadores de desempeño — {MESES_NOMBRES[mes - 1]} {anio}
-                    </p>
-                </div>
-
-                {/* ══ CARD HERO ══ */}
-                <Card>
-                    <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between">
-
-                        {/* Avatar + nombre + estrellas */}
-                        <div className="flex items-center gap-4">
-                            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-green-700">
-                                {colaborador.imagen ? (
-                                    <img src={`/storage/${colaborador.imagen}`} alt={colaborador.nombre_completo}
-                                        className="size-full object-cover"
-                                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-                                ) : (
-                                    <User className="size-8 text-white" />
-                                )}
-                            </div>
-                            <div>
-                                <p className="text-base font-bold leading-tight text-foreground">
-                                    {colaborador.nombre_completo}
-                                </p>
-                                <p className="mt-0.5 text-[11px] font-semibold text-green-700 dark:text-green-400">
-                                    {colaborador.cargo}{colaborador.area ? ` · ${colaborador.area}` : ''}
-                                </p>
-                                {/* Estrellas */}
-                                <div className="mt-2 flex flex-wrap items-center gap-0.5">
-                                    {Array.from({ length: totalPesos }).map((_, i) => (
-                                        <Star
-                                            key={i}
-                                            className={`size-3.5 transition-all duration-300 ${i < estrellas ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/25'}`}
-                                            style={{ transitionDelay: `${i * 40}ms` }}
-                                        />
-                                    ))}
-                                    <span className="ml-2 text-xs font-bold text-muted-foreground">{estrellas}/{totalPesos}</span>
-                                </div>
-                            </div>
+                <HeadingSmall
+                    title="Mi Plan Premiación"
+                    pageTitle
+                    icon={Award}
+                    titleAside={
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:text-sm">
+                            {colaborador.nombre_completo}
+                        </span>
+                    }
+                    underTitle={
+                        <div className="mt-1 flex flex-wrap items-center gap-0.5">
+                            {Array.from({ length: totalPesos }).map((_, i) => (
+                                <Star
+                                    key={i}
+                                    className={`size-3.5 transition-all duration-300 ${i < estrellas ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/25'}`}
+                                    style={{ transitionDelay: `${i * 40}ms` }}
+                                />
+                            ))}
+                            <span className="ml-2 text-xs font-bold text-muted-foreground">{estrellas}/{totalPesos}</span>
                         </div>
-
-                        {/* Calificación total */}
-                        <div className="flex flex-col items-center gap-1 px-4">
+                    }
+                    topRight={
+                        <div className="text-right">
                             <p className="text-[10px] font-medium text-muted-foreground">Calificación Total</p>
-                            <p className={`text-4xl font-black tabular-nums ${
-                                calificacionTotal >= 70 ? 'text-emerald-600 dark:text-emerald-400'
-                                : calificacionTotal >= 50 ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}>
+                            <p className="text-4xl font-black tabular-nums text-black dark:text-white">
                                 {calificacionTotal.toFixed(1)}%
                             </p>
-                            <p className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                                {calificacionTotal >= 70 ? (
-                                    <>
-                                        <Trophy className="size-3" /> ¡Meta alcanzada!
-                                    </>
-                                ) : calificacionTotal > 0 ? (
-                                    <>
-                                        <TrendingUp className="size-3" /> En progreso
-                                    </>
-                                ) : (
-                                    '—'
-                                )}
-                            </p>
                         </div>
-
-                        {/* Selector de mes */}
-                        <div className="relative" ref={calRef}>
-                            <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                                <CalendarDays className="size-3 text-green-700" /> Período de consulta
+                    }
+                    footerRight={
+                        <div className="relative flex items-center gap-2" ref={calRef}>
+                            <label className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground sm:text-xs">
+                                <CalendarDays className="size-3.5 text-green-700 dark:text-green-400" />
+                                Período de consulta
                             </label>
                             <button
                                 type="button"
-                                onClick={() => setCalOpen(v => !v)}
+                                onClick={() => setCalOpen((open) => !open)}
                                 disabled={cargando}
-                                className="flex items-center gap-2 rounded-lg border border-sidebar-border/70 bg-muted px-3 py-1.5 text-sm font-semibold text-foreground transition hover:bg-muted disabled:opacity-50 dark:border-sidebar-border dark:bg-muted dark:text-foreground"
+                                className="flex items-center gap-2 rounded-md border border-green-300 bg-background px-3 py-1.5 text-xs font-semibold text-green-700 transition hover:bg-green-50 disabled:opacity-50 dark:border-brand-green-light/50 dark:text-brand-green-light dark:hover:bg-brand-green-light/10"
                             >
-                                <CalendarDays className="size-4 text-green-700 shrink-0" />
+                                <CalendarDays className="size-3.5 shrink-0" />
                                 {MESES_NOMBRES[mes - 1]} {anio}
-                                <span className="text-muted-foreground text-xs">{cargando ? '⏳' : calOpen ? '▲' : '▼'}</span>
+                                <ChevronDown className={`size-3.5 transition-transform ${calOpen ? 'rotate-180' : ''}`} />
                             </button>
 
                             {calOpen && (
-                                <div className="absolute right-0 z-50 mt-2 w-72 rounded-xl border border-sidebar-border/70 bg-popover shadow-md dark:border-sidebar-border overflow-hidden">
-                                    {/* Navegación año */}
+                                <div className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-sidebar-border/70 bg-popover shadow-md dark:border-sidebar-border">
                                     <div className="flex items-center justify-between bg-green-50 px-3 py-2.5 dark:bg-green-900/20">
-                                        <button type="button" onClick={() => setAnioCalendario(a => a - 1)}
-                                            className="flex size-7 items-center justify-center rounded-lg hover:bg-muted transition">
+                                        <button
+                                            type="button"
+                                            onClick={() => setAnioCalendario((year) => year - 1)}
+                                            className="flex size-7 items-center justify-center rounded-lg transition hover:bg-muted"
+                                        >
                                             <ChevronLeft className="size-4 text-green-700" />
                                         </button>
                                         <span className="text-sm font-bold text-green-800 dark:text-green-300">{anioCalendario}</span>
-                                        <button type="button" onClick={() => setAnioCalendario(a => a + 1)}
-                                            className="flex size-7 items-center justify-center rounded-lg hover:bg-muted transition">
+                                        <button
+                                            type="button"
+                                            onClick={() => setAnioCalendario((year) => year + 1)}
+                                            className="flex size-7 items-center justify-center rounded-lg transition hover:bg-muted"
+                                        >
                                             <ChevronRight className="size-4 text-green-700" />
                                         </button>
                                     </div>
-                                    {/* Grid meses */}
                                     <div className="grid grid-cols-4 gap-1.5 p-3">
                                         {MESES_NOMBRES.map((nombre, idx) => {
                                             const seleccionado = idx + 1 === mes && anioCalendario === anio;
-                                            const esActual     = idx + 1 === mesActual.mes && anioCalendario === mesActual.anio;
+                                            const esActual = idx + 1 === mesActual.mes && anioCalendario === mesActual.anio;
                                             return (
-                                                <button key={idx} type="button"
+                                                <button
+                                                    key={idx}
+                                                    type="button"
                                                     onClick={() => cambiarMes(idx + 1, anioCalendario)}
                                                     title={nombre}
                                                     className={`rounded-xl py-2 text-xs font-semibold transition-all ${
-                                                        seleccionado ? 'bg-green-700 text-white shadow'
-                                                        : esActual   ? 'border border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
-                                                        : 'bg-muted text-muted-foreground hover:bg-green-50 hover:text-green-700 dark:bg-muted dark:text-muted-foreground'
+                                                        seleccionado
+                                                            ? 'bg-green-700 text-white shadow'
+                                                            : esActual
+                                                              ? 'border border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                                                              : 'bg-muted text-muted-foreground hover:bg-green-50 hover:text-green-700 dark:bg-muted dark:text-muted-foreground'
                                                     }`}
                                                 >
                                                     {MESES_CORTOS[idx]}
@@ -354,39 +322,26 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                                         })}
                                     </div>
                                     <div className="flex gap-2 border-t border-sidebar-border/70 px-3 py-2 dark:border-sidebar-border">
-                                        <button type="button"
+                                        <button
+                                            type="button"
                                             onClick={() => cambiarMes(mesActual.mes, mesActual.anio)}
-                                            className="flex-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 transition dark:bg-amber-900/20 dark:text-amber-300">
+                                            className="flex-1 rounded-lg bg-amber-50 py-1.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-300"
+                                        >
                                             Mes actual
                                         </button>
-                                        <button type="button" onClick={() => setCalOpen(false)}
-                                            className="flex-1 rounded-lg bg-muted py-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted/60 transition dark:bg-muted dark:text-muted-foreground">
+                                        <button
+                                            type="button"
+                                            onClick={() => setCalOpen(false)}
+                                            className="flex-1 rounded-lg bg-muted py-1.5 text-[11px] font-semibold text-muted-foreground transition hover:bg-muted/60 dark:bg-muted dark:text-muted-foreground"
+                                        >
                                             Cerrar
                                         </button>
                                     </div>
                                 </div>
                             )}
                         </div>
-                    </div>
-
-                    {/* Barra de progreso total */}
-                    <div className="border-t border-sidebar-border/70 px-5 py-3 dark:border-sidebar-border">
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                            <span>Progreso hacia la meta (70%)</span>
-                            <span className="font-bold text-muted-foreground">{calificacionTotal.toFixed(1)} / 100%</span>
-                        </div>
-                        <div className="relative h-2 w-full rounded-full bg-muted overflow-visible">
-                            <div
-                                className={`h-full rounded-full transition-all duration-700 ${calificacionTotal >= 70 ? 'bg-emerald-500' : calificacionTotal >= 50 ? 'bg-amber-400' : 'bg-rose-400'}`}
-                                style={{ width: `${Math.min(calificacionTotal, 100)}%` }}
-                            />
-                            {/* Marcador 70% */}
-                            <div className="absolute top-0 bottom-0 w-0.5 bg-emerald-400" style={{ left: '70%' }}>
-                                <span className="absolute -top-4 left-1 text-[9px] font-bold text-emerald-600 whitespace-nowrap">70%</span>
-                            </div>
-                        </div>
-                    </div>
-                </Card>
+                    }
+                />
 
                 {/* ══ TARJETAS POR PILAR ══ */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
