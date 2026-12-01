@@ -21,11 +21,17 @@ const ESTADO_LABEL: Record<string, string> = {
 export interface NovedadRow {
     titulo: string;
     descripcion?: string | null;
+    categoria?: string | null;
+    lugar_intervencion?: string | null;
+    sistemas_requieren_intervencion?: string | null;
     prioridad: string;
     estado: string;
     fecha_reporte?: string | null;
     fecha_solucion?: string | null;
     observacion_solucion?: string | null;
+    sustitucion_componentes?: boolean | null;
+    ajustes_calibraciones?: boolean | null;
+    prueba_funcionamiento?: boolean | null;
     evidencias?: { id: number; url: string; etiqueta?: string }[];
 }
 
@@ -57,8 +63,42 @@ export default function NovedadesTabla({ novedades, onVerEvidencia }: { novedade
                                 {nov.descripcion && nov.descripcion !== nov.titulo && (
                                     <p className="mt-0.5 text-[11px] text-muted-foreground">{nov.descripcion}</p>
                                 )}
+                                {nov.categoria && (
+                                    <p className="mt-1 text-[10px] font-semibold text-green-700 dark:text-green-400">{nov.categoria}</p>
+                                )}
+                                {nov.lugar_intervencion && (
+                                    <p className="mt-1 text-[10px] text-muted-foreground">Lugar: {nov.lugar_intervencion}</p>
+                                )}
+                                {nov.sistemas_requieren_intervencion && (
+                                    <p className="mt-1 text-[10px] text-muted-foreground">
+                                        <span className="font-semibold">Sistemas:</span> {nov.sistemas_requieren_intervencion}
+                                    </p>
+                                )}
                                 {nov.observacion_solucion && (
-                                    <p className="mt-1 text-[11px] italic text-green-700 dark:text-green-400">{nov.observacion_solucion}</p>
+                                    <p className="mt-1 text-[10px] text-muted-foreground">
+                                        <span className="font-semibold">Qué se realizó:</span> {nov.observacion_solucion}
+                                    </p>
+                                )}
+                                {(nov.sustitucion_componentes !== null && nov.sustitucion_componentes !== undefined
+                                    || nov.ajustes_calibraciones !== null && nov.ajustes_calibraciones !== undefined
+                                    || nov.prueba_funcionamiento !== null && nov.prueba_funcionamiento !== undefined) && (
+                                    <div className="mt-1 flex flex-wrap gap-1">
+                                        {nov.sustitucion_componentes !== null && nov.sustitucion_componentes !== undefined && (
+                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                                                Sustitución: {nov.sustitucion_componentes ? 'Sí' : 'No'}
+                                            </span>
+                                        )}
+                                        {nov.ajustes_calibraciones !== null && nov.ajustes_calibraciones !== undefined && (
+                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                                                Ajustes/calibración: {nov.ajustes_calibraciones ? 'Sí' : 'No'}
+                                            </span>
+                                        )}
+                                        {nov.prueba_funcionamiento !== null && nov.prueba_funcionamiento !== undefined && (
+                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                                                Prueba: {nov.prueba_funcionamiento ? 'Sí' : 'No'}
+                                            </span>
+                                        )}
+                                    </div>
                                 )}
                                 {nov.evidencias && nov.evidencias.length > 0 && (
                                     <div className="mt-1.5 flex flex-wrap gap-1">

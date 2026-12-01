@@ -8,7 +8,11 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CheckCircle2, ChevronDown, ChevronUp, LoaderCircle, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import NovedadesEditor, { type NovedadLocal } from './components/NovedadesEditor';
+import NovedadesEditor, {
+    type CampoNovedadBooleano,
+    type CampoNovedadTexto,
+    type NovedadLocal,
+} from './components/NovedadesEditor';
 import SeccionFirmas from './components/SeccionFirmas';
 import { type FirmaPadHandle } from '@/components/firma-pad';
 
@@ -19,17 +23,18 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Nueva Acta', href: '/modules/flota/actas-taller/create' },
 ];
 
-interface Colaborador { id: number; nombre_completo: string; cargo: string; cedula: string; celular: string }
-
 type Centro = 'UD' | 'UC';
 
 interface Props {
     vehiculos: string[];
     centro: Centro;
-    colaboradores: Colaborador[];
     numero_acta: string;
     fecha_actual: string;
+    hora_actual: string;
     usuario_nombre: string;
+    usuario_identificacion: string;
+    usuario_cargo: string;
+    usuario_telefono: string;
 }
 
 // ─── Helpers locales ──────────────────────────────────────────────────────────
@@ -66,7 +71,10 @@ function Seccion({ titulo, children, defaultOpen = true }: {
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
-export default function ActasTallerCreate({ vehiculos, centro, colaboradores, numero_acta, fecha_actual, usuario_nombre }: Props) {
+export default function ActasTallerCreate({
+    vehiculos, centro, numero_acta, fecha_actual, hora_actual,
+    usuario_nombre, usuario_identificacion, usuario_cargo, usuario_telefono,
+}: Props) {
 
     // Flash
     const { props } = usePage<{ flash?: { status?: string }; status?: string }>();
@@ -79,19 +87,15 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
     // Campos del acta
     const [centroActual, setCentroActual] = useState<Centro>(centro);
     const [placa,          setPlaca]          = useState('');
-    const [fechaEntrega,   setFechaEntrega]   = useState(fecha_actual);
+    const [fechaIngreso,   setFechaIngreso]   = useState(fecha_actual);
+    const [horaIngreso,    setHoraIngreso]    = useState(hora_actual);
     const [fechaEstimada,  setFechaEstimada]  = useState('');
     const [kilometraje,    setKilometraje]    = useState('');
     const [combustible,    setCombustible]    = useState('');
-    const [motivoIngreso,  setMotivoIngreso]  = useState('');
-    const [quienReporta,   setQuienReporta]   = useState(usuario_nombre);
     const [estadoActa,     setEstadoActa]     = useState('en_taller');
     const [nombreEntrega,  setNombreEntrega]  = useState(usuario_nombre);
-    const [cargoEntrega,   setCargoEntrega]   = useState('');
-    const [idEntrega,      setIdEntrega]      = useState('');
-    const [telefonoEntrega,setTelefonoEntrega]= useState('');
+    const [telefonoEntrega,setTelefonoEntrega]= useState(usuario_telefono);
     const [nombreRecibe,   setNombreRecibe]   = useState('');
-    const [contactoTaller, setContactoTaller] = useState('');
 
     // Novedades
     const [novedades, setNovedades] = useState<NovedadLocal[]>([]);
@@ -116,14 +120,19 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
 
     const novVacia = (): NovedadLocal => ({
         titulo: '', descripcion: '', categoria: '', prioridad: 'media',
+        lugar_intervencion: 'Taller Interno', sistemas_requieren_intervencion: '',
         estado: 'pendiente', responsable: '',
         fecha_reporte: new Date().toISOString().split('T')[0],
-        fecha_solucion: '', realizada: false, observacion_solucion: '', evidencias: [], evidenciasGuardadas: [],
+        fecha_solucion: '', realizada: false, observacion_solucion: '',
+        sustitucion_componentes: false, ajustes_calibraciones: false, prueba_funcionamiento: false,
+        evidencias: [], evidenciasGuardadas: [],
     });
 
     const agregarNovedad  = () => setNovedades(prev => [...prev, novVacia()]);
     const quitarNovedad   = (i: number) => setNovedades(prev => prev.filter((_, idx) => idx !== i));
-    const actualizarNovedad = (i: number, campo: keyof Omit<NovedadLocal, 'evidencias'>, valor: string) =>
+    const actualizarNovedad = (i: number, campo: CampoNovedadTexto, valor: string) =>
+        setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], [campo]: valor }; return c; });
+    const actualizarBooleanoNovedad = (i: number, campo: CampoNovedadBooleano, valor: boolean) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], [campo]: valor }; return c; });
     const toggleRealizada = (i: number) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], realizada: !c[i].realizada }; return c; });
@@ -158,26 +167,34 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
         const fd = new FormData();
         fd.append('centro',                 centroActual);
         fd.append('placa',                   placa);
-        fd.append('fecha_entrega',           fechaEntrega);
+        fd.append('fecha_ingreso',           fechaIngreso);
+        fd.append('hora_ingreso',            horaIngreso);
         fd.append('fecha_estimada_solucion', fechaEstimada);
         fd.append('kilometraje_entrada',     kilometraje);
         fd.append('combustible',             combustible);
-        fd.append('motivo_ingreso',          motivoIngreso);
-        fd.append('quien_reporta',           quienReporta);
         fd.append('estado_acta',             estadoActa);
         fd.append('nombre_entrega',          nombreEntrega);
-        fd.append('cargo_entrega',           cargoEntrega);
-        fd.append('identificacion_entrega',  idEntrega);
         fd.append('telefono_entrega',        telefonoEntrega);
         fd.append('nombre_recibe',           nombreRecibe);
-        fd.append('contacto_taller',         contactoTaller);
 
         novedades.forEach((nov, i) => {
-            (['titulo', 'descripcion', 'categoria', 'prioridad', 'responsable', 'fecha_reporte', 'fecha_solucion'] as const)
+            ([
+                'titulo',
+                'descripcion',
+                'categoria',
+                'lugar_intervencion',
+                'sistemas_requieren_intervencion',
+                'prioridad',
+                'responsable',
+                'fecha_reporte',
+                'fecha_solucion',
+            ] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] ?? ''));
             fd.append(`novedades[${i}][estado]`,    nov.realizada ? 'solucionado' : 'pendiente');
             fd.append(`novedades[${i}][realizada]`, nov.realizada ? '1' : '0');
             fd.append(`novedades[${i}][observacion_solucion]`, nov.observacion_solucion ?? '');
+            (['sustitucion_componentes', 'ajustes_calibraciones', 'prueba_funcionamiento'] as const)
+                .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] === null ? '' : nov[k] ? '1' : '0'));
             nov.evidencias.forEach((ev, ei) => {
                 fd.append(`evidencias_novedad[${i}][${ei}]`, ev.file);
                 fd.append(`etiquetas_novedad[${i}][${ei}]`,  ev.etiqueta);
@@ -193,7 +210,7 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
         if (b64Entrega) fd.append('firma_entrega', b64Entrega);
         if (b64Recibe)  fd.append('firma_recibe',  b64Recibe);
 
-        router.post(route('flota.actas-taller.store'), fd as unknown as Record<string, unknown>, {
+        router.post(route('flota.actas-taller.store'), fd, {
             forceFormData: true,
             onError:  (errs) => { setErrors(errs); setProcessing(false); },
             onFinish: () => setProcessing(false),
@@ -271,9 +288,13 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
                                     {vehiculos.map(v => <option key={v} value={v}>{v}</option>)}
                                 </select>
                             </Campo>
-                            <Campo label="Fecha de reporte" required error={errors['fecha_entrega']}>
-                                <Input type="datetime-local" value={fechaEntrega}
-                                    onChange={e => setFechaEntrega(e.target.value)} className="h-9 text-sm" />
+                            <Campo label="Fecha de ingreso" required error={errors['fecha_ingreso'] ?? errors['fecha_entrega']}>
+                                <Input type="date" required value={fechaIngreso}
+                                    onChange={e => setFechaIngreso(e.target.value)} className="h-9 text-sm" />
+                            </Campo>
+                            <Campo label="Hora de ingreso" required error={errors['hora_ingreso']}>
+                                <Input type="time" required value={horaIngreso}
+                                    onChange={e => setHoraIngreso(e.target.value)} className="h-9 text-sm" />
                             </Campo>
                             <Campo label="Kilometraje entrada" error={errors['kilometraje_entrada']}>
                                 <Input type="number" min={0} value={kilometraje}
@@ -282,10 +303,6 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
                             <Campo label="Combustible (%)" error={errors['combustible']}>
                                 <Input type="number" min={0} max={100} value={combustible}
                                     onChange={e => setCombustible(e.target.value)} className="h-9 text-sm" placeholder="0-100" />
-                            </Campo>
-                            <Campo label="Motivo de ingreso" error={errors['motivo_ingreso']} className="sm:col-span-2">
-                                <Input value={motivoIngreso} onChange={e => setMotivoIngreso(e.target.value)}
-                                    className="h-9 text-sm" placeholder="Describe el motivo de ingreso al taller..." />
                             </Campo>
                             <Campo label="Fecha estimada solución" error={errors['fecha_estimada_solucion']} className="sm:col-span-2">
                                 <Input type="datetime-local" value={fechaEstimada}
@@ -297,43 +314,18 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
                         <div className="mt-4 border-t border-border pt-4">
                             <p className="mb-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Quien reporta</p>
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                <Campo label="Colaborador" error={errors['quien_reporta']} className="lg:col-span-2">
-                                    <select
-                                        value={quienReporta}
-                                        onChange={e => {
-                                            const col = colaboradores.find(c => c.nombre_completo === e.target.value);
-                                            setQuienReporta(e.target.value);
-                                            if (col) {
-                                                setNombreEntrega(col.nombre_completo);
-                                                setCargoEntrega(col.cargo);
-                                                setIdEntrega(col.cedula);
-                                                setTelefonoEntrega(col.celular);
-                                            }
-                                        }}
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
-                                        <option value="">Seleccionar colaborador</option>
-                                        {colaboradores.map(c => (
-                                            <option key={c.id} value={c.nombre_completo}>
-                                                {c.nombre_completo} · {c.cargo}
-                                            </option>
-                                        ))}
-                                    </select>
+                                <Campo label="Usuario que ingresa" className="lg:col-span-2">
+                                    <Input value={usuario_nombre} readOnly className="h-9 text-sm" />
                                 </Campo>
-                                <Campo label="Identificación" error={errors['identificacion_entrega']}>
-                                    <Input value={idEntrega} onChange={e => setIdEntrega(e.target.value)}
-                                        className="h-9 text-sm" placeholder="Cédula..." />
+                                <Campo label="Identificación">
+                                    <Input value={usuario_identificacion} readOnly className="h-9 text-sm" />
                                 </Campo>
-                                <Campo label="Cargo" error={errors['cargo_entrega']}>
-                                    <Input value={cargoEntrega} onChange={e => setCargoEntrega(e.target.value)}
-                                        className="h-9 text-sm" placeholder="Cargo..." />
+                                <Campo label="Cargo">
+                                    <Input value={usuario_cargo} readOnly className="h-9 text-sm" />
                                 </Campo>
                                 <Campo label="Teléfono / Celular" error={errors['telefono_entrega']}>
                                     <Input value={telefonoEntrega} onChange={e => setTelefonoEntrega(e.target.value)}
                                         className="h-9 text-sm" placeholder="Celular..." />
-                                </Campo>
-                                <Campo label="Contacto del taller" error={errors['contacto_taller']}>
-                                    <Input value={contactoTaller} onChange={e => setContactoTaller(e.target.value)}
-                                        className="h-9 text-sm" placeholder="Número de contacto del taller..." />
                                 </Campo>
                             </div>
                         </div>
@@ -346,6 +338,7 @@ export default function ActasTallerCreate({ vehiculos, centro, colaboradores, nu
                             onAgregar={agregarNovedad}
                             onQuitar={quitarNovedad}
                             onActualizar={actualizarNovedad}
+                            onActualizarBooleano={actualizarBooleanoNovedad}
                             onToggleRealizada={toggleRealizada}
                             onActualizarObservacion={actualizarObservacion}
                             onAgregarEvidencia={agregarEvidencia}

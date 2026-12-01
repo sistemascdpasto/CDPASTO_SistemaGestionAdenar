@@ -23,7 +23,13 @@ class ActaTallerNovedad extends Model
         'titulo',
         'descripcion',
         'categoria',
+        'lugar_intervencion',
+        'sistemas_requieren_intervencion',
+        'observacion_solucion',
         'prioridad',
+        'sustitucion_componentes',
+        'ajustes_calibraciones',
+        'prueba_funcionamiento',
         'estado',
         'responsable',
         'fecha_reporte',
@@ -36,6 +42,9 @@ class ActaTallerNovedad extends Model
         return [
             'fecha_reporte'  => 'date',
             'fecha_solucion' => 'date',
+            'sustitucion_componentes' => 'boolean',
+            'ajustes_calibraciones' => 'boolean',
+            'prueba_funcionamiento' => 'boolean',
             'orden'          => 'integer',
         ];
     }

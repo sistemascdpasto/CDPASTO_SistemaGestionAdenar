@@ -153,7 +153,13 @@ class ActaTallerController extends Controller
                 'titulo' => $n->titulo,
                 'descripcion' => $n->descripcion,
                 'categoria' => $n->categoria,
+                'lugar_intervencion' => $n->lugar_intervencion,
+                'sistemas_requieren_intervencion' => $n->sistemas_requieren_intervencion,
+                'observacion_solucion' => $n->observacion_solucion,
                 'prioridad' => $n->prioridad,
+                'sustitucion_componentes' => $n->sustitucion_componentes,
+                'ajustes_calibraciones' => $n->ajustes_calibraciones,
+                'prueba_funcionamiento' => $n->prueba_funcionamiento,
                 'estado' => $n->estado,
                 'responsable' => $n->responsable,
                 'fecha_reporte' => $n->fecha_reporte?->format('Y-m-d'),
@@ -216,16 +222,21 @@ class ActaTallerController extends Controller
 
     public function create(Request $request): Response
     {
-        $user = auth()->user();
+        $user = $request->user();
+        $user?->loadMissing('colaborador');
+        $colaborador = $user?->colaborador;
         $centro = $this->centroSeleccionado($request);
 
         return Inertia::render('flota/actas-taller/create', [
             'vehiculos' => $this->vehiculosDisponibles($centro),
             'centro' => $centro,
-            'colaboradores' => $this->colaboradores(),
             'numero_acta' => ActaTaller::generarNumero(),
-            'fecha_actual' => now()->format('Y-m-d\TH:i'),
+            'fecha_actual' => now()->toDateString(),
+            'hora_actual' => now()->format('H:i'),
             'usuario_nombre' => $user?->name ?? '',
+            'usuario_identificacion' => $colaborador?->cedula ?? $user?->identification_number ?? '',
+            'usuario_cargo' => $colaborador?->cargo ?? '',
+            'usuario_telefono' => $colaborador?->celular_1 ?? '',
         ]);
     }
 
@@ -244,13 +255,13 @@ class ActaTallerController extends Controller
                     ->where('is_active', true)
                     ->whereNull('deleted_at')),
             ],
-            'fecha_entrega' => ['required', 'date'],
+            'fecha_entrega' => ['nullable', 'required_without_all:fecha_ingreso,hora_ingreso', 'date'],
+            'fecha_ingreso' => ['required_with:hora_ingreso', 'date_format:Y-m-d'],
+            'hora_ingreso' => ['required_with:fecha_ingreso', 'date_format:H:i'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
             'kilometraje_entrada' => ['nullable', 'integer', 'min:0'],
             'taller' => ['nullable', 'string', 'max:150'],
             'motivo_ingreso' => ['nullable', 'string', 'max:255'],
-            'colaborador_id' => ['nullable', 'exists:colaboradores,id'],
-            'quien_reporta' => ['nullable', 'string', 'max:150'],
             'diagnostico_taller' => ['nullable', 'string'],
             'solucion_realizada' => ['nullable', 'string'],
             'estado_vehiculo' => ['nullable', 'array'],
@@ -258,9 +269,7 @@ class ActaTallerController extends Controller
             'observaciones' => ['nullable', 'string'],
             'combustible' => ['nullable', 'integer', 'min:0', 'max:100'],
             'nombre_entrega' => ['nullable', 'string', 'max:120'],
-            'cargo_entrega' => ['nullable', 'string', 'max:100'],
             'nombre_recibe' => ['nullable', 'string', 'max:120'],
-            'identificacion_entrega' => ['nullable', 'string', 'max:30'],
             'telefono_entrega' => ['nullable', 'string', 'max:30'],
             'cargo_recibe' => ['nullable', 'string', 'max:100'],
             'nombre_autorizacion' => ['nullable', 'string', 'max:120'],
@@ -270,6 +279,12 @@ class ActaTallerController extends Controller
             'novedades.*.titulo' => ['required_with:novedades', 'string', 'max:200'],
             'novedades.*.descripcion' => ['nullable', 'string'],
             'novedades.*.categoria' => ['nullable', 'string', 'max:100'],
+            'novedades.*.lugar_intervencion' => ['nullable', 'string', 'max:150'],
+            'novedades.*.sistemas_requieren_intervencion' => ['nullable', 'string'],
+            'novedades.*.observacion_solucion' => ['nullable', 'string'],
+            'novedades.*.sustitucion_componentes' => ['nullable', 'boolean'],
+            'novedades.*.ajustes_calibraciones' => ['nullable', 'boolean'],
+            'novedades.*.prueba_funcionamiento' => ['nullable', 'boolean'],
             'novedades.*.prioridad' => ['nullable', 'in:alta,media,baja'],
             'novedades.*.estado' => ['nullable', 'in:pendiente,en_revision,solucionado'],
             'novedades.*.responsable' => ['nullable', 'string', 'max:100'],
@@ -288,11 +303,27 @@ class ActaTallerController extends Controller
             'etiquetas_novedad.*.*' => ['nullable', 'string', 'max:100'],
         ]);
 
+        if (isset($data['fecha_ingreso'], $data['hora_ingreso'])) {
+            $data['fecha_entrega'] = "{$data['fecha_ingreso']} {$data['hora_ingreso']}";
+        }
+
+        $data['hora_entrega'] = $data['fecha_entrega'];
+
+        $user = $request->user();
+        $colaborador = $user?->colaborador;
+        $data['colaborador_id'] = $colaborador?->id;
+        $data['quien_reporta'] = $user?->name;
+        $data['nombre_entrega'] = $data['nombre_entrega'] ?? $user?->name;
+        $data['cargo_entrega'] = $colaborador?->cargo;
+        $data['identificacion_entrega'] = $colaborador?->cedula ?? $user?->identification_number;
+        $data['telefono_entrega'] = $data['telefono_entrega'] ?? $colaborador?->celular_1;
+
         $acta = DB::transaction(function () use ($data, $request) {
             $acta = ActaTaller::create([
                 'numero_acta' => ActaTaller::generarNumero(),
                 'placa' => $data['placa'],
                 'fecha_entrega' => $data['fecha_entrega'],
+                'hora_entrega' => $data['hora_entrega'],
                 'fecha_estimada_solucion' => $data['fecha_estimada_solucion'] ?? null,
                 'kilometraje_entrada' => $data['kilometraje_entrada'] ?? null,
                 'taller' => $data['taller'] ?? null,
@@ -309,7 +340,6 @@ class ActaTallerController extends Controller
                 'cargo_entrega' => $data['cargo_entrega'] ?? null,
                 'identificacion_entrega' => $data['identificacion_entrega'] ?? null,
                 'telefono_entrega' => $data['telefono_entrega'] ?? null,
-                'contacto_taller' => $data['contacto_taller'] ?? null,
                 'nombre_recibe' => $data['nombre_recibe'] ?? null,
                 'cargo_recibe' => $data['cargo_recibe'] ?? null,
                 'nombre_autorizacion' => $data['nombre_autorizacion'] ?? null,
@@ -326,7 +356,13 @@ class ActaTallerController extends Controller
                     'titulo' => $nov['titulo'],
                     'descripcion' => $nov['descripcion'] ?? null,
                     'categoria' => $nov['categoria'] ?? null,
+                    'lugar_intervencion' => $nov['lugar_intervencion'] ?? null,
+                    'sistemas_requieren_intervencion' => $nov['sistemas_requieren_intervencion'] ?? null,
+                    'observacion_solucion' => $nov['observacion_solucion'] ?? null,
                     'prioridad' => $nov['prioridad'] ?? 'media',
+                    'sustitucion_componentes' => $nov['sustitucion_componentes'] ?? null,
+                    'ajustes_calibraciones' => $nov['ajustes_calibraciones'] ?? null,
+                    'prueba_funcionamiento' => $nov['prueba_funcionamiento'] ?? null,
                     'estado' => $estado,
                     'responsable' => $nov['responsable'] ?? null,
                     'fecha_reporte' => $nov['fecha_reporte'] ?? now()->toDateString(),
@@ -420,6 +456,12 @@ class ActaTallerController extends Controller
             'novedades.*.titulo' => ['required_with:novedades', 'string', 'max:200'],
             'novedades.*.descripcion' => ['nullable', 'string'],
             'novedades.*.categoria' => ['nullable', 'string', 'max:100'],
+            'novedades.*.lugar_intervencion' => ['nullable', 'string', 'max:150'],
+            'novedades.*.sistemas_requieren_intervencion' => ['nullable', 'string'],
+            'novedades.*.observacion_solucion' => ['nullable', 'string'],
+            'novedades.*.sustitucion_componentes' => ['nullable', 'boolean'],
+            'novedades.*.ajustes_calibraciones' => ['nullable', 'boolean'],
+            'novedades.*.prueba_funcionamiento' => ['nullable', 'boolean'],
             'novedades.*.prioridad' => ['nullable', 'in:alta,media,baja'],
             'novedades.*.estado' => ['nullable', 'in:pendiente,en_revision,solucionado'],
             'novedades.*.responsable' => ['nullable', 'string', 'max:100'],
@@ -456,7 +498,13 @@ class ActaTallerController extends Controller
                             'titulo' => $nov['titulo'],
                             'descripcion' => $nov['descripcion'] ?? null,
                             'categoria' => $nov['categoria'] ?? null,
+                            'lugar_intervencion' => $nov['lugar_intervencion'] ?? null,
+                            'sistemas_requieren_intervencion' => $nov['sistemas_requieren_intervencion'] ?? null,
+                            'observacion_solucion' => $nov['observacion_solucion'] ?? null,
                             'prioridad' => $nov['prioridad'] ?? 'media',
+                            'sustitucion_componentes' => $nov['sustitucion_componentes'] ?? null,
+                            'ajustes_calibraciones' => $nov['ajustes_calibraciones'] ?? null,
+                            'prueba_funcionamiento' => $nov['prueba_funcionamiento'] ?? null,
                             'estado' => $nov['estado'] ?? 'pendiente',
                             'responsable' => $nov['responsable'] ?? null,
                             'fecha_reporte' => $nov['fecha_reporte'] ?? null,

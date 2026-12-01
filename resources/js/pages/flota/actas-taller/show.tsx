@@ -9,7 +9,11 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CheckCircle2, Download, LoaderCircle, Pencil, Trash2, X, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import NovedadesEditor, { type NovedadLocal } from './components/NovedadesEditor';
+import NovedadesEditor, {
+    type CampoNovedadBooleano,
+    type CampoNovedadTexto,
+    type NovedadLocal,
+} from './components/NovedadesEditor';
 import NovedadesTabla from './components/NovedadesTabla';
 import SeccionFirmas from './components/SeccionFirmas';
 import { type FirmaPadHandle } from '@/components/firma-pad';
@@ -70,12 +74,17 @@ interface BackendNovedad {
     titulo?: string;
     descripcion?: string;
     categoria?: string;
+    lugar_intervencion?: string | null;
+    sistemas_requieren_intervencion?: string | null;
     prioridad?: string;
     estado?: string;
     responsable?: string;
     fecha_reporte?: string;
     fecha_solucion?: string;
     observacion_solucion?: string;
+    sustitucion_componentes?: boolean | null;
+    ajustes_calibraciones?: boolean | null;
+    prueba_funcionamiento?: boolean | null;
     evidencias?: { id: number; url: string; etiqueta?: string }[];
 }
 
@@ -85,6 +94,8 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
         titulo:               nov.titulo ?? '',
         descripcion:          nov.descripcion ?? '',
         categoria:            nov.categoria ?? '',
+        lugar_intervencion:   nov.lugar_intervencion ?? '',
+        sistemas_requieren_intervencion: nov.sistemas_requieren_intervencion ?? '',
         prioridad:            nov.prioridad ?? 'media',
         estado:               nov.estado ?? 'pendiente',
         responsable:          nov.responsable ?? '',
@@ -92,6 +103,9 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
         fecha_solucion:       nov.fecha_solucion ?? '',
         realizada:            nov.estado === 'solucionado',
         observacion_solucion: nov.observacion_solucion ?? '',
+        sustitucion_componentes: nov.sustitucion_componentes ?? null,
+        ajustes_calibraciones: nov.ajustes_calibraciones ?? null,
+        prueba_funcionamiento: nov.prueba_funcionamiento ?? null,
         evidencias:           [],
         evidenciasGuardadas:  nov.evidencias ?? [],
     };
@@ -172,13 +186,18 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
     // Novedades helpers
     const novVacia = (): NovedadLocal => ({
         id: null, titulo: '', descripcion: '', categoria: '', prioridad: 'media',
+        lugar_intervencion: 'Taller Interno', sistemas_requieren_intervencion: '',
         estado: 'pendiente', responsable: '',
         fecha_reporte: new Date().toISOString().split('T')[0],
-        fecha_solucion: '', realizada: false, observacion_solucion: '', evidencias: [], evidenciasGuardadas: [],
+        fecha_solucion: '', realizada: false, observacion_solucion: '',
+        sustitucion_componentes: false, ajustes_calibraciones: false, prueba_funcionamiento: false,
+        evidencias: [], evidenciasGuardadas: [],
     });
     const agregarNovedad       = () => setNovedades(p => [...p, novVacia()]);
     const quitarNovedad        = (i: number) => setNovedades(p => p.filter((_, idx) => idx !== i));
-    const actualizarNovedad    = (i: number, campo: keyof Omit<NovedadLocal, 'evidencias'>, valor: string) =>
+    const actualizarNovedad    = (i: number, campo: CampoNovedadTexto, valor: string) =>
+        setNovedades(p => { const c = [...p]; c[i] = { ...c[i], [campo]: valor }; return c; });
+    const actualizarBooleanoNovedad = (i: number, campo: CampoNovedadBooleano, valor: boolean) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], [campo]: valor }; return c; });
     const toggleRealizada      = (i: number) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], realizada: !c[i].realizada }; return c; });
@@ -243,10 +262,22 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
 
         novedades.forEach((nov, i) => {
             if (nov.id) fd.append(`novedades[${i}][id]`, String(nov.id));
-            (['titulo', 'descripcion', 'categoria', 'prioridad', 'responsable', 'fecha_reporte', 'fecha_solucion'] as const)
+            ([
+                'titulo',
+                'descripcion',
+                'categoria',
+                'lugar_intervencion',
+                'sistemas_requieren_intervencion',
+                'prioridad',
+                'responsable',
+                'fecha_reporte',
+                'fecha_solucion',
+            ] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] ?? ''));
             fd.append(`novedades[${i}][estado]`,               nov.realizada ? 'solucionado' : 'pendiente');
             fd.append(`novedades[${i}][observacion_solucion]`, nov.observacion_solucion ?? '');
+            (['sustitucion_componentes', 'ajustes_calibraciones', 'prueba_funcionamiento'] as const)
+                .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] === null ? '' : nov[k] ? '1' : '0'));
             nov.evidencias.forEach((ev, ei) => {
                 fd.append(`evidencias_novedad[${i}][${ei}]`, ev.file);
                 fd.append(`etiquetas_novedad[${i}][${ei}]`,  ev.etiqueta);
@@ -262,7 +293,7 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
         if (b64Entrega) fd.append('firma_entrega', b64Entrega);
         if (b64Recibe)  fd.append('firma_recibe',  b64Recibe);
 
-        router.post(route('flota.actas-taller.update', acta.id), fd as unknown as Record<string, unknown>, {
+        router.post(route('flota.actas-taller.update', acta.id), fd, {
             forceFormData: true,
             onError:  (errs) => { setErrors(errs); setProcessing(false); },
             onFinish: () => setProcessing(false),
@@ -395,6 +426,7 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
                                 onAgregar={agregarNovedad}
                                 onQuitar={quitarNovedad}
                                 onActualizar={actualizarNovedad}
+                                onActualizarBooleano={actualizarBooleanoNovedad}
                                 onToggleRealizada={toggleRealizada}
                                 onActualizarObservacion={actualizarObservacion}
                                 onAgregarEvidencia={agregarEvidencia}
