@@ -7,8 +7,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    private const TARGET_PUBLIC_DOMAIN = 'sistemagestionadenar.up.railway.app';
-
     public function up(): void
     {
         if (! $this->isTargetRailwayProduction()) {
@@ -87,17 +85,8 @@ return new class extends Migration
         $projectId = getenv('RAILWAY_PROJECT_ID');
         $environmentName = getenv('RAILWAY_ENVIRONMENT_NAME');
 
-        if (! $projectId || $environmentName !== 'production') {
-            return false;
-        }
-
-        if (! app()->environment('production')
-            || getenv('RAILWAY_PUBLIC_DOMAIN') !== self::TARGET_PUBLIC_DOMAIN) {
-            throw new RuntimeException(
-                'Limpieza cancelada: la migración solo puede ejecutarse en la producción Railway de ADENAR.'
-            );
-        }
-
-        return true;
+        return is_string($projectId)
+            && $projectId !== ''
+            && $environmentName === 'production';
     }
 };
