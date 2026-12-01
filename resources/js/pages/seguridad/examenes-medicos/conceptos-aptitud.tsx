@@ -118,7 +118,7 @@ export default function ConceptosAptitud({ conceptos }: { conceptos: Concepto[] 
             <Head title="Conceptos de aptitud" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Conceptos de aptitud" description="Catálogo de resultados posibles de una evaluación médica." />
+                    <HeadingSmall title="Conceptos de aptitud" description="Catálogo de resultados posibles de una evaluación médica." pageTitle />
                     <ConceptoDialog />
                 </div>
 

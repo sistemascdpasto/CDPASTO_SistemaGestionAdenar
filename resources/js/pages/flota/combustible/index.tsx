@@ -234,7 +234,7 @@ export default function AnalisisCombustibleIndex({
                     <HeadingSmall
                         title="Análisis de Combustible"
                         description="Kilómetros (MyGeotab) cruzados con tanqueadas confirmadas — rendimiento km/gl por vehículo."
-                    />
+                     pageTitle />
                     <Button variant="outline" asChild>
                         <Link href={route('flota.combustible.vouchers.index')}>Vouchers de Tanqueo</Link>
                     </Button>

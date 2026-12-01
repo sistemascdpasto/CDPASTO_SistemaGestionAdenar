@@ -96,7 +96,7 @@ class ColaboradorImportTest extends TestCase
         $this->assertNotNull($creado);
         $this->assertSame('JUAN CARLOS', $creado->nombres);
         $this->assertSame('PEREZ GOMEZ', $creado->apellidos);
-        $this->assertSame('Administrativa', $creado->area);
+        $this->assertSame('ADMINISTRATIVA', $creado->area);
         $this->assertSame('PROGRAMADOR', $creado->cargo);
         $this->assertSame('EMSSANAR', $creado->eps);
         $this->assertSame('PROTECCIÓN', $creado->afp);

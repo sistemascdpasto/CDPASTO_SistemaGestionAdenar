@@ -8,6 +8,8 @@ use App\Models\Seguridad\Colaborador;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class TipoDocumentoController extends Controller
 {
@@ -34,23 +36,31 @@ class TipoDocumentoController extends Controller
 
     public function update(Request $request, TipoDocumento $tipoDocumento): RedirectResponse
     {
-        $request->validate(['nombre' => ['required', 'string', 'max:100']]);
+        $request->merge(['nombre' => trim((string) $request->input('nombre'))]);
+        $request->validate([
+            'nombre' => ['required', 'string', 'max:100', Rule::unique('tipos_documento', 'nombre')->ignore($tipoDocumento->id)],
+        ]);
 
         $anterior = $tipoDocumento->nombre;
-        $tipoDocumento->update(['nombre' => trim($request->nombre)]);
 
-        Colaborador::where('tipo_documento', $anterior)
-            ->update(['tipo_documento' => $tipoDocumento->nombre]);
+        DB::transaction(function () use ($tipoDocumento, $request, $anterior): void {
+            $tipoDocumento->update(['nombre' => $request->nombre]);
+
+            Colaborador::where('tipo_documento', $anterior)
+                ->update(['tipo_documento' => $tipoDocumento->nombre]);
+        });
 
         return back()->with('status', 'Tipo de documento actualizado correctamente.');
     }
 
     public function destroy(TipoDocumento $tipoDocumento): RedirectResponse
     {
-        Colaborador::where('tipo_documento', $tipoDocumento->nombre)
-            ->update(['tipo_documento' => null]);
+        DB::transaction(function () use ($tipoDocumento): void {
+            Colaborador::where('tipo_documento', $tipoDocumento->nombre)
+                ->update(['tipo_documento' => null]);
 
-        $tipoDocumento->delete();
+            $tipoDocumento->delete();
+        });
 
         return back()->with('status', 'Tipo de documento eliminado. Los colaboradores que lo usaban quedaron con ese campo vacío.');
     }

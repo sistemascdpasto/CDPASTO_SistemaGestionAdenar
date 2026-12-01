@@ -50,7 +50,7 @@ function Seccion({ titulo, children, defaultOpen = true }: {
 }) {
     const [open, setOpen] = useState(defaultOpen);
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
             <button type="button" onClick={() => setOpen(v => !v)}
                 className="flex w-full items-center justify-between px-5 py-3.5 text-left hover:bg-muted/60 transition-colors">
                 <p className="text-sm font-semibold text-foreground">{titulo}</p>
@@ -204,7 +204,7 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
                     )}
 
                     {/* Título */}
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                         <div>
                             <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Nueva Acta de Taller</h1>
                             <p className="mt-0.5 text-sm text-muted-foreground">Nº {numero_acta}</p>

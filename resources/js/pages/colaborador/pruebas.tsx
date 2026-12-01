@@ -37,7 +37,7 @@ export default function ColaboradorPruebas({ pruebas }: { pruebas: PruebasPagina
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Mis Pruebas" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Mis pruebas de alcoholemia" description="Historial completo de tus pruebas registradas." />
+                <HeadingSmall title="Mis pruebas de alcoholemia" description="Historial completo de tus pruebas registradas." pageTitle />
 
                 <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
                     <Table>

@@ -53,7 +53,7 @@ export default function RevisionAleatoriaShow({ revision }: { revision: Revision
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Revisión ${revision.fecha_formateada}`} />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Revisión del {revision.fecha_formateada}</h1>
                         <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -74,7 +74,7 @@ export default function RevisionAleatoriaShow({ revision }: { revision: Revision
                     </div>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card">
                     <div
                         className={`flex items-center gap-2 rounded-t-xl px-5 py-3 ${
                             revision.resultado === 'con_novedades'
@@ -100,7 +100,7 @@ export default function RevisionAleatoriaShow({ revision }: { revision: Revision
                 {revision.novedades.length > 0 && (
                     <div className="space-y-3">
                         {revision.novedades.map((n, i) => (
-                            <div key={n.id} className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+                            <div key={n.id} className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-sm font-bold text-foreground">
                                         Novedad {i + 1} — {n.producto} {n.sku && <span className="font-normal text-muted-foreground">({n.sku})</span>}

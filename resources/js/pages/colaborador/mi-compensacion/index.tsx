@@ -79,7 +79,7 @@ function formatDateShort(d: string | null): string {
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
     return (
-        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border ${className}`}>
+        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card ${className}`}>
             {children}
         </div>
     );
@@ -152,7 +152,7 @@ function DateRangePicker({
                 <CalendarDays className="size-3.5 shrink-0 text-green-700" />
                 <span className="flex-1 truncate">
                     {labelAtajo
-                        ? <><span className="font-semibold" style={{ color: '#047857' }}>{labelAtajo}</span> <span className="text-[11px] text-muted-foreground">({labelRango})</span></>
+                        ? <><span className="font-semibold" style={{ color: 'var(--color-brand-green)' }}>{labelAtajo}</span> <span className="text-[11px] text-muted-foreground">({labelRango})</span></>
                         : <span className="text-sm text-foreground">{labelRango}</span>
                     }
                 </span>
@@ -176,7 +176,7 @@ function DateRangePicker({
                                             ? 'text-white border-transparent'
                                             : 'bg-muted text-muted-foreground border-sidebar-border/70 hover:border-green-400 hover:text-green-700 dark:border-sidebar-border'
                                     }`}
-                                    style={activo ? { background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)', borderColor: 'transparent' } : {}}
+                                    style={activo ? { background: 'var(--brand-green-gradient)', borderColor: 'transparent' } : {}}
                                 >
                                     {a.label}
                                 </button>
@@ -214,7 +214,7 @@ function DateRangePicker({
                             type="button"
                             onClick={() => setOpen(false)}
                             className="rounded-lg px-3 py-1 text-xs font-semibold text-white transition hover:brightness-110"
-                            style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                            style={{ background: 'var(--brand-green-gradient)' }}
                         >
                             Cerrar
                         </button>
@@ -231,14 +231,14 @@ function TablaDiaria({ registros }: { registros: RegistroDiaSimple[] }) {
 
     if (registros.length === 0) {
         return (
-            <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 text-sm text-muted-foreground dark:border-sidebar-border">
+            <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 text-sm text-muted-foreground dark:border-sidebar-border shared-card">
                 Sin registros para el período seleccionado.
             </div>
         );
     }
 
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
             {/* Header con botón toggle */}
             <div className="flex items-center gap-2.5 border-b border-sidebar-border/70 bg-muted/40 px-4 py-3 dark:border-sidebar-border">
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-green-700">
@@ -371,7 +371,7 @@ export default function MiCompensacionIndex() {
             <AppLayout>
                 <Head title="Mi Compensación Diaria" />
                 <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                    <h1 className="text-2xl font-bold text-foreground">Mi Compensación Diaria</h1>
+                    <h1 className="text-2xl font-bold text-foreground shared-card page-title-card px-8 py-6">Mi Compensación Diaria</h1>
                     <Card className="p-5"><p className="text-sm text-red-600">{error || 'No se pudo cargar la información.'}</p></Card>
                 </div>
             </AppLayout>
@@ -403,7 +403,7 @@ export default function MiCompensacionIndex() {
                         <div className="flex items-center gap-2.5 sm:shrink-0">
                             <div
                                 className="flex h-12 w-12 items-center justify-center rounded-xl shadow-sm shrink-0"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <CircleDollarSign className="h-6 w-6 text-white" />
                             </div>

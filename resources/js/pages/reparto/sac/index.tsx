@@ -178,7 +178,7 @@ export default function SacIndex({ registros, kpis, options, filters }: Props) {
 
             <div className="flex h-full flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Encabezado y Acciones */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">
                             SAC - Servicio al Cliente

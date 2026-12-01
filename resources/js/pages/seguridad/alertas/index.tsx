@@ -14,7 +14,7 @@ export default function SeguridadAlertasIndex({ alertas, filters }: { alertas: A
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Alertas" />
-            <HeadingSmall title="Alertas" description="Pruebas positivas, salud crítica, y dispositivos que requieren atención." />
+            <HeadingSmall title="Alertas" description="Pruebas positivas, salud crítica, y dispositivos que requieren atención." pageTitle />
             <AlertasIndex
                 routeIndex="seguridad.alertas.index"
                 routeAtender="seguridad.alertas.atender"

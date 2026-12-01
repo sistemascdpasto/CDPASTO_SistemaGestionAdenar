@@ -42,7 +42,7 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
     if (!active || !payload?.length) return null;
     const total = payload.reduce((acc: number, p) => acc + (p.value ?? 0), 0);
     return (
-        <div className="border-border bg-card min-w-[200px] rounded-lg border px-3 py-2 shadow-lg">
+        <div className="border-border bg-card min-w-[200px] rounded-lg border px-3 py-2 shadow-lg shared-card">
             <p className="text-foreground mb-2 text-xs leading-tight font-bold">{label}</p>
             {payload.map((p) => (
                 <div key={p.dataKey} className="flex items-center justify-between gap-4 text-xs">

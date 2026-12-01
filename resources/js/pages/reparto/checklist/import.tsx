@@ -454,7 +454,7 @@ export default function ChecklistImport({ registros, placas, filters, flash, dup
                 )}
 
                 {/* Encabezado */}
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b pb-4">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b pb-4 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
                             <ClipboardCheck className="h-7 w-7 text-muted-foreground" />

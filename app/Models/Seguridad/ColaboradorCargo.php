@@ -2,6 +2,7 @@
 
 namespace App\Models\Seguridad;
 
+use App\Models\Gente\OpcionCatalogo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -34,6 +35,11 @@ class ColaboradorCargo extends Model
         $this->attributes['cargo'] = $value !== null && $value !== ''
             ? mb_strtoupper(trim($value), 'UTF-8')
             : $value;
+    }
+
+    protected function setAreaAttribute(?string $value): void
+    {
+        $this->attributes['area'] = OpcionCatalogo::normalizarArea($value);
     }
 
     public function colaborador(): BelongsTo

@@ -17,7 +17,7 @@ export default function SinVincular() {
                 <HeadingSmall
                     title="Tu cuenta aún no está vinculada"
                     description="Contacta a un administrador para vincular tu cuenta con tu registro de colaborador y así poder ver tu información personal."
-                />
+                 pageTitle />
             </div>
         </AppLayout>
     );

@@ -32,7 +32,7 @@ export default function CreateRevisionResponsable({ colaboradores }: { colaborad
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Agregar responsable" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Agregar responsable" description="Selecciona un colaborador activo para que participe en la ruleta." />
+                <HeadingSmall title="Agregar responsable" description="Selecciona un colaborador activo para que participe en la ruleta." pageTitle />
 
                 <form onSubmit={submit} className="w-full max-w-md space-y-6">
                     <ColaboradorSearchSelect

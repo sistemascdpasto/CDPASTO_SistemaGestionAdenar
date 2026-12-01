@@ -82,7 +82,7 @@ export default function MisTanqueadasIndex({ vouchers, placas }: { vouchers: Vou
                 <HeadingSmall
                     title="Mis Tanqueadas"
                     description="Sube la foto del voucher de la estación de servicio. Leemos los datos automáticamente y un supervisor de Flota los confirma."
-                />
+                 pageTitle />
 
                 {flash?.status && (
                     <div

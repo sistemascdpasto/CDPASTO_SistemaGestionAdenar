@@ -425,7 +425,7 @@ export default function CentroCapacitacionesIndex({
                                 {/* Chip */}
                                 {/* Título */}
                                 <div>
-                                    <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                                    <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl shared-card page-title-card px-8 py-6">
                                         {portalConfig?.titulo_hero ?? 'Atraemos talento, desarrollamos potencial.'}
                                     </h1>
                                     <p className="mt-4 max-w-lg text-sm text-white/60 sm:text-base">
@@ -523,7 +523,7 @@ export default function CentroCapacitacionesIndex({
                                     {resultadosBusqueda.map((mat) => {
                                         const ci = getFileCategoryInfo(mat.tipo);
                                         return (
-                                            <div key={mat.id} className="flex items-start gap-3 rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+                                            <div key={mat.id} className="flex items-start gap-3 rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                                                 <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${ci.bgColor}`}>
                                                     <FileIcon tipo={mat.tipo} className="size-5" />
                                                 </div>

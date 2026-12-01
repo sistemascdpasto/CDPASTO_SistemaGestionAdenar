@@ -87,7 +87,7 @@ export default function EvaluacionesOwdIncumplimientos({
                 <HeadingSmall
                     title="Incumplimientos OWD"
                     description="Preguntas evaluadas como 'No OK', agrupadas para detectar las principales problemáticas."
-                />
+                 pageTitle />
 
                 <form className="grid grid-cols-2 gap-3 md:grid-cols-5">
                     <Select value={form.mes || 'todos'} onValueChange={(v) => setForm({ ...form, mes: v === 'todos' ? '' : v })}>

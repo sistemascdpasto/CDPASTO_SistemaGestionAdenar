@@ -30,7 +30,7 @@ export default function PriorizacionPlanesAccionOwd({ priorizacion }: { prioriza
                 <HeadingSmall
                     title="Priorización de gestión"
                     description="Colaboradores que no cumplen el OWD y tienen preguntas incumplidas con plan de acción, ordenados de peor a mejor cumplimiento."
-                />
+                 pageTitle />
 
                 <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
                     <Table>

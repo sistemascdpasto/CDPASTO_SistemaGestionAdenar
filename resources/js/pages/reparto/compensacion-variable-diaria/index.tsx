@@ -1,10 +1,21 @@
 ﻿import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+    SharedTableCard,
+    SharedTableFooter,
+    SharedTableToolbar,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -57,8 +68,8 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 // ─── Paleta (tomada de Mi Compensación Diaria · vista colaborador VERDE) ─────
-const COLOR_MODULO  = '#15803d';
-const COLOR_SUCCESS = '#15803d';
+const COLOR_MODULO  = '#047857';
+const COLOR_SUCCESS = '#047857';
 const COLOR_WARNING = '#f59e0b';
 const COLOR_CRITICAL= '#dc2626';
 const COLOR_BLUE    = '#3b82f6';
@@ -69,6 +80,7 @@ const COLOR_ROSE    = '#059669';
 export interface CompensacionDiariaRow {
     id: number;
     fecha: string | null;
+    centro: 'UC' | 'UD' | null;
     anio: number | null;
     mes: string | null;
     placa: string | null;
@@ -211,7 +223,7 @@ const MESES_ES: Record<number, string> = {
 function KpiCard({ label, value, sub, icon: Icon, color, spark, sparkColor }:
     { label: string; value: string; sub?: string; icon?: React.ElementType; color: string; spark?: number[]; sparkColor?: string }) {
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2 shared-card">
             <div className="flex items-start justify-between">
                 <p className="text-[11px] font-semibold text-muted-foreground leading-tight">{label}</p>
                 {Icon && <Icon className="h-4 w-4 shrink-0" style={{ color }} />}
@@ -243,7 +255,7 @@ function GraficoBarrasValorDiario({ data }: { data: TotalesPorDia }) {
 
     if ((data?.fechas || []).length === 0) {
         return (
-            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
                 <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                     <TrendingUp className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_SUCCESS }} />
                     Valor Variable vs Perdido
@@ -255,7 +267,7 @@ function GraficoBarrasValorDiario({ data }: { data: TotalesPorDia }) {
     }
 
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
             <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                 <TrendingUp className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_SUCCESS }} />
                 Valor Variable vs Perdido
@@ -293,7 +305,7 @@ function GraficoLineaRechazos({ data }: { data: TotalesPorDia }) {
 
     if ((data?.fechas || []).length === 0) {
         return (
-            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
                 <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                     <TrendingDown className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_WARNING }} />
                     Tendencia Rechazos
@@ -305,7 +317,7 @@ function GraficoLineaRechazos({ data }: { data: TotalesPorDia }) {
     }
 
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
             <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                 <TrendingDown className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_WARNING }} />
                 Tendencia Rechazos
@@ -340,7 +352,7 @@ function GraficoBarrasMensual({ data }: { data: TotalesMensuales }) {
 
     if (!hayDatos) {
         return (
-            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
                 <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_MODULO }} />
                     Totales Mensuales vs Metas
@@ -352,7 +364,7 @@ function GraficoBarrasMensual({ data }: { data: TotalesMensuales }) {
     }
 
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-3 shared-card">
             <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                 <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: COLOR_MODULO }} />
                 Totales Mensuales vs Metas
@@ -558,7 +570,7 @@ function GraficoBarrasHorizontalesPorRol({
 
     if (entries.length === 0) {
         return (
-            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4">
+            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 shared-card">
                 <h3 className="text-[11px] font-bold text-muted-foreground mb-0.5 flex items-center gap-1.5">
                     <Icon className="h-3.5 w-3.5 shrink-0" style={{ color }} />
                     {titulo}
@@ -591,7 +603,7 @@ function GraficoBarrasHorizontalesPorRol({
     const chartHeight = fixedChartHeight ?? Math.max(180, sorted.length * 30);
 
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 shared-card">
             {/* Header: título + controles */}
             <div className="flex items-start justify-between mb-0.5">
                 <h3 className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5">
@@ -904,58 +916,69 @@ export default function CompensacionVariableDiariaIndex() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Compensación Variable Diaria" />
 
-            <div className="min-h-screen bg-muted/40 w-full overflow-x-hidden">
-                <div className="p-3 sm:p-4 md:p-5 lg:p-6 max-w-full 2xl:max-w-[1600px] mx-auto space-y-4 w-full box-border min-w-0">
-
+            <div className="bg-muted/40 min-h-screen w-full overflow-x-hidden">
+                <div className="mx-auto box-border w-full max-w-full min-w-0 space-y-4 p-3 sm:p-4 md:p-5 lg:p-6 2xl:max-w-[1600px]">
                     {/* HERO / TÍTULO */}
-                    <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 py-6">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-
+                    <Card className="page-title-card px-8 py-6">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             {/* Icono + título + stats */}
                             <div className="flex items-center gap-3">
                                 <div
-                                    className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl shadow-sm shrink-0"
-                                    style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                    style={{ backgroundImage: 'var(--brand-green-gradient)' }}
                                 >
                                     <CalendarDays className="h-7 w-7 text-white" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                                        Compensación Variable Diaria
-                                    </h1>
+                                    <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Compensación Variable Diaria</h1>
                                     {/* Stats debajo del título */}
-                                    <div className="flex items-center gap-4 mt-1">
+                                    <div className="mt-1 flex items-center gap-4">
                                         <div className="text-left">
-                                            <p className="text-[9px] font-semibold text-muted-foreground">Total ganado</p>
-                                            <p className="text-base font-extrabold tabular-nums leading-tight" style={{ color: '#15803d' }}>
-                                                {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(totalValorVar)}
+                                            <p className="text-muted-foreground text-[9px] font-semibold">Total ganado</p>
+                                            <p
+                                                className="text-base leading-tight font-extrabold tabular-nums"
+                                                style={{ color: 'var(--color-brand-green)' }}
+                                            >
+                                                {new Intl.NumberFormat('es-CO', {
+                                                    style: 'currency',
+                                                    currency: 'COP',
+                                                    maximumFractionDigits: 0,
+                                                }).format(totalValorVar)}
                                             </p>
-                                            <p className="text-[9px] text-muted-foreground">valor variable</p>
+                                            <p className="text-muted-foreground text-[9px]">valor variable</p>
                                         </div>
-                                        <div className="w-px h-8 bg-border" />
+                                        <div className="bg-border h-8 w-px" />
                                         <div className="text-left">
-                                            <p className="text-[9px] font-semibold text-muted-foreground">Valor perdido</p>
-                                            <p className="text-base font-extrabold tabular-nums leading-tight"
-                                                style={{ color: totalValorPerd > 0 ? '#dc2626' : '#15803d' }}>
-                                                {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(totalValorPerd)}
+                                            <p className="text-muted-foreground text-[9px] font-semibold">Valor perdido</p>
+                                            <p
+                                                className="text-base leading-tight font-extrabold tabular-nums"
+                                                style={{ color: totalValorPerd > 0 ? '#dc2626' : 'var(--color-brand-green)' }}
+                                            >
+                                                {new Intl.NumberFormat('es-CO', {
+                                                    style: 'currency',
+                                                    currency: 'COP',
+                                                    maximumFractionDigits: 0,
+                                                }).format(totalValorPerd)}
                                             </p>
-                                            <p className="text-[9px] text-muted-foreground">{totalValorPerd > 0 ? 'por incumplimiento' : 'sin pérdidas'}</p>
+                                            <p className="text-muted-foreground text-[9px]">
+                                                {totalValorPerd > 0 ? 'por incumplimiento' : 'sin pérdidas'}
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
                             {/* Botones de acción */}
-                            <div className="flex gap-2 flex-wrap items-center">
-                                <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className="border-border bg-muted/50 inline-flex items-center rounded-lg border p-0.5">
                                     {(['UC', 'UD'] as const).map((centro) => (
                                         <button
                                             key={centro}
                                             type="button"
                                             onClick={() => handleCentroChange(centro)}
-                                            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
+                                            className={`rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
                                                 centroPlan === centro
-                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    ? 'bg-brand-green text-white shadow-sm'
                                                     : 'text-muted-foreground hover:text-foreground hover:bg-background'
                                             }`}
                                             aria-pressed={centroPlan === centro}
@@ -967,17 +990,18 @@ export default function CompensacionVariableDiariaIndex() {
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 text-xs text-green-700 border-green-300 hover:bg-green-50"
-                                    onClick={(e) => { e.stopPropagation(); setColsModalOpen(true); }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setColsModalOpen(true);
+                                    }}
                                 >
-                                    <Eye className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
+                                    <Eye className="mr-1 h-3.5 w-3.5 sm:mr-1.5" />
                                     <span className="hidden sm:inline">Columnas</span>
                                     <span className="sm:hidden">Col.</span>
                                 </Button>
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                                     disabled={!centroPlan}
                                     onClick={() => {
                                         if (!centroPlan) return;
@@ -993,43 +1017,49 @@ export default function CompensacionVariableDiariaIndex() {
                                         window.location.href = route('reparto.compensacion-variable-diaria.exportar', params);
                                     }}
                                 >
-                                    <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
+                                    <Download className="mr-1 h-3.5 w-3.5 sm:mr-1.5" />
                                     <span className="hidden sm:inline">Exportar</span>
                                     <span className="sm:hidden">Exp.</span>
                                 </Button>
                                 <Button
                                     size="sm"
-                                    className="h-8 text-xs font-semibold text-white hover:brightness-110 border border-white/30"
-                                    style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
-                                    onClick={(e) => { e.stopPropagation(); setCalcularModalOpen(true); }}
+                                    className="font-semibold"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setCalcularModalOpen(true);
+                                    }}
                                 >
-                                    <RefreshCw className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
+                                    <RefreshCw className="mr-1 h-3.5 w-3.5 sm:mr-1.5" />
                                     <span className="hidden sm:inline">Calcular</span>
                                     <span className="sm:hidden">Cal.</span>
                                 </Button>
                             </div>
                         </div>
-                    </div>
-
-
+                    </Card>
 
                     {statusAlert && (
-                        <div className={`flex items-start gap-3 rounded-xl p-4 text-sm font-medium shadow-md border-2 ${
-                            statusAlert.type === 'success'
-                                ? 'text-emerald-800 dark:text-emerald-200'
-                                : 'text-rose-800 dark:text-rose-200'
-                        }`}
-                            style={statusAlert.type === 'success'
-                                ? { background: `${COLOR_SUCCESS}18`, borderColor: COLOR_SUCCESS }
-                                : { background: '#dc26261a', borderColor: '#dc2626' }}>
-                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full"
-                                style={{ background: statusAlert.type === 'success' ? `${COLOR_SUCCESS}25` : '#dc262625' }}>
-                                {statusAlert.type === 'success'
-                                    ? <CheckCircle2 className="size-5" style={{ color: COLOR_SUCCESS }} />
-                                    : <AlertTriangle className="size-5" style={{ color: '#dc2626' }} />}
+                        <div
+                            className={`flex items-start gap-3 rounded-xl border-2 p-4 text-sm font-medium shadow-md ${
+                                statusAlert.type === 'success' ? 'text-emerald-800 dark:text-emerald-200' : 'text-rose-800 dark:text-rose-200'
+                            }`}
+                            style={
+                                statusAlert.type === 'success'
+                                    ? { background: `${COLOR_SUCCESS}18`, borderColor: COLOR_SUCCESS }
+                                    : { background: '#dc26261a', borderColor: '#dc2626' }
+                            }
+                        >
+                            <div
+                                className="flex size-8 shrink-0 items-center justify-center rounded-full"
+                                style={{ background: statusAlert.type === 'success' ? `${COLOR_SUCCESS}25` : '#dc262625' }}
+                            >
+                                {statusAlert.type === 'success' ? (
+                                    <CheckCircle2 className="size-5" style={{ color: COLOR_SUCCESS }} />
+                                ) : (
+                                    <AlertTriangle className="size-5" style={{ color: '#dc2626' }} />
+                                )}
                             </div>
-                            <div className="flex flex-col gap-0.5 min-w-0">
-                                <span className="font-bold text-sm" style={{ color: statusAlert.type === 'success' ? COLOR_SUCCESS : '#dc2626' }}>
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <span className="text-sm font-bold" style={{ color: statusAlert.type === 'success' ? COLOR_SUCCESS : '#dc2626' }}>
                                     {statusAlert.type === 'success' ? 'Cálculo completado' : 'Error en el cálculo'}
                                 </span>
                                 <span className="text-xs font-normal opacity-90">{statusAlert.message}</span>
@@ -1038,64 +1068,86 @@ export default function CompensacionVariableDiariaIndex() {
                     )}
 
                     {/* FILTROS */}
-                    <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 w-full box-border relative z-30">
-                        <div className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
+                    <div className="border-border/70 bg-card relative z-30 box-border w-full rounded-2xl border px-6 py-5 shadow-sm">
+                        <div className="mb-3 flex items-center justify-between">
+                            <span className="text-foreground flex items-center gap-1.5 text-xs font-semibold">
+                                <Filter className="text-brand-green dark:text-brand-green-light h-3.5 w-3.5" />
                                 Filtros de búsqueda
                             </span>
                             {hasFilters && (
-                                <button type="button" onClick={limpiarFiltros}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline">
-                                    <X className="h-3.5 w-3.5" />Limpiar
+                                <button
+                                    type="button"
+                                    onClick={limpiarFiltros}
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 hover:underline"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                    Limpiar
                                 </button>
                             )}
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                    <Calendar className="h-3 w-3 inline mr-1 text-muted-foreground/70" />F. Desde
+                                <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                    <Calendar className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                    F. Desde
                                 </Label>
-                                <Input type="date" value={formFilters.fecha_desde || ''} className="h-8 text-xs rounded-lg"
-                                    onChange={e => handleDateInputChange('fecha_desde')(e.target.value)} />
+                                <Input
+                                    type="date"
+                                    value={formFilters.fecha_desde || ''}
+                                    className="h-8 rounded-lg text-xs"
+                                    onChange={(e) => handleDateInputChange('fecha_desde')(e.target.value)}
+                                />
                             </div>
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                    <Calendar className="h-3 w-3 inline mr-1 text-muted-foreground/70" />F. Hasta
+                                <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                    <Calendar className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                    F. Hasta
                                 </Label>
-                                <Input type="date" value={formFilters.fecha_hasta || ''} className="h-8 text-xs rounded-lg"
-                                    onChange={e => handleDateInputChange('fecha_hasta')(e.target.value)} />
+                                <Input
+                                    type="date"
+                                    value={formFilters.fecha_hasta || ''}
+                                    className="h-8 rounded-lg text-xs"
+                                    onChange={(e) => handleDateInputChange('fecha_hasta')(e.target.value)}
+                                />
                             </div>
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                    <Users className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Colaborador
+                                <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                    <Users className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                    Colaborador
                                 </Label>
                                 <Input
                                     value={formFilters.buscar_colaborador || ''}
-                                    onChange={e => handleBuscarColaboradorChange(e.target.value)}
+                                    onChange={(e) => handleBuscarColaboradorChange(e.target.value)}
                                     placeholder="Cédula, nombre..."
-                                    className="text-xs h-8 rounded-lg"
+                                    className="h-8 rounded-lg text-xs"
                                 />
                             </div>
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                    <MapPin className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Placa
+                                <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                    <MapPin className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                    Placa
                                 </Label>
                                 <Input
                                     value={parseFilterArray(formFilters.placa).join(', ')}
-                                    onChange={e => handlePlacaChange(e.target.value)}
+                                    onChange={(e) => handlePlacaChange(e.target.value)}
                                     placeholder="Placa..."
-                                    className="text-xs h-8 rounded-lg"
+                                    className="h-8 rounded-lg text-xs"
                                 />
                             </div>
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                    <FileSpreadsheet className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Cargo
+                                <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                    <FileSpreadsheet className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                    Cargo
                                 </Label>
-                                <MultiSelectSearchable label="" placeholder="Todos los cargos" selectedValues={formFilters.cargo} options={catalogos.cargos} onChange={handleMultiSelectChange('cargo')} />
+                                <MultiSelectSearchable
+                                    label=""
+                                    placeholder="Todos los cargos"
+                                    selectedValues={formFilters.cargo}
+                                    options={catalogos.cargos}
+                                    onChange={handleMultiSelectChange('cargo')}
+                                />
                             </div>
                         </div>
-
                     </div>
 
                     {!centroPlan && (
@@ -1105,24 +1157,23 @@ export default function CompensacionVariableDiariaIndex() {
                     )}
 
                     {/* ══ LAYOUT PRINCIPAL: 3 gráficas en fila + tabla ══ */}
-                    <div className="space-y-5 w-full box-border min-w-0">
-
+                    <div className="box-border w-full min-w-0 space-y-5">
                         {/* GRÁFICAS · 3 compactas, responsive, con más espacio entre ellas */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full min-w-0">
-                            <div className="min-w-0 w-full box-border">
+                        <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoBarrasValorDiario data={totales_por_dia} />
                             </div>
-                            <div className="min-w-0 w-full box-border">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoLineaRechazos data={totales_por_dia} />
                             </div>
-                            <div className="min-w-0 w-full box-border">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoBarrasMensual data={totales_mensuales} />
                             </div>
                         </div>
 
                         {/* GRÁFICAS POR ROL · barras horizontales */}
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full min-w-0">
-                            <div className="min-w-0 w-full box-border">
+                        <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoBarrasHorizontalesPorRol
                                     titulo="Conductores"
                                     subtitulo="Valor variable ganado por conductor"
@@ -1133,7 +1184,7 @@ export default function CompensacionVariableDiariaIndex() {
                                     fixedChartHeight={alturaPorRol}
                                 />
                             </div>
-                            <div className="min-w-0 w-full box-border">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoBarrasHorizontalesPorRol
                                     titulo="Responsables de Reparto"
                                     subtitulo="Valor variable ganado por responsable"
@@ -1144,7 +1195,7 @@ export default function CompensacionVariableDiariaIndex() {
                                     fixedChartHeight={alturaPorRol}
                                 />
                             </div>
-                            <div className="min-w-0 w-full box-border">
+                            <div className="box-border w-full min-w-0">
                                 <GraficoBarrasHorizontalesPorRol
                                     titulo="Auxiliares"
                                     subtitulo="Valor variable ganado por auxiliar"
@@ -1158,222 +1209,306 @@ export default function CompensacionVariableDiariaIndex() {
                         </div>
 
                         {/* Tabla paginada */}
-                        <section>
-                            <div className="bg-card rounded-xl border border-emerald-200/80 dark:border-emerald-800/80 shadow-sm overflow-hidden">
-                                {/* Header de la tabla */}
-                                <div
-                                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-emerald-200/80 dark:border-emerald-800/80"
-                                    style={{
-                                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
-                                        backdropFilter: 'blur(8px)',
-                                    }}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <AlertCircle className="h-8 w-10 text-emerald-800 dark:text-emerald-300 shrink-0" />
-                                        <span className="text-sm font-extrabold text-emerald-950 dark:text-white tracking-wide">
-                                            Detalle variable diaria
-                                        </span>
-                                        {(data?.total ?? 0) > 0 && (
-                                            <Badge className="ml-2 text-[10px] sm:text-xs whitespace-nowrap bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-400/40">
-                                                {((data?.current_page ?? 1) - 1) * (data?.per_page ?? 15) + 1}–{Math.min((data?.current_page ?? 1) * (data?.per_page ?? 15), data?.total ?? 0)} / {data?.total ?? 0}
-                                            </Badge>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-emerald-900 dark:text-emerald-200">
-                                        <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Mostrar:</span>
-                                        <select
-                                            defaultValue={data?.per_page ?? 15}
-                                            onChange={(e) => router.get(route('reparto.compensacion-variable-diaria.index'), {
-                                                ...formFilters,
-                                                ...(centroPlan ? { centro_plan: centroPlan } : {}),
-                                                per_page: e.target.value,
-                                            }, { preserveState: true, preserveScroll: true, replace: true })}
-                                            className="h-7 rounded-lg border border-emerald-300/80 dark:border-emerald-700 bg-white/90 dark:bg-card px-2 text-xs font-semibold text-emerald-950 dark:text-emerald-100 shadow-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
-                                        >
-                                            <option value="10">10 registros</option>
-                                            <option value="25">25 registros</option>
-                                            <option value="50">50 registros</option>
-                                            <option value="100">100 registros</option>
-                                            <option value="200">200 registros</option>
-                                        </select>
-                                    </div>
+                        <SharedTableCard>
+                            <SharedTableToolbar className="flex-col sm:flex-row">
+                                <div className="shared-table-heading">
+                                    <AlertCircle className="shared-table-title-icon h-8 w-10" />
+                                    <h2 className="shared-table-title">Detalle variable diaria</h2>
+                                    {(data?.total ?? 0) > 0 && (
+                                        <Badge className="ml-2 border border-emerald-400/40 bg-emerald-500/20 text-[10px] whitespace-nowrap text-emerald-900 sm:text-xs dark:text-emerald-100">
+                                            {((data?.current_page ?? 1) - 1) * (data?.per_page ?? 15) + 1}–
+                                            {Math.min((data?.current_page ?? 1) * (data?.per_page ?? 15), data?.total ?? 0)} / {data?.total ?? 0}
+                                        </Badge>
+                                    )}
                                 </div>
-                                <div className="overflow-x-auto">
-                                    <Table className="text-[10px] sm:text-xs whitespace-nowrap w-full">
-                                        <TableHeader className="sticky top-0 z-10">
-                                            <TableRow
-                                                style={{
-                                                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(5, 150, 105, 0.24) 100%)',
-                                                    backdropFilter: 'blur(8px)',
-                                                }}
-                                                className="border-b border-emerald-200/80 dark:border-emerald-800/80 hover:bg-transparent"
-                                            >
-                                                <TableHead className="font-bold px-2 sm:px-3 py-2 text-[10px] sm:text-xs text-emerald-950 dark:text-emerald-100 border-r border-emerald-300/40 dark:border-emerald-800/60 whitespace-nowrap text-center w-10">#</TableHead>
-                                                {visibleCols.map(([k, label]) => (
-                                                    <TableHead key={k as string} className="font-bold px-2.5 sm:px-3 py-2 text-[10px] sm:text-xs text-emerald-950 dark:text-emerald-100 border-r border-emerald-300/40 dark:border-emerald-800/60 last:border-r-0 whitespace-nowrap">{label}</TableHead>
-                                                ))}
-                                                <TableHead className="font-bold px-2.5 sm:px-3 py-2 text-[10px] sm:text-xs text-emerald-950 dark:text-emerald-100 w-10 text-center">
-                                                    <Eye className="size-3.5 inline" />
-                                                </TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {(data?.data || []).length === 0 && (() => {
-                                                // Precarga: generar filas para cada día del mes actual (o filtrado)
-                                                const hoy = new Date();
-                                                let year = hoy.getFullYear();
-                                                let month = hoy.getMonth(); // 0-indexed
-                                                if (formFilters.fecha_desde) {
-                                                    const d = new Date(formFilters.fecha_desde + 'T00:00:00');
-                                                    year = d.getFullYear(); month = d.getMonth();
-                                                }
-                                                const diasEnMes = new Date(year, month + 1, 0).getDate();
-                                                const dias: string[] = [];
-                                                for (let d = 1; d <= diasEnMes; d++) {
-                                                    dias.push(`${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
-                                                }
-                                                return dias.map((fecha, idx) => (
-                                                    <TableRow key={fecha} className="border-b border-emerald-100/60 dark:border-emerald-900/30 opacity-60">
-                                                        <TableCell className="px-2 sm:px-3 py-1.5 text-[10px] text-center text-muted-foreground border-r border-emerald-100/60 w-10">{idx + 1}</TableCell>
-                                                        {visibleCols.map(([k]) => (
-                                                            <TableCell key={k as string} className="px-2 sm:px-3 py-1.5 text-[10px] whitespace-nowrap text-muted-foreground">
-                                                                {k === 'fecha' ? formatDate(fecha) : '—'}
-                                                            </TableCell>
-                                                        ))}
-                                                        <TableCell className="px-2 py-1.5 w-10" />
-                                                    </TableRow>
-                                                ));
-                                            })()}
-                                            {(data?.data || []).map((row, idx) => (
-                                                <TableRow key={row.id}
-                                                    className="hover:bg-emerald-50/70 dark:hover:bg-emerald-950/40 transition-colors border-b border-emerald-100/80 dark:border-emerald-900/40 cursor-pointer"
-                                                    onClick={() => handleOpenDetail(row)}>
-                                                    <TableCell className="px-2 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs text-center font-semibold text-emerald-700 dark:text-emerald-400 border-r border-emerald-100/80 dark:border-emerald-900/40 w-10 select-none">
-                                                        {(( (data?.current_page ?? 1) - 1) * (data?.per_page ?? 15)) + idx + 1}
-                                                    </TableCell>
-                                                    {visibleCols.map(([k]) => {
-                                                        const val = row[k as keyof CompensacionDiariaRow];
-                                                        let display: React.ReactNode = val === null || val === undefined || val === '' ? '-' : String(val);
-                                                        // Lee cal_rechazos del backend: 1.0 = ganó 100% | 0.8 = ganó 80% | 0.0 = ganó 0%
-                                                        // Misma lógica que CompensacionVariableDiariaImportService.php
-                                                        const calRechazos = Number(row.cal_rechazos) || 0;
-                                                        const pct100 = calRechazos >= 1.0;
-                                                        const pct80  = calRechazos >= 0.8 && calRechazos < 1.0;
-                                                        const pct0   = calRechazos === 0;
-                                                        const _labelPct = pct100 ? '100%' : pct80 ? '80%' : '0%';
-                                                        const colorRechazos = pct0 ? COLOR_CRITICAL : pct80 ? COLOR_WARNING : COLOR_SUCCESS;
-                                                        const isMoney = ['valor_x_dia', 'valor_var'].includes(k as string);
-                                                        if (isMoney) display = formatCurrency(Number(val) || 0);
-                                                        if (k === 'valor_perdido') {
-                                                            // valor_perdido viene calculado del backend: valor_x_dia − valor_var
-                                                            const perdido = Number(val) || 0;
-                                                            const colorPerdido = pct100 ? COLOR_SUCCESS : pct80 ? COLOR_WARNING : COLOR_CRITICAL;
-                                                            display = <span className="font-semibold text-[10px]" style={{ color: colorPerdido }}>{formatCurrency(perdido)}</span>;
-                                                        }
-                                                        if (k === 'fecha') display = formatDate(val as string | null);
-                                                        if (k === 'cedula' || k === 'placa') display = (
-                                                            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5"
-                                                                style={k === 'placa' ? { borderColor: `${COLOR_BLUE}55`, color: COLOR_BLUE } : { borderColor: `${COLOR_MODULO}55`, color: COLOR_MODULO }}>
-                                                                {val as string || '-'}
-                                                            </Badge>
-                                                        );
-                                                        if (k === 'rechazos') {
-                                                            const v = Number(val);
-                                                            display = val !== null && val !== undefined && val !== ''
-                                                                ? <span className="font-semibold" style={{ color: colorRechazos }}>{v}%</span>
-                                                                : '-';
-                                                        }
-                                                        if (k === 'meta_1') {
-                                                            // Meta 1 = valor_x_dia × 1.0 (lo que ganaría al 100%)
-                                                            const m1 = Number(val) || 0;
-                                                            display = m1 > 0
-                                                                ? <span className="font-semibold text-[10px]" style={{ color: COLOR_SUCCESS }}>{formatCurrency(m1)}</span>
-                                                                : <span className="text-muted-foreground/40 text-[10px]">—</span>;
-                                                        }
-                                                        if (k === 'meta_2') {
-                                                            // Meta 2 = valor_x_dia × 0.8 (lo que ganaría al 80%)
-                                                            const m2 = Number(val) || 0;
-                                                            display = m2 > 0
-                                                                ? <span className="font-semibold text-[10px]" style={{ color: COLOR_WARNING }}>{formatCurrency(m2)}</span>
-                                                                : <span className="text-muted-foreground/40 text-[10px]">—</span>;
-                                                        }
-                                                        return <TableCell key={k as string} className="px-2 sm:px-3 py-1.5 sm:py-2 text-[10px] sm:text-xs whitespace-nowrap text-foreground">{display}</TableCell>;
-                                                    })}
-                                                    <TableCell className="px-2 py-1.5 w-10" onClick={(e) => { e.stopPropagation(); handleOpenDetail(row); }}>
-                                                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 hover:bg-emerald-100 dark:hover:bg-emerald-900" style={{ color: COLOR_MODULO }}>
-                                                            <Eye className="size-3.5" />
-                                                        </Button>
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                             {/* Total fila */}
-                                             {(data?.data || []).length > 0 && (() => {
-                                                 const rows = data?.data || [];
-                                                 const totalGanado = rows.reduce((s, r) => s + (Number(r.valor_var) || 0), 0);
-                                                 return (
-                                                     <TableRow className="border-t-2 border-emerald-400/60 dark:border-emerald-600/60 bg-emerald-50/80 dark:bg-emerald-950/40 font-bold">
-                                                         <TableCell className="px-2 sm:px-3 py-2 text-[10px] sm:text-xs text-center border-r border-emerald-200/80 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 w-10">Σ</TableCell>
-                                                         {visibleCols.map(([k]) => (
-                                                             <TableCell key={k as string} className="px-2 sm:px-3 py-2 text-[10px] sm:text-xs whitespace-nowrap">
-                                                                 {k === 'valor_var'
-                                                                     ? <span className="font-extrabold text-[11px]" style={{ color: COLOR_SUCCESS }}>{formatCurrency(totalGanado)}</span>
-                                                                     : k === 'nombre_completo'
-                                                                     ? <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">{rows.length} registros</span>
-                                                                     : null}
-                                                             </TableCell>
-                                                         ))}
-                                                         <TableCell className="px-2 py-2 w-10" />
-                                                     </TableRow>
-                                                 );
-                                             })()}
-                                        </TableBody>
-                                    </Table>
+                                <div className="flex items-center gap-2 self-end text-xs sm:self-auto">
+                                    <span className="text-[11px] font-medium">Mostrar:</span>
+                                    <select
+                                        defaultValue={data?.per_page ?? 15}
+                                        onChange={(e) =>
+                                            router.get(
+                                                route('reparto.compensacion-variable-diaria.index'),
+                                                {
+                                                    ...formFilters,
+                                                    ...(centroPlan ? { centro_plan: centroPlan } : {}),
+                                                    per_page: e.target.value,
+                                                },
+                                                { preserveState: true, preserveScroll: true, replace: true },
+                                            )
+                                        }
+                                        className="shared-table-page-size"
+                                    >
+                                        <option value="10">10 registros</option>
+                                        <option value="25">25 registros</option>
+                                        <option value="50">50 registros</option>
+                                        <option value="100">100 registros</option>
+                                        <option value="200">200 registros</option>
+                                    </select>
                                 </div>
-                                <div className="flex items-center justify-between px-4 py-2.5 border-t border-emerald-200/80 dark:border-emerald-800/80 text-[11px] text-muted-foreground">
-                                    <div>Pág {data?.current_page} · Total {data?.total} registros</div>
-                                    <div className="flex flex-wrap gap-1">
-                                        {(data?.links || []).slice(1, -1).map((l, i) => (
-                                            <Link key={i} href={l.url || '#'}
-                                                className={`px-2.5 py-1 rounded-md border text-[11px] ${l.active ? 'text-white border-transparent' : 'bg-card border-sidebar-border/70 dark:border-sidebar-border hover:bg-muted/60'} ${!l.url ? 'opacity-40 pointer-events-none' : ''}`}
-                                                preserveState preserveScroll
-                                                style={l.active ? { background: COLOR_MODULO } : {}}>
-                                                {l.label.replace(/&laquo;|&raquo;/g, '')}
-                                            </Link>
+                            </SharedTableToolbar>
+                            <Table className="w-full text-[10px] whitespace-nowrap sm:text-xs">
+                                <TableHeader className="sticky top-0 z-10">
+                                    <TableRow className="shared-table-head-row">
+                                        <TableHead className="shared-table-head-cell w-10 text-center whitespace-nowrap">#</TableHead>
+                                        {visibleCols.map(([k, label]) => (
+                                            <TableHead key={k as string} className="shared-table-head-cell whitespace-nowrap">
+                                                {label}
+                                            </TableHead>
                                         ))}
-                                    </div>
+                                        <TableHead className="shared-table-head-cell w-10 text-center">
+                                            <Eye className="inline size-3.5" />
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {(data?.data || []).length === 0 &&
+                                        (() => {
+                                            // Precarga: generar filas para cada día del mes actual (o filtrado)
+                                            const hoy = new Date();
+                                            let year = hoy.getFullYear();
+                                            let month = hoy.getMonth(); // 0-indexed
+                                            if (formFilters.fecha_desde) {
+                                                const d = new Date(formFilters.fecha_desde + 'T00:00:00');
+                                                year = d.getFullYear();
+                                                month = d.getMonth();
+                                            }
+                                            const diasEnMes = new Date(year, month + 1, 0).getDate();
+                                            const dias: string[] = [];
+                                            for (let d = 1; d <= diasEnMes; d++) {
+                                                dias.push(`${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+                                            }
+                                            return dias.map((fecha, idx) => (
+                                                <TableRow
+                                                    key={fecha}
+                                                    className="border-b border-emerald-100/60 opacity-60 dark:border-emerald-900/30"
+                                                >
+                                                    <TableCell className="text-muted-foreground w-10 border-r border-emerald-100/60 px-2 py-1.5 text-center text-[10px] sm:px-3">
+                                                        {idx + 1}
+                                                    </TableCell>
+                                                    {visibleCols.map(([k]) => (
+                                                        <TableCell
+                                                            key={k as string}
+                                                            className="text-muted-foreground px-2 py-1.5 text-[10px] whitespace-nowrap sm:px-3"
+                                                        >
+                                                            {k === 'fecha' ? formatDate(fecha) : '—'}
+                                                        </TableCell>
+                                                    ))}
+                                                    <TableCell className="w-10 px-2 py-1.5" />
+                                                </TableRow>
+                                            ));
+                                        })()}
+                                    {(data?.data || []).map((row, idx) => (
+                                        <TableRow
+                                            key={row.id}
+                                            className="cursor-pointer border-b border-emerald-100/80 transition-colors hover:bg-emerald-50/70 dark:border-emerald-900/40 dark:hover:bg-emerald-950/40"
+                                            onClick={() => handleOpenDetail(row)}
+                                        >
+                                            <TableCell className="w-10 border-r border-emerald-100/80 px-2 py-1.5 text-center text-[10px] font-semibold text-emerald-700 select-none sm:px-3 sm:py-2 sm:text-xs dark:border-emerald-900/40 dark:text-emerald-400">
+                                                {((data?.current_page ?? 1) - 1) * (data?.per_page ?? 15) + idx + 1}
+                                            </TableCell>
+                                            {visibleCols.map(([k]) => {
+                                                const val = row[k as keyof CompensacionDiariaRow];
+                                                let display: React.ReactNode = val === null || val === undefined || val === '' ? '-' : String(val);
+                                                // Lee cal_rechazos del backend: 1.0 = ganó 100% | 0.8 = ganó 80% | 0.0 = ganó 0%
+                                                // Misma lógica que CompensacionVariableDiariaImportService.php
+                                                const calRechazos = Number(row.cal_rechazos) || 0;
+                                                const pct100 = calRechazos >= 1.0;
+                                                const pct80 = calRechazos >= 0.8 && calRechazos < 1.0;
+                                                const pct0 = calRechazos === 0;
+                                                const _labelPct = pct100 ? '100%' : pct80 ? '80%' : '0%';
+                                                const colorRechazos = pct0 ? COLOR_CRITICAL : pct80 ? COLOR_WARNING : COLOR_SUCCESS;
+                                                const isMoney = ['valor_x_dia', 'valor_var'].includes(k as string);
+                                                if (isMoney) display = formatCurrency(Number(val) || 0);
+                                                if (k === 'valor_perdido') {
+                                                    // valor_perdido viene calculado del backend: valor_x_dia − valor_var
+                                                    const perdido = Number(val) || 0;
+                                                    const colorPerdido = pct100 ? COLOR_SUCCESS : pct80 ? COLOR_WARNING : COLOR_CRITICAL;
+                                                    display = (
+                                                        <span className="text-[10px] font-semibold" style={{ color: colorPerdido }}>
+                                                            {formatCurrency(perdido)}
+                                                        </span>
+                                                    );
+                                                }
+                                                if (k === 'fecha') display = formatDate(val as string | null);
+                                                if (k === 'cedula' || k === 'placa')
+                                                    display = (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="px-1.5 py-0.5 text-[10px]"
+                                                            style={
+                                                                k === 'placa'
+                                                                    ? { borderColor: `${COLOR_BLUE}55`, color: COLOR_BLUE }
+                                                                    : { borderColor: `${COLOR_MODULO}55`, color: COLOR_MODULO }
+                                                            }
+                                                        >
+                                                            {(val as string) || '-'}
+                                                        </Badge>
+                                                    );
+                                                if (k === 'rechazos') {
+                                                    const v = Number(val);
+                                                    display =
+                                                        val !== null && val !== undefined && val !== '' ? (
+                                                            <span className="font-semibold" style={{ color: colorRechazos }}>
+                                                                {v}%
+                                                            </span>
+                                                        ) : (
+                                                            '-'
+                                                        );
+                                                }
+                                                if (k === 'meta_1') {
+                                                    // Meta 1 = valor_x_dia × 1.0 (lo que ganaría al 100%)
+                                                    const m1 = Number(val) || 0;
+                                                    display =
+                                                        m1 > 0 ? (
+                                                            <span className="text-[10px] font-semibold" style={{ color: COLOR_SUCCESS }}>
+                                                                {formatCurrency(m1)}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground/40 text-[10px]">—</span>
+                                                        );
+                                                }
+                                                if (k === 'meta_2') {
+                                                    // Meta 2 = valor_x_dia × 0.8 (lo que ganaría al 80%)
+                                                    const m2 = Number(val) || 0;
+                                                    display =
+                                                        m2 > 0 ? (
+                                                            <span className="text-[10px] font-semibold" style={{ color: COLOR_WARNING }}>
+                                                                {formatCurrency(m2)}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground/40 text-[10px]">—</span>
+                                                        );
+                                                }
+                                                return (
+                                                    <TableCell
+                                                        key={k as string}
+                                                        className="text-foreground px-2 py-1.5 text-[10px] whitespace-nowrap sm:px-3 sm:py-2 sm:text-xs"
+                                                    >
+                                                        {display}
+                                                    </TableCell>
+                                                );
+                                            })}
+                                            <TableCell
+                                                className="w-10 px-2 py-1.5"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleOpenDetail(row);
+                                                }}
+                                            >
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 w-6 p-0 hover:bg-emerald-100 dark:hover:bg-emerald-900"
+                                                    style={{ color: COLOR_MODULO }}
+                                                >
+                                                    <Eye className="size-3.5" />
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                    {/* Total fila */}
+                                    {(data?.data || []).length > 0 &&
+                                        (() => {
+                                            const rows = data?.data || [];
+                                            const totalGanado = rows.reduce((s, r) => s + (Number(r.valor_var) || 0), 0);
+                                            return (
+                                                <TableRow className="border-t-2 border-emerald-400/60 bg-emerald-50/80 font-bold dark:border-emerald-600/60 dark:bg-emerald-950/40">
+                                                    <TableCell className="w-10 border-r border-emerald-200/80 px-2 py-2 text-center text-[10px] text-emerald-700 sm:px-3 sm:text-xs dark:border-emerald-800/80 dark:text-emerald-300">
+                                                        Σ
+                                                    </TableCell>
+                                                    {visibleCols.map(([k]) => (
+                                                        <TableCell
+                                                            key={k as string}
+                                                            className="px-2 py-2 text-[10px] whitespace-nowrap sm:px-3 sm:text-xs"
+                                                        >
+                                                            {k === 'valor_var' ? (
+                                                                <span className="text-[11px] font-extrabold" style={{ color: COLOR_SUCCESS }}>
+                                                                    {formatCurrency(totalGanado)}
+                                                                </span>
+                                                            ) : k === 'nombre_completo' ? (
+                                                                <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                                                    {rows.length} registros
+                                                                </span>
+                                                            ) : null}
+                                                        </TableCell>
+                                                    ))}
+                                                    <TableCell className="w-10 px-2 py-2" />
+                                                </TableRow>
+                                            );
+                                        })()}
+                                </TableBody>
+                            </Table>
+                            <SharedTableFooter>
+                                <div>
+                                    Pág {data?.current_page} · Total {data?.total} registros
                                 </div>
-                            </div>
-                        </section>
+                                <div className="flex flex-wrap gap-1">
+                                    {(data?.links || []).slice(1, -1).map((l, i) => (
+                                        <Link
+                                            key={i}
+                                            href={l.url || '#'}
+                                            className={`rounded-md border px-2.5 py-1 text-[11px] ${l.active ? 'border-transparent text-white' : 'bg-card border-sidebar-border/70 dark:border-sidebar-border hover:bg-muted/60'} ${!l.url ? 'pointer-events-none opacity-40' : ''}`}
+                                            preserveState
+                                            preserveScroll
+                                            style={l.active ? { background: COLOR_MODULO } : {}}
+                                        >
+                                            {l.label.replace(/&laquo;|&raquo;/g, '')}
+                                        </Link>
+                                    ))}
+                                </div>
+                            </SharedTableFooter>
+                        </SharedTableCard>
                     </div>
 
                     {/* FOOTER */}
-                    <footer className="text-[10px] text-muted-foreground space-y-1 pt-2 border-t border-sidebar-border/70 dark:border-sidebar-border">
-                        <div><b className="text-muted-foreground">Fuente</b> · Tabla compensaciones_variables_diarias — generada desde Eventos de Tripulación.</div>
-                        <div><b className="text-muted-foreground">Cálculo</b> · Valor x Día = valor_cvd del cargo ÷ 26 · % ganado: 100% si rechazos {'<'} 2,0% · 80% si {'<'} 2,4% · 0% si ≥ 2,4% · Valor Perdido = Valor x Día − Valor Variable.</div>
-                        <div><b className="text-muted-foreground">Alcance</b> · {totalRegistros.toLocaleString()} registros · {colsUnicos} colaboradores · {vehUnicos} vehículos</div>
+                    <footer className="text-muted-foreground border-sidebar-border/70 dark:border-sidebar-border space-y-1 border-t pt-2 text-[10px]">
+                        <div>
+                            <b className="text-muted-foreground">Fuente</b> · Tabla compensaciones_variables_diarias — generada desde Eventos de
+                            Tripulación.
+                        </div>
+                        <div>
+                            <b className="text-muted-foreground">Cálculo</b> · Valor x Día = valor_cvd del cargo ÷ 26 · % ganado: 100% si rechazos{' '}
+                            {'<'} 2,0% · 80% si {'<'} 2,4% · 0% si ≥ 2,4% · Valor Perdido = Valor x Día − Valor Variable.
+                        </div>
+                        <div>
+                            <b className="text-muted-foreground">Alcance</b> · {totalRegistros.toLocaleString()} registros · {colsUnicos}{' '}
+                            colaboradores · {vehUnicos} vehículos
+                        </div>
                         <div className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full inline-block animate-pulse" style={{ background: COLOR_MODULO }} />
+                            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: COLOR_MODULO }} />
                             Recalculable manualmente con el botón <b>"Calcular desde Eventos"</b>
                         </div>
                     </footer>
-
                 </div>
             </div>
 
             {/* Dialog Columnas */}
             <Dialog open={colsModalOpen} onOpenChange={setColsModalOpen}>
                 <DialogContent className="sm:max-w-md">
-                    <DialogHeader><DialogTitle className="text-sm font-bold">Personalizar Columnas</DialogTitle></DialogHeader>
-                    <div className="grid grid-cols-2 gap-2 max-h-[60vh] overflow-y-auto py-2">
+                    <DialogHeader>
+                        <DialogTitle className="text-sm font-bold">Personalizar Columnas</DialogTitle>
+                    </DialogHeader>
+                    <div className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto py-2">
                         {COLUMNAS.map(([k, label]) => (
-                            <label key={k as string} className="flex items-center gap-2 text-xs cursor-pointer hover:bg-muted/60 rounded px-2 py-1">
-                                <input type="checkbox" checked={!hiddenCols.has(k as string)} onChange={() => toggleCol(k as string)}
-                                    className="rounded border-input" style={{ accentColor: COLOR_MODULO }} />
+                            <label key={k as string} className="hover:bg-muted/60 flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={!hiddenCols.has(k as string)}
+                                    onChange={() => toggleCol(k as string)}
+                                    className="border-input rounded"
+                                    style={{ accentColor: COLOR_MODULO }}
+                                />
                                 <span>{label}</span>
                             </label>
                         ))}
                     </div>
-                    <DialogFooter><DialogClose asChild><Button variant="outline" size="sm">Cerrar</Button></DialogClose></DialogFooter>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button variant="outline" size="sm">
+                                Cerrar
+                            </Button>
+                        </DialogClose>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 
@@ -1381,7 +1516,7 @@ export default function CompensacionVariableDiariaIndex() {
             <Dialog open={calcularModalOpen} onOpenChange={setCalcularModalOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-sm font-bold flex items-center gap-2">
+                        <DialogTitle className="flex items-center gap-2 text-sm font-bold">
                             <RefreshCw className="size-4" style={{ color: COLOR_MODULO }} />
                             Calcular Compensación Variable Diaria
                         </DialogTitle>
@@ -1389,45 +1524,53 @@ export default function CompensacionVariableDiariaIndex() {
                     <div className="space-y-4 py-2">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
+                                <Label className="text-muted-foreground flex items-center gap-1 text-[11px] font-bold">
                                     <Calendar className="h-3 w-3 shrink-0" style={{ color: COLOR_MODULO }} />
                                     Mes
                                 </Label>
                                 <select
                                     value={calcularForm.mes}
                                     onChange={(e) => setCalcularForm({ ...calcularForm, mes: Number(e.target.value) })}
-                                    className="h-9 w-full rounded-lg border border-sidebar-border/70 dark:border-sidebar-border bg-card px-2 text-xs focus:ring-1 focus:outline-none"
-                                    style={{ '--tw-ring-color': COLOR_MODULO } as React.CSSProperties}>
+                                    className="border-sidebar-border/70 dark:border-sidebar-border bg-card h-9 w-full rounded-lg border px-2 text-xs focus:ring-1 focus:outline-none"
+                                    style={{ '--tw-ring-color': COLOR_MODULO } as React.CSSProperties}
+                                >
                                     {Object.entries(MESES_ES).map(([num, nombre]) => (
-                                        <option key={num} value={Number(num)}>{nombre}</option>
+                                        <option key={num} value={Number(num)}>
+                                            {nombre}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
                             <div className="grid gap-1">
-                                <Label className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
+                                <Label className="text-muted-foreground flex items-center gap-1 text-[11px] font-bold">
                                     <CalendarDays className="h-3 w-3 shrink-0" style={{ color: COLOR_MODULO }} />
                                     Año
                                 </Label>
                                 <select
                                     value={calcularForm.anio}
                                     onChange={(e) => setCalcularForm({ ...calcularForm, anio: Number(e.target.value) })}
-                                    className="h-9 w-full rounded-lg border border-sidebar-border/70 dark:border-sidebar-border bg-card px-2 text-xs focus:ring-1 focus:outline-none"
-                                    style={{ '--tw-ring-color': COLOR_MODULO } as React.CSSProperties}>
+                                    className="border-sidebar-border/70 dark:border-sidebar-border bg-card h-9 w-full rounded-lg border px-2 text-xs focus:ring-1 focus:outline-none"
+                                    style={{ '--tw-ring-color': COLOR_MODULO } as React.CSSProperties}
+                                >
                                     {aniosDisponibles.map((y) => (
-                                        <option key={y} value={y}>{y}</option>
+                                        <option key={y} value={y}>
+                                            {y}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
                         </div>
 
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-muted-foreground text-xs">
                             El sistema calculará automáticamente la compensación variable diaria para{' '}
-                            <strong style={{ color: COLOR_MODULO }}>{periodoSeleccionado}</strong>,
-                            usando los datos de <strong>Eventos de Tripulación</strong> del período seleccionado.
+                            <strong style={{ color: COLOR_MODULO }}>{periodoSeleccionado}</strong>, usando los datos de{' '}
+                            <strong>Eventos de Tripulación</strong> del período seleccionado.
                         </p>
 
-                        <div className="rounded-xl p-3 text-[11px] space-y-1 border"
-                            style={{ background: `${COLOR_MODULO}0d`, borderColor: `${COLOR_MODULO}33`, color: COLOR_MODULO }}>
+                        <div
+                            className="space-y-1 rounded-xl border p-3 text-[11px]"
+                            style={{ background: `${COLOR_MODULO}0d`, borderColor: `${COLOR_MODULO}33`, color: COLOR_MODULO }}
+                        >
                             <p className="font-semibold">El sistema calculará automáticamente:</p>
                             <p>· Valor del día (valor_cvd del cargo ÷ 26)</p>
                             <p>· 100% del valor si rechazos {'<'} 2,0%</p>
@@ -1438,12 +1581,23 @@ export default function CompensacionVariableDiariaIndex() {
                         </div>
                     </div>
                     <DialogFooter className="gap-2">
-                        <DialogClose asChild><Button type="button" variant="outline" size="sm">Cancelar</Button></DialogClose>
-                        <Button size="sm" style={{ backgroundColor: COLOR_MODULO }}
-                            onClick={handleCalcular} disabled={processingCalcular}>
-                            {processingCalcular
-                                ? <><LoaderCircle className="size-3.5 mr-1 animate-spin" />Calculando...</>
-                                : <><RefreshCw className="size-3.5 mr-1" />Calcular {periodoSeleccionado}</>}
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline" size="sm">
+                                Cancelar
+                            </Button>
+                        </DialogClose>
+                        <Button size="sm" style={{ backgroundColor: COLOR_MODULO }} onClick={handleCalcular} disabled={processingCalcular}>
+                            {processingCalcular ? (
+                                <>
+                                    <LoaderCircle className="mr-1 size-3.5 animate-spin" />
+                                    Calculando...
+                                </>
+                            ) : (
+                                <>
+                                    <RefreshCw className="mr-1 size-3.5" />
+                                    Calcular {periodoSeleccionado}
+                                </>
+                            )}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -1451,19 +1605,21 @@ export default function CompensacionVariableDiariaIndex() {
 
             {/* Sheet detalle */}
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                <SheetContent side="right" className="w-full sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl p-4 sm:p-6 overflow-y-auto">
-                    <SheetHeader className="pb-2 border-b border-sidebar-border/70 dark:border-sidebar-border">
-                        <SheetTitle className="text-base font-bold text-foreground">Detalle del Registro</SheetTitle>
+                <SheetContent side="right" className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6 md:max-w-2xl lg:max-w-3xl xl:max-w-4xl">
+                    <SheetHeader className="border-sidebar-border/70 dark:border-sidebar-border border-b pb-2">
+                        <SheetTitle className="text-foreground text-base font-bold">Detalle del Registro</SheetTitle>
                     </SheetHeader>
                     {selectedRow && (
                         <div className="mt-4 space-y-4">
-                            <div className="rounded-xl p-4 text-white shadow-md"
-                                style={{ backgroundImage: `linear-gradient(135deg, ${COLOR_MODULO}, ${COLOR_ROSE})` }}>
+                            <div
+                                className="rounded-xl p-4 text-white shadow-md"
+                                style={{ backgroundImage: `linear-gradient(135deg, ${COLOR_MODULO}, ${COLOR_ROSE})` }}
+                            >
                                 <div className="text-[10px] font-bold" style={{ color: '#ffffffcc' }}>
                                     {selectedRow.cargo || 'Cargo no especificado'}
                                 </div>
-                                <div className="text-lg sm:text-xl font-extrabold mt-0.5">{selectedRow.nombre_completo || '(Sin nombre)'}</div>
-                                <div className="mt-3 flex flex-wrap gap-2.5 sm:gap-4 text-[11px] font-medium" style={{ color: '#ffffffdd' }}>
+                                <div className="mt-0.5 text-lg font-extrabold sm:text-xl">{selectedRow.nombre_completo || '(Sin nombre)'}</div>
+                                <div className="mt-3 flex flex-wrap gap-2.5 text-[11px] font-medium sm:gap-4" style={{ color: '#ffffffdd' }}>
                                     <span className="flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5">
                                         <Calendar className="size-3" /> {formatDate(selectedRow.fecha)}
                                     </span>
@@ -1476,110 +1632,181 @@ export default function CompensacionVariableDiariaIndex() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                                <KpiCard label="Rechazos" value={`${selectedRow.rechazos || 0}%`} icon={AlertTriangle}
-                                    color={Number(selectedRow.rechazos || 0) >= 2.4 ? COLOR_CRITICAL : Number(selectedRow.rechazos || 0) >= 2.0 ? COLOR_WARNING : COLOR_SUCCESS} />
-                                <KpiCard label="Valor x Día" value={formatCurrency(Number(selectedRow.valor_x_dia) || 0)} icon={DollarSign} color={COLOR_CYAN} />
-                                <KpiCard label="Valor Variable" value={formatCurrency(Number(selectedRow.valor_var) || 0)} icon={TrendingUp} color={COLOR_SUCCESS} />
-                                <KpiCard label="Valor Perdido" value={formatCurrency(Number(selectedRow.valor_perdido) || 0)} icon={TrendingDown} color={COLOR_CRITICAL} />
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                                <KpiCard
+                                    label="Rechazos"
+                                    value={`${selectedRow.rechazos || 0}%`}
+                                    icon={AlertTriangle}
+                                    color={
+                                        Number(selectedRow.rechazos || 0) >= 2.4
+                                            ? COLOR_CRITICAL
+                                            : Number(selectedRow.rechazos || 0) >= 2.0
+                                              ? COLOR_WARNING
+                                              : COLOR_SUCCESS
+                                    }
+                                />
+                                <KpiCard
+                                    label="Valor x Día"
+                                    value={formatCurrency(Number(selectedRow.valor_x_dia) || 0)}
+                                    icon={DollarSign}
+                                    color={COLOR_CYAN}
+                                />
+                                <KpiCard
+                                    label="Valor Variable"
+                                    value={formatCurrency(Number(selectedRow.valor_var) || 0)}
+                                    icon={TrendingUp}
+                                    color={COLOR_SUCCESS}
+                                />
+                                <KpiCard
+                                    label="Valor Perdido"
+                                    value={formatCurrency(Number(selectedRow.valor_perdido) || 0)}
+                                    icon={TrendingDown}
+                                    color={COLOR_CRITICAL}
+                                />
                                 <KpiCard label="% Variable" value={selectedRow.porcentaje_variable || '-'} icon={Users} color={COLOR_BLUE} />
                                 <KpiCard label="% No Cum" value={selectedRow.porcentaje_variable_no_cum || '-'} icon={Clock} color={COLOR_PURPLE} />
-                                <KpiCard label="% Ganado" value={formatCurrency(Number(selectedRow.cal_rechazos) || 0)} icon={DollarSign} color={COLOR_WARNING} />
-                                <KpiCard label="Meta 1 (100%)" value={formatCurrency(Number(selectedRow.meta_1) || 0)} icon={Target} color={COLOR_SUCCESS} sub="Si rechazos < 2,0%" />
-                                <KpiCard label="Meta 2 (80%)" value={formatCurrency(Number(selectedRow.meta_2) || 0)} icon={Target} color={COLOR_BLUE} sub="Si rechazos < 2,4%" />
+                                <KpiCard
+                                    label="% Ganado"
+                                    value={formatCurrency(Number(selectedRow.cal_rechazos) || 0)}
+                                    icon={DollarSign}
+                                    color={COLOR_WARNING}
+                                />
+                                <KpiCard
+                                    label="Meta 1 (100%)"
+                                    value={formatCurrency(Number(selectedRow.meta_1) || 0)}
+                                    icon={Target}
+                                    color={COLOR_SUCCESS}
+                                    sub="Si rechazos < 2,0%"
+                                />
+                                <KpiCard
+                                    label="Meta 2 (80%)"
+                                    value={formatCurrency(Number(selectedRow.meta_2) || 0)}
+                                    icon={Target}
+                                    color={COLOR_BLUE}
+                                    sub="Si rechazos < 2,4%"
+                                />
                             </div>
 
-                            {historialRow.length > 0 && (() => {
-                                const totalPages = Math.ceil(historialRow.length / HIST_PER_PAGE);
-                                const paginated = historialRow.slice((historialPag - 1) * HIST_PER_PAGE, historialPag * HIST_PER_PAGE);
-                                const totalValVar   = historialRow.reduce((s, h) => s + (Number(h.valor_var) || 0), 0);
-                                const totalValPerd  = historialRow.reduce((s, h) => s + (Number(h.valor_perdido) || 0), 0);
-                                const promRech      = historialRow.length > 0
-                                    ? (historialRow.reduce((s, h) => s + (Number(h.rechazos) || 0), 0) / historialRow.length)
-                                    : 0;
-                                return (
-                                    <div className="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border bg-card p-3 sm:p-4 shadow-sm">
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-[11px] font-bold text-muted-foreground">
-                                                Todos los registros {selectedRow?.anio ?? ''} — {historialRow.length} día{historialRow.length !== 1 ? 's' : ''}
-                                            </span>
-                                            <span className="text-[10px] text-muted-foreground">
-                                                Pág {historialPag}/{totalPages}
-                                            </span>
-                                        </div>
-                                        <div className="overflow-x-auto">
-                                            <Table className="w-full">
-                                                <TableHeader>
-                                                    <TableRow className="bg-muted/50">
-                                                        <TableHead className="px-2 py-1.5 text-[10px]">Fecha</TableHead>
-                                                        <TableHead className="px-2 py-1.5 text-[10px]">Placa</TableHead>
-                                                        <TableHead className="px-2 py-1.5 text-[10px]">Rechazos</TableHead>
-                                                        <TableHead className="px-2 py-1.5 text-[10px]">Valor Var</TableHead>
-                                                        <TableHead className="px-2 py-1.5 text-[10px]">% Var</TableHead>
-                                                    </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    {paginated.map(h => (
-                                                        <TableRow key={h.id} className="hover:bg-muted/60">
-                                                            <TableCell className="px-2 py-1.5 text-[11px]">{formatDate(h.fecha)}</TableCell>
-                                                            <TableCell className="px-2 py-1.5 text-[11px]">{h.placa || '-'}</TableCell>
-                                                            <TableCell className="px-2 py-1.5 text-[11px] font-semibold"
-                                                                style={{ color: Number(h.rechazos || 0) >= 2.4 ? COLOR_CRITICAL : Number(h.rechazos || 0) >= 2.0 ? COLOR_WARNING : COLOR_SUCCESS }}>
-                                                                {h.rechazos !== null && h.rechazos !== undefined ? `${h.rechazos}%` : '-'}
-                                                            </TableCell>
-                                                            <TableCell className="px-2 py-1.5 text-[11px]">{formatCurrency(Number(h.valor_var) || 0)}</TableCell>
-                                                            <TableCell className="px-2 py-1.5 text-[11px]">{h.porcentaje_variable || '-'}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                </TableBody>
-                                                {/* Fila de totales */}
-                                                <tfoot>
-                                                    <tr className="border-t-2 bg-muted/40 font-bold">
-                                                        <td className="px-2 py-2 text-[10px] font-bold text-muted-foreground" colSpan={2}>
-                                                            TOTAL {historialRow.length} días
-                                                        </td>
-                                                        <td className="px-2 py-2 text-[11px] font-bold"
-                                                            style={{ color: promRech >= 2.4 ? COLOR_CRITICAL : promRech >= 2.0 ? COLOR_WARNING : COLOR_SUCCESS }}>
-                                                            {promRech.toFixed(2)}% prom
-                                                        </td>
-                                                        <td className="px-2 py-2 text-[11px] font-bold" style={{ color: COLOR_SUCCESS }}>
-                                                            {formatCurrency(totalValVar)}
-                                                        </td>
-                                                        <td className="px-2 py-2 text-[11px] font-bold" style={{ color: COLOR_CRITICAL }}>
-                                                            {formatCurrency(totalValPerd)} perd
-                                                        </td>
-                                                    </tr>
-                                                </tfoot>
-                                            </Table>
-                                        </div>
-                                        {/* Paginación */}
-                                        {totalPages > 1 && (
-                                            <div className="flex items-center justify-center gap-1 mt-3">
-                                                <button
-                                                    onClick={() => setHistorialPag(p => Math.max(1, p - 1))}
-                                                    disabled={historialPag === 1}
-                                                    className="px-2.5 py-1 rounded-md border text-[10px] bg-card hover:bg-muted/60 disabled:opacity-40">
-                                                    ‹
-                                                </button>
-                                                {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                                                    <button key={p}
-                                                        onClick={() => setHistorialPag(p)}
-                                                        className={`px-2.5 py-1 rounded-md border text-[10px] ${p === historialPag ? 'text-white border-transparent' : 'bg-card hover:bg-muted/60'}`}
-                                                        style={p === historialPag ? { background: COLOR_MODULO } : {}}>
-                                                        {p}
-                                                    </button>
-                                                ))}
-                                                <button
-                                                    onClick={() => setHistorialPag(p => Math.min(totalPages, p + 1))}
-                                                    disabled={historialPag === totalPages}
-                                                    className="px-2.5 py-1 rounded-md border text-[10px] bg-card hover:bg-muted/60 disabled:opacity-40">
-                                                    ›
-                                                </button>
+                            {historialRow.length > 0 &&
+                                (() => {
+                                    const totalPages = Math.ceil(historialRow.length / HIST_PER_PAGE);
+                                    const paginated = historialRow.slice((historialPag - 1) * HIST_PER_PAGE, historialPag * HIST_PER_PAGE);
+                                    const totalValVar = historialRow.reduce((s, h) => s + (Number(h.valor_var) || 0), 0);
+                                    const totalValPerd = historialRow.reduce((s, h) => s + (Number(h.valor_perdido) || 0), 0);
+                                    const promRech =
+                                        historialRow.length > 0
+                                            ? historialRow.reduce((s, h) => s + (Number(h.rechazos) || 0), 0) / historialRow.length
+                                            : 0;
+                                    return (
+                                        <div className="border-sidebar-border/70 dark:border-sidebar-border bg-card shared-card rounded-xl border p-3 shadow-sm sm:p-4">
+                                            <div className="mb-3 flex items-center justify-between">
+                                                <span className="text-muted-foreground text-[11px] font-bold">
+                                                    Todos los registros {selectedRow?.anio ?? ''} — {historialRow.length} día
+                                                    {historialRow.length !== 1 ? 's' : ''}
+                                                </span>
+                                                <span className="text-muted-foreground text-[10px]">
+                                                    Pág {historialPag}/{totalPages}
+                                                </span>
                                             </div>
-                                        )}
-                                    </div>
-                                );
-                            })()}
+                                            <div className="overflow-x-auto">
+                                                <Table className="w-full">
+                                                    <TableHeader>
+                                                        <TableRow className="bg-muted/50">
+                                                            <TableHead className="px-2 py-1.5 text-[10px]">Fecha</TableHead>
+                                                            <TableHead className="px-2 py-1.5 text-[10px]">Placa</TableHead>
+                                                            <TableHead className="px-2 py-1.5 text-[10px]">Rechazos</TableHead>
+                                                            <TableHead className="px-2 py-1.5 text-[10px]">Valor Var</TableHead>
+                                                            <TableHead className="px-2 py-1.5 text-[10px]">% Var</TableHead>
+                                                        </TableRow>
+                                                    </TableHeader>
+                                                    <TableBody>
+                                                        {paginated.map((h) => (
+                                                            <TableRow key={h.id} className="hover:bg-muted/60">
+                                                                <TableCell className="px-2 py-1.5 text-[11px]">{formatDate(h.fecha)}</TableCell>
+                                                                <TableCell className="px-2 py-1.5 text-[11px]">{h.placa || '-'}</TableCell>
+                                                                <TableCell
+                                                                    className="px-2 py-1.5 text-[11px] font-semibold"
+                                                                    style={{
+                                                                        color:
+                                                                            Number(h.rechazos || 0) >= 2.4
+                                                                                ? COLOR_CRITICAL
+                                                                                : Number(h.rechazos || 0) >= 2.0
+                                                                                  ? COLOR_WARNING
+                                                                                  : COLOR_SUCCESS,
+                                                                    }}
+                                                                >
+                                                                    {h.rechazos !== null && h.rechazos !== undefined ? `${h.rechazos}%` : '-'}
+                                                                </TableCell>
+                                                                <TableCell className="px-2 py-1.5 text-[11px]">
+                                                                    {formatCurrency(Number(h.valor_var) || 0)}
+                                                                </TableCell>
+                                                                <TableCell className="px-2 py-1.5 text-[11px]">
+                                                                    {h.porcentaje_variable || '-'}
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        ))}
+                                                    </TableBody>
+                                                    {/* Fila de totales */}
+                                                    <tfoot>
+                                                        <tr className="bg-muted/40 border-t-2 font-bold">
+                                                            <td className="text-muted-foreground px-2 py-2 text-[10px] font-bold" colSpan={2}>
+                                                                TOTAL {historialRow.length} días
+                                                            </td>
+                                                            <td
+                                                                className="px-2 py-2 text-[11px] font-bold"
+                                                                style={{
+                                                                    color:
+                                                                        promRech >= 2.4
+                                                                            ? COLOR_CRITICAL
+                                                                            : promRech >= 2.0
+                                                                              ? COLOR_WARNING
+                                                                              : COLOR_SUCCESS,
+                                                                }}
+                                                            >
+                                                                {promRech.toFixed(2)}% prom
+                                                            </td>
+                                                            <td className="px-2 py-2 text-[11px] font-bold" style={{ color: COLOR_SUCCESS }}>
+                                                                {formatCurrency(totalValVar)}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-[11px] font-bold" style={{ color: COLOR_CRITICAL }}>
+                                                                {formatCurrency(totalValPerd)} perd
+                                                            </td>
+                                                        </tr>
+                                                    </tfoot>
+                                                </Table>
+                                            </div>
+                                            {/* Paginación */}
+                                            {totalPages > 1 && (
+                                                <div className="mt-3 flex items-center justify-center gap-1">
+                                                    <button
+                                                        onClick={() => setHistorialPag((p) => Math.max(1, p - 1))}
+                                                        disabled={historialPag === 1}
+                                                        className="bg-card hover:bg-muted/60 rounded-md border px-2.5 py-1 text-[10px] disabled:opacity-40"
+                                                    >
+                                                        ‹
+                                                    </button>
+                                                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                                                        <button
+                                                            key={p}
+                                                            onClick={() => setHistorialPag(p)}
+                                                            className={`rounded-md border px-2.5 py-1 text-[10px] ${p === historialPag ? 'border-transparent text-white' : 'bg-card hover:bg-muted/60'}`}
+                                                            style={p === historialPag ? { background: COLOR_MODULO } : {}}
+                                                        >
+                                                            {p}
+                                                        </button>
+                                                    ))}
+                                                    <button
+                                                        onClick={() => setHistorialPag((p) => Math.min(totalPages, p + 1))}
+                                                        disabled={historialPag === totalPages}
+                                                        className="bg-card hover:bg-muted/60 rounded-md border px-2.5 py-1 text-[10px] disabled:opacity-40"
+                                                    >
+                                                        ›
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                         </div>
                     )}
                 </SheetContent>

@@ -381,7 +381,7 @@ export default function ColaboradorDashboard({
                             </div>
                         )}
                         <div>
-                            <h1 className="text-2xl font-semibold tracking-tight">
+                            <h1 className="text-2xl font-semibold tracking-tight shared-card page-title-card px-8 py-6">
                                 Bienvenido, <ShinyText color="#3F7A22">{colaborador.nombre_completo}</ShinyText>
                             </h1>
                             <p className="text-muted-foreground">

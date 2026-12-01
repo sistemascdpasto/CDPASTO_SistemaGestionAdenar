@@ -545,7 +545,7 @@ class SeguimientoPruebasController extends Controller
                 'codigo_qr_skap'            => $colaborador->codigo_qr_skap,
                 'nombre_completo'           => $colaborador->nombre_completo,
                 'cargo'                     => $colaborador->cargo ?? 'Sin cargo',
-                'area'                      => $colaborador->area ?? 'Operativa',
+                'area'                      => $colaborador->area ?? 'OPERATIVA',
                 'imagen'                    => $colaborador->imagen,
                 'fecha_ingreso'             => $fechaIngreso?->format('d/m/Y') ?? 'N/R',
                 'antiguedad_texto'          => $antiguedadTexto,

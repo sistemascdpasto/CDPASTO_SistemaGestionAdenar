@@ -38,7 +38,7 @@ export default function EditRevisionCausal({ causal }: { causal: EditableCausal 
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Editar ${causal.nombre}`} />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title={`Editar causal ${causal.nombre}`} description="Actualiza los datos de la causal." />
+                <HeadingSmall title={`Editar causal ${causal.nombre}`} description="Actualiza los datos de la causal." pageTitle />
 
                 <form onSubmit={submit} className="w-full min-w-0 space-y-6">
                     <CausalFormFields data={data} setData={setData} errors={errors} processing={processing} />

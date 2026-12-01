@@ -24,7 +24,7 @@ function KpiCard({ label, value, sub, icon: Icon, color }: {
     label: string; value: string | number; sub?: string; icon: React.ElementType; color: string;
 }) {
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 flex flex-col gap-1.5">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 flex flex-col gap-1.5 shared-card">
             <div className="flex items-start justify-between gap-2">
                 <p className="text-[10px] font-semibold text-muted-foreground">{label}</p>
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -52,7 +52,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
 
                 {/* Título */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
                             Dashboard — Novedades a Taller
@@ -76,7 +76,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                 </div>
 
                 {/* Filtro de fechas */}
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border px-4 py-3">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border px-4 py-3 shared-card">
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Desde</Label>
@@ -107,7 +107,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                     <KpiCard label="Tiempo prom. solución" value={`${kpis.tiempo_promedio} días`} sub="Rápido: 0–2 días"     icon={Timer}  color="#15803d" />
                     <KpiCard label="Actas cerradas"        value={kpis.actas_cerradas}             sub={`${kpis.actas_creadas} creadas`} icon={CheckCircle2} color="#0891b2" />
                     <KpiCard label="Novedades vencidas"    value={kpis.vencidas}                   sub="Requieren atención"  icon={Clock}  color={kpis.vencidas > 0 ? '#dc2626' : '#15803d'} />
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 shared-card">
                         <p className="text-[10px] font-semibold text-muted-foreground mb-1">Taller con mejor tiempo</p>
                         {kpis.taller_mejor ? (
                             <>
@@ -127,7 +127,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                 <div className="grid gap-5 lg:grid-cols-2">
 
                     {/* Novedades por mes */}
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5 shared-card">
                         <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground"><CalendarDays className="size-4" /> Novedades por mes</p>
                         {novedades_por_mes.length > 0 ? (
                             <ResponsiveContainer width="100%" height={200}>
@@ -143,7 +143,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                     </div>
 
                     {/* Novedades por tipo */}
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5 shared-card">
                         <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground"><Wrench className="size-4" /> Novedades por tipo</p>
                         {novedades_por_tipo.length > 0 ? (
                             <div className="flex items-center gap-4">
@@ -173,7 +173,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
 
                 {/* Vehículos con más novedades */}
                 {vehiculos_mas_novedades.length > 0 && (
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                         <div className="border-b border-sidebar-border/70 px-5 py-3 dark:border-sidebar-border">
                             <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Truck className="size-4" /> Vehículos con más novedades</p>
                         </div>

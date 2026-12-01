@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreGeovictoriaAsistenciasRequest;
+use App\Models\Gente\Cargo;
 use App\Models\GeovictoriaAsistencia;
 use App\Services\Seguridad\ColaboradorCatalogoService;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,7 @@ class GeovictoriaAsistenciaController extends Controller
             'fecha' => $registro['fecha'],
             'apellidos' => $registro['apellidos'] ?? null,
             'nombres' => $registro['nombres'] ?? null,
-            'cargo' => $registro['cargo'] ?? null,
+            'cargo' => Cargo::nombreCanonico($registro['cargo'] ?? null),
             'grupo' => $registro['grupo'] ?? null,
             'permiso' => $registro['permiso'] ?? null,
             'turno' => $registro['turno'] ?? null,
@@ -59,7 +60,7 @@ class GeovictoriaAsistenciaController extends Controller
             ]
         );
 
-        $catalogos->sincronizarCargosGeovictoria(array_column($registros, 'cargo'));
+        $catalogos->sincronizarCargosCatalogo(array_column($filas, 'cargo'));
 
         return response()->json(['procesados' => count($filas)], 201);
     }

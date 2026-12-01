@@ -73,13 +73,13 @@ export default function DispositivosIndex({ dispositivos, filters }: { dispositi
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Dispositivos" />
             <div className="flex h-full flex-1 flex-col gap-6 px-4 pb-10 sm:px-6">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="shared-card page-title-card px-8 py-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2.5">
                         <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-green-700">
                             <AlertTriangle className="size-4 text-white" />
                         </div>
                         <div>
-                            <p className="text-sm font-semibold text-foreground">Dispositivos</p>
+                            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Dispositivos</h1>
                             <p className="text-xs text-muted-foreground">Administra los alcoholímetros disponibles para las pruebas.</p>
                         </div>
                     </div>
@@ -98,7 +98,7 @@ export default function DispositivosIndex({ dispositivos, filters }: { dispositi
                     </Button>
                 </form>
 
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card">
                     <Table>
                         <TableHeader>
                             <TableRow>

@@ -285,7 +285,7 @@ export default function PruebasIndex({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Pruebas de Alcoholemia" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between shared-card page-title-card px-8 py-6">
                     <h1 className="text-3xl font-bold tracking-tight text-foreground">Pruebas de Alcoholemia</h1>
                     <div className="flex flex-wrap gap-2">
                         <Button type="button" variant="outline" asChild>

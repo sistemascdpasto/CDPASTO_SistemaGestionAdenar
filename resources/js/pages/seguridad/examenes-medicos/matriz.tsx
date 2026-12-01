@@ -77,7 +77,7 @@ export default function MatrizCargoExamen({
                 <HeadingSmall
                     title="Matriz Cargo-Examen"
                     description="Define qué exámenes le corresponden a cada cargo, según el tipo de evaluación."
-                />
+                 pageTitle />
 
                 <div className="flex flex-wrap gap-2">
                     <Select value={filtros.cargo || undefined} onValueChange={(v) => cambiarFiltro({ cargo: v })}>

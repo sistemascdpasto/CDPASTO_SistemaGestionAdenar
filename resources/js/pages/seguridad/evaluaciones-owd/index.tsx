@@ -141,7 +141,7 @@ export default function EvaluacionesOwdIndex({
                     <HeadingSmall
                         title="Evaluaciones OWD"
                         description="Observaciones de trabajo seguro importadas desde Excel, una fila por pregunta evaluada."
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" asChild>
                             <a href={exportUrl('seguridad.evaluaciones-owd.exportar')}>

@@ -54,7 +54,7 @@ function Campo({ label, required, error, children }: {
 
 function SeccionCard({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
             <div className="border-b border-sidebar-border/70 px-5 py-3.5 dark:border-sidebar-border">
                 <p className="text-sm font-semibold text-foreground">{title}</p>
             </div>
@@ -290,7 +290,7 @@ export default function ActasTallerShow({ acta, vehiculos }: Props) {
                     )}
 
                     {/* Cabecera */}
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                         <div>
                             <div className="flex items-center gap-2">
                                 <h1 className="text-2xl font-bold text-foreground">Acta {acta.numero_acta}</h1>

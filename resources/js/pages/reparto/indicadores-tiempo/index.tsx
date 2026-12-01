@@ -146,7 +146,7 @@ function Spark({ data, color = '#22c55e', h = 32, w = 100 }: { data: number[]; c
 function KpiCard({ label, value, sub, icon: Icon, color, spark, sparkColor }:
     { label: string; value: string; sub?: string; icon: React.ElementType; color: string; spark?: number[]; sparkColor?: string }) {
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2 shared-card">
             <div className="flex items-start justify-between">
                 <p className="text-[11px] font-semibold text-muted-foreground leading-tight">{label}</p>
                 <Icon className="h-4 w-4 shrink-0" style={{ color }} />
@@ -623,7 +623,7 @@ export default function IndicadoresTiempoIndex({
                 <div className="space-y-6 p-4 md:p-6 max-w-[1400px] mx-auto">
 
                     {/* ── HERO / ENCABEZADO ─────────────────────────────────── */}
-                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-6 py-5">
+                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-6 py-5 shared-card page-title-card px-8 py-6">
                         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
 
                             {/* Izquierda: pregunta + KPI grande */}
@@ -699,7 +699,7 @@ export default function IndicadoresTiempoIndex({
                     </div>
 
                     {/* ── FILTROS ────────────────────────────────────────────── */}
-                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-5 py-4">
+                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-5 py-4 shared-card">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                             <div className="grid gap-1">
                                 <Label className="text-[10px] font-bold text-muted-foreground">
@@ -779,7 +779,7 @@ export default function IndicadoresTiempoIndex({
                                     <span className="text-[10px] font-bold bg-foreground text-background px-2 py-0.5 rounded-full">01</span>
                                     <h2 className="text-sm font-bold text-foreground">El promedio esconde dos mundos</h2>
                                 </div>
-                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                     <h3 className="text-xs font-bold text-muted-foreground mb-1 flex items-center gap-1.5">
                                         <Target className="h-4 w-4 text-purple-500" />
                                         ¿Cuánto pesa cada nivel?
@@ -816,7 +816,7 @@ export default function IndicadoresTiempoIndex({
                                 </div>
                                 <div className="space-y-4">
                                     {/* Diario — ancho completo */}
-                                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                         <div className="flex items-center justify-between mb-1">
                                             <h3 className="text-xs font-bold text-muted-foreground flex items-center gap-1.5">
                                                 <Calendar className="h-4 w-4 text-green-500" />
@@ -839,7 +839,7 @@ export default function IndicadoresTiempoIndex({
                                     </div>
 
                                     {/* DOW — ancho completo debajo */}
-                                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                         <h3 className="text-xs font-bold text-muted-foreground mb-1 flex items-center gap-1.5">
                                             <Clock className="h-4 w-4 text-blue-500" />
                                             Patrón por día de la semana
@@ -858,7 +858,7 @@ export default function IndicadoresTiempoIndex({
                         <div className="xl:col-span-1 space-y-3">
 
                             {/* S03 — Nombres concretos (acordeón) */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button
                                     onClick={() => setShowRanking(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors"
@@ -893,7 +893,7 @@ export default function IndicadoresTiempoIndex({
                             </div>
 
                             {/* Comparación entre cargos (siempre visible, colapsable) */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button
                                     onClick={() => setShowCargos(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors"
@@ -917,7 +917,7 @@ export default function IndicadoresTiempoIndex({
                             </div>
 
                             {/* S04 — El detalle: heatmap */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button
                                     onClick={() => setShowHeatmap(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors"
@@ -987,7 +987,7 @@ export default function IndicadoresTiempoIndex({
                             </div>
 
                             {/* S04 — Adherencia por vehículo */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button
                                     onClick={() => setShowPlacas(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors"

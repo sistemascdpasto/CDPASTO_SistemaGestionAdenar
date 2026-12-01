@@ -96,7 +96,7 @@ export default function EvaluacionOwdShow({ evaluacionOwd }: { evaluacionOwd: Ev
                     <HeadingSmall
                         title={`Evaluación OWD — ${nombreEvaluado ?? '—'}`}
                         description={evaluacionOwd.fecha_evaluacion ? new Date(evaluacionOwd.fecha_evaluacion).toLocaleString() : '—'}
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Badge>{evaluacionOwd.preguntas_ok} OK</Badge>
                         {evaluacionOwd.preguntas_no_ok > 0 && <Badge variant="destructive">{evaluacionOwd.preguntas_no_ok} No OK</Badge>}

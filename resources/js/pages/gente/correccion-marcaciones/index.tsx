@@ -322,7 +322,7 @@ export default function CorreccionMarcacionesIndex() {
                     <HeadingSmall
                         title="Corrección de Marcaciones"
                         description="Carga masiva de novedades de marcación (Entrada/Salida). Las identificaciones se validan contra la tabla de colaboradores y se traen Nombre y Cargo automáticamente."
-                    />
+                     pageTitle />
                     <div className="flex flex-wrap gap-2">
                         <input
                             ref={fileInputRef}

@@ -165,7 +165,7 @@ export default function SimitConsultasIndex({
                     <HeadingSmall
                         title="Consultas SIMIT"
                         description="Comparendos por placa, capturados automáticamente cada día."
-                    />
+                     pageTitle />
                     <div className="flex rounded-md border border-sidebar-border/70 p-1">
                         <Button type="button" variant={vista === 'actual' ? 'default' : 'ghost'} size="sm" onClick={() => setVista('actual')}>
                             Estado actual

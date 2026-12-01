@@ -64,7 +64,7 @@ export default function RutasCriticasIndex({
                 <HeadingSmall
                     title="Mapa de Rutas Críticas"
                     description="Tráfico en vivo, accidentes, baches, derrumbes y demás incidentes reportados por la comunidad de Waze, junto con reportes oficiales de vías afectadas en el departamento de Nariño."
-                />
+                 pageTitle />
 
                 <Card className="overflow-hidden border-sidebar-border/70 dark:border-sidebar-border">
                     <CardContent className="p-0">

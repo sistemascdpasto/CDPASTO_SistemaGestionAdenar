@@ -14,7 +14,7 @@ export default function FlotaAlertasIndex({ alertas, filters }: { alertas: Alert
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Alertas" />
-            <HeadingSmall title="Alertas" description="Vencimientos de SOAT, tecnomecánica y demás avisos del pilar Flota." />
+            <HeadingSmall title="Alertas" description="Vencimientos de SOAT, tecnomecánica y demás avisos del pilar Flota." pageTitle />
             <AlertasIndex
                 routeIndex="flota.alertas.index"
                 routeAtender="flota.alertas.atender"

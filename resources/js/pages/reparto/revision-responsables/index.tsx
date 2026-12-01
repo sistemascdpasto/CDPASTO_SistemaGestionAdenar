@@ -38,7 +38,7 @@ export default function RevisionResponsablesIndex({ responsables }: { responsabl
                     <HeadingSmall
                         title="Responsables de la Ruleta"
                         description="Colaboradores que participan en el sorteo de responsable de la Revisión Aleatoria."
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" asChild>
                             <Link href={route('reparto.revision-aleatoria.index')}>

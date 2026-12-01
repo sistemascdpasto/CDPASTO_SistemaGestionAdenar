@@ -36,7 +36,7 @@ export default function EncuestaMorbilidadHistorial({ encuestas }: { encuestas: 
             <Head title="Mi historial — Encuesta de Morbilidad" />
             <div className="mx-auto flex h-full w-full max-w-3xl flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Mi historial" description="Tus encuestas de morbilidad sentida, completadas o en borrador." />
+                    <HeadingSmall title="Mi historial" description="Tus encuestas de morbilidad sentida, completadas o en borrador." pageTitle />
                     <Button size="sm" asChild>
                         <Link href={route('portal.encuesta-morbilidad')}>Responder encuesta</Link>
                     </Button>

@@ -111,7 +111,7 @@ export default function VehiculoShow({ vehiculo }: { vehiculo: VehiculoDetalle }
                             <HeadingSmall
                                 title={vehiculo.placa}
                                 description={[vehiculo.truck_type, vehiculo.modelo].filter(Boolean).join(' · ') || 'Sin datos adicionales'}
-                            />
+                             pageTitle />
                             <div className="flex flex-wrap gap-1.5">
                                 {vehiculo.capacidad_pallets !== null && <Badge variant="secondary">{vehiculo.capacidad_pallets} pallets</Badge>}
                                 {vehiculo.capacidad_carga_kg !== null && (

@@ -33,7 +33,7 @@ export default function RoleDashboard({ modules: accessibleSlugs, resumen }: { m
             <Head title="Dashboard" />
             <div className="flex h-full flex-1 flex-col gap-8 rounded-xl p-4">
                 <Reveal>
-                    <h1 className="text-2xl font-semibold tracking-tight">
+                    <h1 className="text-2xl font-semibold tracking-tight shared-card page-title-card px-8 py-6">
                         Bienvenido, <ShinyText color={accessibleModules[0]?.accent ?? '#3F7A22'}>{auth.user.name}</ShinyText>
                     </h1>
                     <p className="text-muted-foreground">Nos alegra verte de nuevo. Este es el resumen de tu trabajo.</p>

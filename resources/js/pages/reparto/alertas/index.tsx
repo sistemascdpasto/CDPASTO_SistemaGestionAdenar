@@ -14,7 +14,7 @@ export default function RepartoAlertasIndex({ alertas, filters }: { alertas: Ale
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Alertas" />
-            <HeadingSmall title="Alertas" description="Vehículos detenidos y demás avisos del pilar Reparto." />
+            <HeadingSmall title="Alertas" description="Vehículos detenidos y demás avisos del pilar Reparto." pageTitle />
             <AlertasIndex
                 routeIndex="reparto.alertas.index"
                 routeAtender="reparto.alertas.atender"

@@ -377,7 +377,7 @@ export default function GeovictoriaAsistenciaIndex({
                     <HeadingSmall
                         title="Asistencia GeoVictoria"
                         description="Exceso de jornada y descanso no efectivo, calculados automáticamente cada día."
-                    />
+                     pageTitle />
                     <div className="flex rounded-md border border-sidebar-border/70 p-1">
                         <Button type="button" variant={vista === 'hoy' ? 'default' : 'ghost'} size="sm" onClick={() => setVista('hoy')}>
                             Hoy

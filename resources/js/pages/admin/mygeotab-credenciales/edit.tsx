@@ -71,7 +71,7 @@ export default function EditMygeotabCredenciales({ credenciales, fuente }: { cre
                     <HeadingSmall
                         title="Credenciales MyGeotab"
                         description="Usadas para sincronizar los kilómetros diarios por vehículo (pilar Flota). La contraseña de MyGeotab rota periódicamente: actualízala aquí, sin necesidad de redeploy."
-                    />
+                     pageTitle />
 
                     {fuente === 'env' && (
                         <Alert>

@@ -43,7 +43,7 @@ export default function ColaboradorAlertas({ alertas }: { alertas: AlertasPagina
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Alertas" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Mis alertas" description="Notificaciones generadas a partir de tus pruebas y condición de salud." />
+                <HeadingSmall title="Mis alertas" description="Notificaciones generadas a partir de tus pruebas y condición de salud." pageTitle />
 
                 <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
                     <Table>

@@ -87,7 +87,7 @@ export default function MisIncidenciasGeovictoria({ incidencias, resumen }: { in
                 <HeadingSmall
                     title="Mis incidencias GeoVictoria"
                     description="Revisa tus excesos de jornada y descansos no efectivos registrados por la marcación."
-                />
+                 pageTitle />
 
                 <Card className={`p-4 ${banner.cardClass}`}>
                     <div className="flex items-start gap-3">

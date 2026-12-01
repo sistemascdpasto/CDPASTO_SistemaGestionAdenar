@@ -117,7 +117,7 @@ function estadoLabel(valor: number | null): string {
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
     return (
-        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border ${className}`}>
+        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card ${className}`}>
             {children}
         </div>
     );
@@ -301,7 +301,7 @@ export default function PlanPremiacionShow({ colaborador, metricas, historial_ac
             <div className="flex flex-col gap-4 px-4 pb-10 sm:px-6">
 
                 {/* Título + botón volver */}
-                <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center justify-between gap-3 flex-wrap shared-card page-title-card px-8 py-6">
                     <div>
                         <button
                             type="button"

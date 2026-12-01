@@ -46,7 +46,7 @@ function SeccionCard({ seccion }: { seccion: Seccion }) {
     };
 
     return (
-        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
             {/* Portada */}
             <div className="relative h-40 w-full bg-muted flex items-center justify-center">
                 {seccion.imagen_portada_url ? (
@@ -134,7 +134,7 @@ export default function EncuestaMorbilidadSecciones({ secciones }: { secciones: 
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
 
                 {/* Título */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
                             Portadas de Secciones

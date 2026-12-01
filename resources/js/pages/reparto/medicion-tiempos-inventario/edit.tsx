@@ -139,7 +139,7 @@ export default function MedicionTiemposInventarioEdit({ registro, vehiculos, col
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                    <HeadingSmall title={`Medición #${registro.id}`} />
+                    <HeadingSmall title={`Medición #${registro.id}`} pageTitle />
                     {!esColaborador && (
                         <Link href={route('reparto.medicion-tiempos-inventario.index')}>
                             <Button variant="outline">
@@ -151,7 +151,7 @@ export default function MedicionTiemposInventarioEdit({ registro, vehiculos, col
                 </div>
 
                 {/* ── Tarjeta de tiempos ── */}
-                <div className="rounded-lg border bg-card p-6 space-y-4">
+                <div className="rounded-lg border bg-card p-6 space-y-4 shared-card">
                     <h3 className="text-lg font-semibold">Tiempos registrados</h3>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="rounded-md border bg-muted/40 px-4 py-3">
@@ -199,7 +199,7 @@ export default function MedicionTiemposInventarioEdit({ registro, vehiculos, col
 
                 {/* ── Editar datos básicos — solo Admin y Reparto ── */}
                 {!esColaborador && (
-                    <div className="rounded-lg border bg-card p-6">
+                    <div className="rounded-lg border bg-card p-6 shared-card">
                         <h3 className="text-lg font-semibold mb-4">Datos de la medición</h3>
                         <form onSubmit={handleGuardar} className="space-y-6">
 

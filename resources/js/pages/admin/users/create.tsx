@@ -37,7 +37,7 @@ export default function CreateUser({ roles, moduleRegistry }: { roles: string[];
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Nuevo usuario" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Nuevo usuario" description="Crea una cuenta y asígnale un rol para definir a qué módulos podrá acceder." />
+                <HeadingSmall title="Nuevo usuario" description="Crea una cuenta y asígnale un rol para definir a qué módulos podrá acceder." pageTitle />
 
                 <form onSubmit={submit} className="max-w-2xl space-y-6">
                     <UserFormFields

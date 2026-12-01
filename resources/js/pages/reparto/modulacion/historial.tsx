@@ -470,12 +470,12 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
             <Head title="Historial de Planeaciones de Ruta" />
 
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm">
+                <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm shared-card page-title-card">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3">
                             <div
                                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
-                                style={{ background: 'linear-gradient(135deg, rgb(6, 78, 59) 0%, rgb(4, 120, 87) 60%, rgb(5, 150, 105) 100%)' }}
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <Truck className="h-7 w-7 text-white" />
                             </div>
@@ -527,7 +527,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
 
 
 
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 shared-card">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />

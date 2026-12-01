@@ -171,7 +171,7 @@ export default function PruebaShow({
                                 : `Prueba #${prueba.id}`
                         }
                         description={`${fechaHora.toLocaleString('es-CO')} · ${TIPO_LABELS[prueba.tipo] ?? prueba.tipo}`}
-                    />
+                     pageTitle />
                     {prueba.estado === 'programada' ? (
                         <Badge variant="secondary">Programada</Badge>
                     ) : (

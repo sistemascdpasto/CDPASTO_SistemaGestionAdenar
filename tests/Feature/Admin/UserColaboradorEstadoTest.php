@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Gente\Cargo;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,6 +52,7 @@ class UserColaboradorEstadoTest extends TestCase
     {
         Role::findOrCreate('Gente', 'web');
         Role::findOrCreate('Colaborador', 'web');
+        Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'Operativa']);
         $admin = $this->admin();
         $admin->assignRole('Gente');
         [$user, $colaborador] = $this->usuarioConColaborador();
@@ -148,6 +150,7 @@ class UserColaboradorEstadoTest extends TestCase
 
     public function test_desactivar_el_colaborador_sigue_desactivando_su_usuario(): void
     {
+        Cargo::create(['nombre' => 'SUPERVISOR', 'area' => 'Operativa']);
         $gente = User::factory()->create();
         $gente->assignRole(Role::findOrCreate('Gente', 'web'));
         [$user, $colaborador] = $this->usuarioConColaborador();

@@ -67,7 +67,7 @@ export default function EditDispositivo({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Editar dispositivo" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Editar dispositivo" description="Actualiza la información técnica del alcoholímetro." />
+                <HeadingSmall title="Editar dispositivo" description="Actualiza la información técnica del alcoholímetro." pageTitle />
 
                 <form onSubmit={submit} className="grid gap-6">
                     <DispositivoFormFields

@@ -68,7 +68,7 @@ export default function CumplimientoColaborador({
                     <HeadingSmall
                         title={`Cumplimiento OWD — ${colaborador.nombres} ${colaborador.apellidos}`}
                         description={`Período evaluado: ${cumplimiento.periodo_desde} a ${cumplimiento.periodo_hasta} (últimos 3 meses)`}
-                    />
+                     pageTitle />
                     <Badge variant={cumplimiento.cumple ? 'default' : 'destructive'} className="text-sm">
                         {cumplimiento.cumple ? 'CUMPLE' : 'NO CUMPLE'} — {cumplimiento.porcentaje}%
                     </Badge>

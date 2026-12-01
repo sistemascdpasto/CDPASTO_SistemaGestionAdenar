@@ -1042,7 +1042,7 @@ export default function RutogramasIndex({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Rutogramas" />
             <div className="flex flex-1 flex-col gap-6 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-5xl font-extrabold tracking-tight pl-2 border-l-4 border-cyan-500">Rutogramas</h1>
                         <p className="text-muted-foreground text-sm mt-1">Consulta rutas diarias, criticidad y aptitud de conductores desde archivos Excel.</p>

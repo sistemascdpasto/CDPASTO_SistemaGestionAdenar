@@ -290,7 +290,7 @@ function MiniCard({
     return (
         <div
             onClick={onClick}
-            className={`group relative overflow-hidden rounded-2xl shadow-md hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left bg-white border cursor-pointer ${
+            className={`group relative overflow-hidden rounded-2xl shadow-md hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left bg-white border cursor-pointer shared-card ${
                 isSelected
                     ? 'ring-4 ring-emerald-600 border-emerald-600 scale-[1.02]'
                     : 'border-green-100 hover:border-emerald-300'
@@ -391,7 +391,7 @@ function ApadrinadoMiniCard({
     return (
         <div
             onClick={onClick}
-            className={`group relative overflow-hidden rounded-2xl shadow-md hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left bg-white border cursor-pointer ${
+            className={`group relative overflow-hidden rounded-2xl shadow-md hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 text-left bg-white border cursor-pointer shared-card ${
                 isSelected
                     ? 'ring-4 ring-sky-600 border-sky-600 scale-[1.02]'
                     : 'border-sky-100 hover:border-sky-300'
@@ -900,7 +900,7 @@ export default function PadrinosIndex({ padrinos, apadrinadosList = [] }: Props)
 
 
 <div className="flex flex-col gap-4 rounded-xl p-4 md:p-6">
-    <h1 className="w-full text-center text-3xl font-black tracking-tight text-foreground">
+    <h1 className="w-full text-center text-3xl font-black tracking-tight text-foreground shared-card page-title-card px-8 py-6">
         Nuestros Padrinos
     </h1>
 

@@ -130,7 +130,7 @@ export default function SeguimientoPruebasIndex({ colaboradores, metrics, filter
                 <HeadingSmall
                     title="Seguimiento de Pruebas y Plan Padrino"
                     description="Evaluación automática de etapas de prueba (7, 30 y 90 días) para colaboradores activos de la empresa."
-                />
+                 pageTitle />
 
                 {/* Tarjetas de Resumen Superior */}
                 <div className="grid gap-4 md:grid-cols-3">
@@ -184,7 +184,7 @@ export default function SeguimientoPruebasIndex({ colaboradores, metrics, filter
                 </div>
 
                 {/* Filtros y Búsqueda */}
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-card p-4 rounded-xl border shadow-sm">
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-card p-4 rounded-xl border shadow-sm shared-card">
                     <div className="relative flex-1 max-w-md">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
@@ -310,7 +310,7 @@ export default function SeguimientoPruebasIndex({ colaboradores, metrics, filter
 
                                                 return (
                                                     <TableCell key={etapaKey} className="align-top py-3 px-3">
-                                                        <div className="flex flex-col gap-2 rounded-lg border p-3 bg-card shadow-2xs">
+                                                        <div className="flex flex-col gap-2 rounded-lg border p-3 bg-card shadow-2xs shared-card">
                                                             <div className="flex items-center justify-between text-xs">
                                                                 <span className="text-muted-foreground font-medium">Fecha prueba:</span>
                                                                 <span className="font-semibold">{etapa.fecha_prueba_formateada}</span>

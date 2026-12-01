@@ -2,6 +2,7 @@
 
 namespace App\Services\Reparto;
 
+use App\Models\Gente\Cargo;
 use App\Models\Reparto\CompensacionVariable;
 use App\Models\Seguridad\Colaborador;
 use App\Support\HojaCalculo;
@@ -221,7 +222,7 @@ class CompensacionVariableImportService
                         'codigo_gp' => $getValue('codigo_gp'),
                         'identificador' => $identificador,
                         'nombre' => $nombre,
-                        'cargo' => $getValue('cargo'),
+                        'cargo' => Cargo::nombreCanonico($getValue('cargo')),
                         'ausencia_justificada' => $this->parseNumber($getValue('ausencia_justificada')),
                         'ausencia_injustificada' => $this->parseNumber($getValue('ausencia_injustificada')),
                         'tri_fatalidades' => $this->parseNumber($getValue('tri_fatalidades')),

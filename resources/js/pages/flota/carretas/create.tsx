@@ -30,7 +30,7 @@ export default function CreateCarreta() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Nueva carreta" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Nueva carreta" description="Registra una carreta y su disponibilidad." />
+                <HeadingSmall title="Nueva carreta" description="Registra una carreta y su disponibilidad." pageTitle />
 
                 <form onSubmit={submit} className="w-full min-w-0 space-y-6">
                     <CarretaFormFields data={data} setData={setData} errors={errors} processing={processing} />

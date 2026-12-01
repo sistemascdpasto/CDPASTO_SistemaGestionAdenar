@@ -80,7 +80,7 @@ export default function GlosarioIndex({
             <Head title="Glosario" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex items-center justify-between">
-                    <HeadingSmall title="Glosario de Términos" description="Términos y definiciones de revisión del camino" />
+                    <HeadingSmall title="Glosario de Términos" description="Términos y definiciones de revisión del camino" pageTitle />
                     <Button asChild>
                         <Link href={route('seguridad.glosario.create')}>Nuevo Término</Link>
                     </Button>

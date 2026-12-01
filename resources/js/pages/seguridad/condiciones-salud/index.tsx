@@ -242,7 +242,7 @@ export default function CondicionesSaludIndex({ registros, filters }: { registro
                 <HeadingSmall
                     title="Condiciones de Salud"
                     description="Historial de autorregistro de condición de salud de los colaboradores, agrupado por día."
-                />
+                 pageTitle />
 
                 <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4">
                     <div className="grid gap-2">

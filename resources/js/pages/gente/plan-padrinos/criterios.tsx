@@ -331,7 +331,7 @@ export default function CriteriosPlanPadrinoIndex({
                 <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <HeadingSmall
                         title="Criterios y Nivel de Autonomía"
-                    />
+                     pageTitle />
 
                     {canManage && (
                         <div className="flex items-center gap-2 shrink-0">
@@ -472,7 +472,7 @@ export default function CriteriosPlanPadrinoIndex({
                 </div>
 
                 {/* Filtros y Búsqueda */}
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-card p-4 rounded-xl border shadow-sm">
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-card p-4 rounded-xl border shadow-sm shared-card">
                     <div className="relative flex-1 max-w-md">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input

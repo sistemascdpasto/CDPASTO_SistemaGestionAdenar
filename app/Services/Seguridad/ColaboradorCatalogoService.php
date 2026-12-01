@@ -45,11 +45,9 @@ class ColaboradorCatalogoService
 
         $this->sincronizarCargosCatalogo($cargosGeovictoria->merge($cargosAsignados));
 
-        return $cargosGeovictoria
-            ->merge($cargosAsignados)
-            ->map(fn (string $cargo) => mb_strtoupper(trim($cargo), 'UTF-8'))
-            ->unique()
-            ->sort()
+        return Cargo::query()
+            ->orderBy('nombre')
+            ->pluck('nombre')
             ->values()
             ->all();
     }
@@ -64,7 +62,7 @@ class ColaboradorCatalogoService
             ->where('area', '!=', '')
             ->pluck('area', 'nombre')
             ->mapWithKeys(fn (string $area, string $cargo) => [
-                mb_strtoupper(trim($cargo), 'UTF-8') => $area,
+                mb_strtoupper(trim($cargo), 'UTF-8') => OpcionCatalogo::normalizarArea($area) ?? '',
             ])
             ->all();
     }
@@ -77,8 +75,10 @@ class ColaboradorCatalogoService
      */
     public function sincronizarCargosCatalogo(iterable $nombres): void
     {
-        foreach (collect($nombres)->map(fn ($cargo) => mb_strtoupper(trim((string) $cargo), 'UTF-8'))->filter()->unique() as $nombre) {
-            Cargo::firstOrCreate(['nombre' => $nombre]);
+        foreach (collect($nombres)->map(fn ($cargo) => Cargo::nombreCanonico((string) $cargo))->filter()->unique() as $nombre) {
+            if (! Cargo::withTrashed()->where('nombre', $nombre)->exists()) {
+                Cargo::create(['nombre' => $nombre]);
+            }
         }
     }
 
@@ -108,18 +108,6 @@ class ColaboradorCatalogoService
      */
     public function tiposContrato(): array
     {
-        return collect(config('gente.colaboradores.tipos_contrato', []))
-            ->merge(OpcionCatalogo::opcionesDe('tipo_contrato'))
-            ->merge(
-                Colaborador::query()
-                    ->whereNotNull('tipo_contrato')
-                    ->where('tipo_contrato', '!=', '')
-                    ->distinct()
-                    ->pluck('tipo_contrato'),
-            )
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
+        return OpcionCatalogo::opcionesDe('tipo_contrato');
     }
 }

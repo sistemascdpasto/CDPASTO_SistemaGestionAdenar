@@ -67,6 +67,7 @@ class CompensacionVariableDiariaImportService
         // ── Lookup colaboradores (una sola query, nombre + cargo oficial) ───────
         $colaboradores = Colaborador::whereNotNull('cedula')
             ->where('cedula', '!=', '')
+            ->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", ['OPERATIVA'])
             ->get(['cedula', 'nombres', 'apellidos', 'cargo'])
             ->mapWithKeys(fn($c) => [
                 trim((string) $c->cedula) => [
@@ -82,19 +83,30 @@ class CompensacionVariableDiariaImportService
         // a mayúsculas en ambos lados para comparación exacta (ej: "conductor"
         // o "CONDUCTOR" → coincide con "CONDUCTOR" en la tabla cargos).
         $valorCvdPorCargo = Cargo::whereNotNull('valor_cvd')
+            ->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", ['OPERATIVA'])
             ->pluck('valor_cvd', 'nombre')
             ->mapWithKeys(fn($valor, $nombre) => [
                 mb_strtoupper(trim((string) $nombre), 'UTF-8') => (int) $valor,
             ])
             ->toArray();
 
-        // ── Query base sobre eventos_tripulacion ───────────────────────────────
+        // ── Query base sobre eventos operativos asociados a un centro ─────────
+        $this->limpiarRegistrosNoOperativos();
+
         $query = EventosTripulacion::whereNotNull('documento')
+            ->whereIn('centro', ['UC', 'UD'])
             ->where('documento', '!=', '')
             ->whereNotNull('fecha')
             ->whereNotNull('rechazos')
             ->where('fecha', '>=', $fechaDesde)
-            ->where('fecha', '<=', $fechaHasta);
+            ->where('fecha', '<=', $fechaHasta)
+            ->whereExists(function ($subquery) {
+                $subquery->selectRaw('1')
+                    ->from('colaboradores')
+                    ->whereColumn('colaboradores.cedula', 'eventos_tripulacion.documento')
+                    ->whereNull('colaboradores.deleted_at')
+                    ->whereRaw("UPPER(TRIM(COALESCE(colaboradores.area, ''))) = ?", ['OPERATIVA']);
+            });
 
         $totalProcesados  = 0;
         $registrosCreados = 0;
@@ -109,6 +121,11 @@ class CompensacionVariableDiariaImportService
 
             foreach ($eventos as $evento) {
                 $cedula = trim((string) ($evento->documento ?? ''));
+                $colaborador = $colaboradores[$cedula] ?? null;
+                if (!$colaborador) {
+                    continue;
+                }
+
                 $fecha  = $evento->fecha instanceof \DateTimeInterface
                     ? $evento->fecha->format('Y-m-d')
                     : (string) $evento->fecha;
@@ -122,16 +139,14 @@ class CompensacionVariableDiariaImportService
                 $mesVal  = self::MESES_ES[$mesNum] ?? null;
 
                 // Nombre: tabla colaboradores (nombre oficial) > evento
-                $nombreCompleto = $colaboradores[$cedula]['nombre'] ?? $evento->nombre ?? null;
+                $nombreCompleto = $colaborador['nombre'] ?? $evento->nombre ?? null;
 
                 // Cargo: se usa el cargo oficial del colaborador (tabla colaboradores)
                 // porque el evento puede traer variantes como "CONDUCTOR DE REPARTO"
                 // mientras que en colaboradores siempre está el nombre canónico, ej: "CONDUCTOR".
                 // Si el colaborador no existe en la tabla, se usa el cargo del evento como fallback.
-                $cargoUpper = $colaboradores[$cedula]['cargo'] ?? null;
-                if (!$cargoUpper) {
-                    $cargoUpper = mb_strtoupper(trim((string) $evento->cargo), 'UTF-8');
-                }
+                $cargoUpper = Cargo::nombreCanonico($colaborador['cargo'] ?? null)
+                    ?? Cargo::nombreCanonico($evento->cargo);
                 // cargo para guardar en el registro (se muestra en la tabla)
                 $cargo = $cargoUpper ?: (string) $evento->cargo;
                 $valorMensual = $valorCvdPorCargo[$cargoUpper] ?? null;
@@ -173,6 +188,7 @@ class CompensacionVariableDiariaImportService
                 $batch[] = [
                     'cedula'                     => $cedula,
                     'fecha'                      => $fecha,
+                    'centro'                     => $evento->centro,
                     'anio'                       => $anioVal,
                     'mes'                        => $mesVal,
                     'placa'                      => $evento->placa,
@@ -216,7 +232,7 @@ class CompensacionVariableDiariaImportService
         ];
     }
 
-    // ── Upsert por (cedula, fecha) ────────────────────────────────────────────
+    // ── Upsert por (cedula, fecha, centro) ────────────────────────────────────
 
     private function flushBatch(array $batch): array
     {
@@ -224,7 +240,7 @@ class CompensacionVariableDiariaImportService
 
         CompensacionVariableDiaria::upsert(
             $batch,
-            ['cedula', 'fecha'],
+            ['cedula', 'fecha', 'centro'],
             [
                 'anio', 'mes', 'placa', 'transporte',
                 'nombre_completo', 'cargo', 'rechazos',
@@ -240,5 +256,23 @@ class CompensacionVariableDiariaImportService
         $actualizados = max(0, count($batch) - $insertados);
 
         return [$insertados, $actualizados];
+    }
+
+    private function limpiarRegistrosNoOperativos(): void
+    {
+        $colaboradoresOperativos = Colaborador::query()
+            ->select('cedula')
+            ->whereNotNull('cedula')
+            ->where('cedula', '!=', '')
+            ->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", ['OPERATIVA']);
+
+        CompensacionVariableDiaria::query()
+            ->where(fn ($query) => $query
+                ->whereNull('cedula')
+                ->orWhere('cedula', '')
+                ->orWhereNull('centro')
+                ->orWhereNotIn('centro', ['UC', 'UD'])
+                ->orWhereNotIn('cedula', $colaboradoresOperativos))
+            ->delete();
     }
 }

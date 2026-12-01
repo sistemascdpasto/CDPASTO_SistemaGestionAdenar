@@ -72,7 +72,7 @@ export default function PlanesAccionOwdIndex({ planes, filters }: { planes: Plan
                     <HeadingSmall
                         title="Planes de Acción OWD"
                         description="Seguimiento a los incumplimientos que requieren un plan de acción."
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" asChild>
                             <a href={route('seguridad.planes-accion-owd.exportar')}>

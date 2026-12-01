@@ -137,7 +137,7 @@ function barColor(cumpl: number | null): string {
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
     return (
-        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border ${className}`}>
+        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card ${className}`}>
             {children}
         </div>
     );
@@ -291,7 +291,7 @@ export default function MisIndicadoresReparto({
 
                 {/* Título */}
                 <div>
-                    <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
+                    <h1 className="text-2xl font-bold text-foreground sm:text-3xl shared-card page-title-card px-8 py-6">
                         Mis Estrellas del Camión
                     </h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">

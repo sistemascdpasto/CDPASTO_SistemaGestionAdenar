@@ -51,4 +51,19 @@ const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttribu
 ));
 TableCaption.displayName = 'TableCaption';
 
-export { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow };
+const SharedTableCard = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLElement>>(({ className, ...props }, ref) => (
+    <section ref={ref} className={cn('shared-card shared-table-card', className)} {...props} />
+));
+SharedTableCard.displayName = 'SharedTableCard';
+
+const SharedTableToolbar = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('shared-table-toolbar', className)} {...props} />
+));
+SharedTableToolbar.displayName = 'SharedTableToolbar';
+
+const SharedTableFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('shared-table-footer', className)} {...props} />
+));
+SharedTableFooter.displayName = 'SharedTableFooter';
+
+export { SharedTableCard, SharedTableFooter, SharedTableToolbar, Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow };

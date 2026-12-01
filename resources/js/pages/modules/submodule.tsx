@@ -27,7 +27,7 @@ export default function Submodule({ module, submodule }: { module: string; submo
                         <Icon className="size-6" />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">{found?.submodule.title ?? 'Submódulo no encontrado'}</h1>
+                        <h1 className="text-2xl font-semibold tracking-tight shared-card page-title-card px-8 py-6">{found?.submodule.title ?? 'Submódulo no encontrado'}</h1>
                         {found && <p className="text-muted-foreground">Módulo {found.module.title}</p>}
                     </div>
                 </Reveal>

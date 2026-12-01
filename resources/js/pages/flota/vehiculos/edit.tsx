@@ -64,7 +64,7 @@ export default function EditVehiculo({ vehiculo }: { vehiculo: EditableVehiculo 
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Editar vehículo" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Editar vehículo" description="Actualiza los datos y documentos del vehículo." />
+                <HeadingSmall title="Editar vehículo" description="Actualiza los datos y documentos del vehículo." pageTitle />
 
                 <form onSubmit={submit} className="w-full min-w-0 space-y-6">
                     <VehiculoFormFields

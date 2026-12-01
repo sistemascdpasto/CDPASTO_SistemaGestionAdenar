@@ -85,7 +85,7 @@ export default function DispositivoShow({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
 
                 {/* ── Header ───────────────────────────────────────────── */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                             <h1 className="text-2xl font-bold tracking-tight text-foreground">

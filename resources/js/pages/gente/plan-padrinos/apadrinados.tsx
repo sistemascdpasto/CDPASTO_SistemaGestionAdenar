@@ -129,7 +129,7 @@ export default function ApadrinadosIndex({ apadrinados, filters }: Props) {
             <Head title="Apadrinados — Plan Padrino" />
 
             <div className="flex flex-col gap-4 rounded-xl p-4 md:p-6">
-    <h1 className="w-full text-center text-3xl font-black tracking-tight text-foreground">
+    <h1 className="w-full text-center text-3xl font-black tracking-tight text-foreground shared-card page-title-card px-8 py-6">
         Nuestros Apadrinados
     </h1>
 

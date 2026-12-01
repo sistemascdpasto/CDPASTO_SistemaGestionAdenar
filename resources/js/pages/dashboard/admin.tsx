@@ -53,7 +53,7 @@ export default function AdminDashboard({ stats, resumen }: AdminDashboardProps) 
             <Head title="Dashboard" />
             <div className="flex h-full flex-1 flex-col gap-8 rounded-xl p-4">
                 <Reveal>
-                    <h1 className="text-2xl font-semibold tracking-tight">
+                    <h1 className="text-2xl font-semibold tracking-tight shared-card page-title-card px-8 py-6">
                         Bienvenido, <ShinyText color="#3F7A22">{auth.user.name}</ShinyText>
                     </h1>
                     <p className="text-muted-foreground">Nos alegra verte de nuevo.</p>

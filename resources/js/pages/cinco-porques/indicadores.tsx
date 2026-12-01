@@ -31,7 +31,7 @@ interface Kpis {
 
 function KpiCard({ label, value, sub, icon: Icon, color }: { label: string; value: string | number; sub?: string; icon: React.ElementType; color: string }) {
     return (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
             <div className="flex items-start justify-between gap-2">
                 <p className="text-[10px] font-semibold text-muted-foreground">{label}</p>
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -103,7 +103,7 @@ export default function CincoPorquesIndicadores({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Indicadores — 5 Por Qué" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Indicadores de 5 Por Qué</h1>
                         <p className="mt-0.5 text-sm text-muted-foreground">
@@ -117,7 +117,7 @@ export default function CincoPorquesIndicadores({
                     </Button>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                     <div className="mb-3 flex flex-wrap gap-1.5">
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => aplicar({ desde: hoy(), hasta: hoy() })}>
                             Hoy
@@ -206,7 +206,7 @@ export default function CincoPorquesIndicadores({
                 </div>
 
                 <div className="grid gap-5 lg:grid-cols-2">
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                             <TrendingUp className="size-4" /> Análisis por día
                         </p>
@@ -225,7 +225,7 @@ export default function CincoPorquesIndicadores({
                         )}
                     </div>
 
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                             <Tags className="size-4" /> Análisis por indicador afectado
                         </p>
@@ -254,7 +254,7 @@ export default function CincoPorquesIndicadores({
                         )}
                     </div>
 
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                             <Truck className="size-4" /> Análisis por vehículo (top 10)
                         </p>
@@ -273,7 +273,7 @@ export default function CincoPorquesIndicadores({
                         )}
                     </div>
 
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                         <div className="border-b border-sidebar-border/70 px-5 py-3 dark:border-sidebar-border">
                             <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                 <BarChart3 className="size-4" /> Análisis por ejecutor (top 10)

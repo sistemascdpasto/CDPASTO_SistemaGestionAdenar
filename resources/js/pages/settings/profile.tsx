@@ -39,7 +39,7 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
 
             <SettingsLayout>
                 <div className="space-y-6">
-                    <HeadingSmall title="Información del perfil" description="Actualiza tu nombre y dirección de correo electrónico" />
+                    <HeadingSmall title="Información del perfil" description="Actualiza tu nombre y dirección de correo electrónico" pageTitle />
 
                     <form onSubmit={submit} className="space-y-6">
                         <div className="grid gap-2">

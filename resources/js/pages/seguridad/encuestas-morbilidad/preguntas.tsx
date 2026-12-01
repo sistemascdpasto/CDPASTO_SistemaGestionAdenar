@@ -163,7 +163,7 @@ export default function EncuestasMorbilidadPreguntasIndex({
                     <HeadingSmall
                         title="Catálogo de Preguntas de Morbilidad Sentida"
                         description="Agrega, edita o elimina las preguntas activas del formulario de salud de los colaboradores."
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" size="sm" asChild className="gap-1.5">
                             <Link href={route('seguridad.encuestas-morbilidad.secciones.index')}>

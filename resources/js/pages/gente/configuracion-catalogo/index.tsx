@@ -109,7 +109,11 @@ function TablaOpciones({
     const handleEliminar = (opcion: OpcionItem) => {
         const detalle = titulo === 'ARL'
             ? 'Si está asignada a colaboradores, primero tendrás que cambiar su ARL.'
-            : 'Los colaboradores que la usaban quedarán con ese campo vacío.';
+            : titulo === 'Área / Dependencia'
+                ? 'OPERATIVA y ADMINISTRATIVA no se pueden eliminar mientras estén asignadas.'
+                : titulo === 'Centro'
+                    ? 'UC y UD no se pueden eliminar mientras tengan registros asociados.'
+                    : 'Los registros que la usaban quedarán sin ese valor.';
         if (!confirm(`¿Eliminar "${opcion.nombre}"? ${detalle}`)) return;
         setErrorEliminar(null);
         router.delete(rutaDestroy(opcion.id), {
@@ -137,7 +141,9 @@ function TablaOpciones({
                         <DialogHeader>
                             <DialogTitle>Agregar opción — {titulo}</DialogTitle>
                             <DialogDescription className="text-xs">
-                                La nueva opción quedará disponible inmediatamente en los formularios.
+                                {titulo === 'Área / Dependencia'
+                                    ? 'Solo se admiten OPERATIVA y ADMINISTRATIVA para mantener los cálculos.'
+                                    : 'La nueva opción quedará disponible inmediatamente en los formularios.'}
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleCrear} className="space-y-4 pt-2">
@@ -147,7 +153,7 @@ function TablaOpciones({
                                     id={`crear_nombre_${titulo}`}
                                     value={formCrear.data.nombre}
                                     onChange={(e) => formCrear.setData('nombre', e.target.value)}
-                                    maxLength={150}
+                                    maxLength={100}
                                     disabled={formCrear.processing}
                                     autoFocus
                                 />
@@ -244,7 +250,11 @@ function TablaOpciones({
                                                 <DialogHeader>
                                                     <DialogTitle>Editar — {titulo}</DialogTitle>
                                                     <DialogDescription className="text-xs">
-                                                        Al guardar se actualizará en todos los colaboradores que la usen.
+                                                        {titulo === 'Área / Dependencia'
+                                                            ? 'Solo se admiten OPERATIVA y ADMINISTRATIVA. Las áreas asignadas no se pueden renombrar.'
+                                                            : titulo === 'Centro'
+                                                                ? 'UC y UD no se pueden renombrar mientras tengan registros asociados.'
+                                                                : 'Al guardar se actualizarán los registros y formularios que usen esta opción.'}
                                                     </DialogDescription>
                                                 </DialogHeader>
                                                 <form onSubmit={handleEditar} className="space-y-4 pt-2">
@@ -253,7 +263,7 @@ function TablaOpciones({
                                                         <Input
                                                             value={formEditar.data.nombre}
                                                             onChange={(e) => formEditar.setData('nombre', e.target.value)}
-                                                            maxLength={150}
+                                                            maxLength={100}
                                                             disabled={formEditar.processing}
                                                             autoFocus
                                                         />
@@ -315,8 +325,9 @@ function TablaOpciones({
 
 /* ── Tabla especializada para Cargos (incluye valor_cvd numérico) ──────── */
 
-function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
+function TablaCargos({ cargos, areas }: { cargos: CargoItem[]; areas: string[] }) {
     const [editando, setEditando] = useState<CargoItem | null>(null);
+    const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
 
     const formEditar = useForm<{ nombre: string; area: string; valor_cvd: string }>({
         nombre: '',
@@ -334,12 +345,21 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
     };
 
     const handleEliminar = (cargo: CargoItem) => {
-        if (!confirm(`¿Eliminar el cargo "${cargo.nombre}"? Los colaboradores que lo usaban quedarán con ese campo vacío.`)) return;
-        router.delete(route('gente.cargos.destroy', cargo.id), { preserveScroll: true });
+        if (!confirm(`¿Eliminar el cargo "${cargo.nombre}"? Los registros históricos quedarán sin ese cargo, pero sus valores calculados se conservarán.`)) return;
+        setErrorEliminar(null);
+        router.delete(route('gente.cargos.destroy', cargo.id), {
+            preserveScroll: true,
+            onError: (errors) => setErrorEliminar(errors.cargo ?? 'No se pudo eliminar el cargo.'),
+        });
     };
 
     return (
         <div className="overflow-hidden rounded-xl border border-border">
+            {errorEliminar && (
+                <p role="alert" className="border-b border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {errorEliminar}
+                </p>
+            )}
             <Table>
                 <TableHeader>
                     <TableRow className="bg-muted/40">
@@ -365,7 +385,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                             <TableCell className="font-medium text-sm">{cargo.nombre}</TableCell>
                             <TableCell className="text-sm">
                                 {cargo.area
-                                    ? <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${cargo.area === 'Operativa' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{cargo.area}</span>
+                                    ? <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${cargo.area.trim().toLocaleUpperCase() === 'OPERATIVA' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>{cargo.area.trim().toLocaleUpperCase()}</span>
                                     : <span className="text-xs text-muted-foreground">— sin área</span>
                                 }
                             </TableCell>
@@ -385,7 +405,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                                                 setEditando(cargo);
                                                 formEditar.setData({
                                                     nombre: cargo.nombre,
-                                                    area: cargo.area ?? '',
+                                                    area: cargo.area?.trim().toLocaleUpperCase() ?? '',
                                                     valor_cvd: cargo.valor_cvd != null ? String(cargo.valor_cvd) : '',
                                                 });
                                             } else {
@@ -428,8 +448,7 @@ function TablaCargos({ cargos }: { cargos: CargoItem[] }) {
                                                             <SelectValue placeholder="Selecciona el área" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            <SelectItem value="Operativa">Operativa</SelectItem>
-                                                            <SelectItem value="Administrativa">Administrativa</SelectItem>
+                                                            {areas.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}
                                                         </SelectContent>
                                                     </Select>
                                                     <p className="text-[11px] text-muted-foreground">
@@ -510,7 +529,7 @@ export default function ConfiguracionCatalogo({
             <div className="flex h-full flex-1 flex-col gap-8 rounded-xl p-4">
 
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-2xl font-bold tracking-tight text-foreground shared-card page-title-card px-8 py-6">
                         Configuración del formulario de colaboradores
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -519,7 +538,7 @@ export default function ConfiguracionCatalogo({
                 </div>
 
                 {/* ── Tipos de documento ── */}
-                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
+                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs shared-card">
                     <h2 className="border-l-4 border-emerald-500 pl-3 text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                         Tipos de documento
                     </h2>
@@ -534,7 +553,7 @@ export default function ConfiguracionCatalogo({
 
                 {/* ── Opciones de catálogo por categoría ── */}
                 {Object.entries(opcionesPorCategoria).map(([categoria, { etiqueta, opciones }]) => (
-                    <section key={categoria} className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
+                    <section key={categoria} className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs shared-card">
                         <h2 className="border-l-4 border-emerald-500 pl-3 text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                             {etiqueta}
                         </h2>
@@ -549,18 +568,21 @@ export default function ConfiguracionCatalogo({
                 ))}
 
                 {/* ── Cargos ── */}
-                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
+                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs shared-card">
                     <h2 className="border-l-4 border-emerald-500 pl-3 text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                         Cargos
                     </h2>
                     <p className="text-xs text-muted-foreground">
                         Asocia cada cargo con su área; esa relación determina qué cargos se pueden seleccionar en el formulario de colaboradores. También puedes configurar el valor mensual de compensación variable diaria (CVD).
                     </p>
-                    <TablaCargos cargos={cargos} />
+                    <TablaCargos
+                        cargos={cargos}
+                        areas={opcionesPorCategoria.area?.opciones.map((opcion) => opcion.nombre) ?? []}
+                    />
                 </section>
 
                 {/* ── Perfiles / Funciones de cargo ── */}
-                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
+                <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs shared-card">
                     <h2 className="border-l-4 border-emerald-500 pl-3 text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                         Perfiles / Funciones del cargo
                     </h2>

@@ -50,7 +50,7 @@ export default function GlosarioForm({ term, categories }: { term?: GlossaryTerm
             <Head title={isEdit ? 'Editar Término' : 'Nuevo Término'} />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div>
-                    <h1 className="text-xl font-semibold">{isEdit ? 'Editar Término' : 'Nuevo Término'}</h1>
+                    <h1 className="text-xl font-semibold shared-card page-title-card px-8 py-6">{isEdit ? 'Editar Término' : 'Nuevo Término'}</h1>
                     <p className="text-sm text-muted-foreground">Complete la información del término del glosario.</p>
                 </div>
 

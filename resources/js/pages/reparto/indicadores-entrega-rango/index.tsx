@@ -135,7 +135,7 @@ function Spark({ data, color = '#22c55e' }: { data: number[]; color?: string }) 
 function KpiCard({ label, value, sub, icon: Icon, color, spark }:
     { label: string; value: string; sub?: string; icon: React.ElementType; color: string; spark?: number[] }) {
     return (
-        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2">
+        <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-4 flex flex-col justify-between gap-2 shared-card">
             <div className="flex items-start justify-between">
                 <p className="text-[11px] font-semibold text-muted-foreground leading-tight">{label}</p>
                 <Icon className="h-4 w-4 shrink-0" style={{ color }} />
@@ -565,7 +565,7 @@ export default function IndicadoresEntregaRangoIndex({
                 <div className="space-y-5 p-4 md:p-6 max-w-[1500px] mx-auto">
 
                     {/* ── ENCABEZADO ────────────────────────────────────────── */}
-                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-6 py-5">
+                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-6 py-5 shared-card page-title-card px-8 py-6">
                         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
                             <div className="flex-1">
                                 <p className="text-[10px] font-bold text-green-500 mb-1">La pregunta</p>
@@ -634,7 +634,7 @@ export default function IndicadoresEntregaRangoIndex({
                     </div>
 
                     {/* ── FILTROS ───────────────────────────────────────────── */}
-                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-5 py-4">
+                    <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm px-5 py-4 shared-card">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
                             <div className="grid gap-1">
                                 <Label className="text-[10px] font-bold text-muted-foreground"><Calendar className="h-3 w-3 inline mr-1" />Fecha desde</Label>
@@ -701,7 +701,7 @@ export default function IndicadoresEntregaRangoIndex({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                                 {/* Radar Principal */}
-                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                     <h3 className="text-xs font-bold text-muted-foreground mb-1 flex items-center gap-1.5">
                                         <Activity className="h-4 w-4 text-purple-500" />
                                         Promedio por día de la semana
@@ -730,7 +730,7 @@ export default function IndicadoresEntregaRangoIndex({
                                 </div>
 
                                 {/* Radar Brecha */}
-                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                                <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                     <h3 className="text-xs font-bold text-muted-foreground mb-1 flex items-center gap-1.5">
                                         <TrendingDown className="h-4 w-4 text-orange-500" />
                                         Brecha frente a la meta ({META}%)
@@ -762,7 +762,7 @@ export default function IndicadoresEntregaRangoIndex({
                             </div>
 
                             {/* Gráfica diaria */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                 <div className="flex items-center justify-between mb-1">
                                     <h3 className="text-xs font-bold text-muted-foreground flex items-center gap-1.5">
                                         <Calendar className="h-4 w-4 text-green-500" />
@@ -785,7 +785,7 @@ export default function IndicadoresEntregaRangoIndex({
                             </div>
 
                             {/* Donut distribución */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm p-5 shared-card">
                                 <h3 className="text-xs font-bold text-muted-foreground mb-1 flex items-center gap-1.5">
                                     <Target className="h-4 w-4 text-purple-500" />
                                     ¿Cuánto pesa cada nivel?
@@ -818,7 +818,7 @@ export default function IndicadoresEntregaRangoIndex({
                         <div className="xl:col-span-1 space-y-3">
 
                             {/* Ranking */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button onClick={() => setShowRanking(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors">
                                     <div className="flex items-center gap-2">
@@ -849,7 +849,7 @@ export default function IndicadoresEntregaRangoIndex({
                             </div>
 
                             {/* Cargos */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button onClick={() => setShowCargos(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors">
                                     <div className="flex items-center gap-2">
@@ -869,7 +869,7 @@ export default function IndicadoresEntregaRangoIndex({
                             </div>
 
                             {/* Por vehículo */}
-                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden">
+                            <div className="bg-card rounded-xl border border-sidebar-border/70 dark:border-sidebar-border shadow-sm overflow-hidden shared-card">
                                 <button onClick={() => setShowPlacas(v => !v)}
                                     className="w-full flex items-center justify-between px-4 py-3 hover:bg-muted/60 transition-colors">
                                     <span className="flex items-center gap-2 text-xs font-bold text-muted-foreground">

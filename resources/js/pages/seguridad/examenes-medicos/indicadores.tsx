@@ -132,7 +132,7 @@ export default function ExamenesMedicosIndicadores({
                 <HeadingSmall
                     title="Indicadores — Exámenes Médicos"
                     description="Panel general del programa de evaluaciones médicas ocupacionales."
-                />
+                 pageTitle />
 
                 <KpiCardGrid className="sm:grid-cols-3">
                     {kpis.map((kpi) => (

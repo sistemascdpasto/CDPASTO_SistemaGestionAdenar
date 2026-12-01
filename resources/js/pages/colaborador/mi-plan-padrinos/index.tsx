@@ -366,7 +366,7 @@ export default function MiPlanPadrinos({ colaborador, etapas }: Props) {
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4 md:p-6">
 
                 {/* Encabezado del colaborador */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card page-title-card px-8 py-6">
                     {/* Avatar */}
                     <div className="shrink-0">
                         {colaborador.imagen ? (

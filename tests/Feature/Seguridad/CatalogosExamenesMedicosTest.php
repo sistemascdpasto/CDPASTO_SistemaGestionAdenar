@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Seguridad;
 
+use App\Models\Gente\Cargo;
 use App\Models\Seguridad\CargoExamen;
 use App\Models\Seguridad\ConceptoAptitud;
 use App\Models\Seguridad\Examen;
@@ -62,6 +63,7 @@ class CatalogosExamenesMedicosTest extends TestCase
     public function test_actualiza_la_matriz_cargo_examen_reemplazando_la_seleccion_anterior(): void
     {
         $user = $this->seguridadUser();
+        Cargo::create(['nombre' => 'CONDUCTOR']);
 
         $examenA = Examen::create(['nombre' => 'Examen A', 'activo' => true]);
         $examenB = Examen::create(['nombre' => 'Examen B', 'activo' => true]);
@@ -89,6 +91,7 @@ class CatalogosExamenesMedicosTest extends TestCase
     public function test_matriz_index_devuelve_la_seleccion_actual_para_un_cargo(): void
     {
         $user = $this->seguridadUser();
+        Cargo::create(['nombre' => 'CONDUCTOR']);
         $examen = Examen::create(['nombre' => 'Examen A', 'activo' => true]);
         CargoExamen::create(['cargo' => 'CONDUCTOR', 'examen_id' => $examen->id, 'tipo_evaluacion' => 'ingreso', 'obligatorio' => true, 'activo' => true]);
 

@@ -69,7 +69,7 @@ export default function CincoPorquesHistorial({
                     <HeadingSmall
                         title={puedeVerTodos ? 'Historial de 5 Por Qué' : 'Mi historial de 5 Por Qué'}
                         description={puedeVerTodos ? 'Análisis de causa raíz de todos los colaboradores.' : 'Tus análisis de causa raíz.'}
-                    />
+                     pageTitle />
                     <div className="flex flex-wrap gap-2">
                         {puedeVerTodos && (
                             <Button size="sm" variant="outline" asChild>

@@ -2864,14 +2864,14 @@ export default function ModulacionIndex({
 
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 {/* ── Header ─────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm">
+                <div className="rounded-2xl border border-border/70 bg-card px-8 py-6 shadow-sm shared-card page-title-card">
                     <div className="flex flex-col gap-4">
                         {/* Fila 1: ícono + título + botón Excel */}
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
                                 <div
                                     className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
-                                    style={{ background: 'linear-gradient(135deg, rgb(6, 78, 59) 0%, rgb(4, 120, 87) 60%, rgb(5, 150, 105) 100%)' }}
+                                    style={{ background: 'var(--brand-green-gradient)' }}
                                 >
                                     <MapPin className="h-7 w-7 text-white" />
                                 </div>
@@ -2984,7 +2984,7 @@ export default function ModulacionIndex({
                 {/* ── Filtros de fecha y placa ──────────────────────────── */}
                 {/* Se muestran al editar y, en modo lectura, mientras no haya centro definido */}
                 {(isEditing || !centroSeleccionado) && (
-                    <div className="grid grid-cols-1 gap-4 rounded-xl border border-sidebar-border/70 bg-card p-4 sm:grid-cols-2 dark:border-sidebar-border">
+                    <div className="grid grid-cols-1 gap-4 rounded-xl border border-sidebar-border/70 bg-card p-4 sm:grid-cols-2 dark:border-sidebar-border shared-card">
                         {/* 1. FECHA — solo habilitado cuando hay centro */}
                         <div>
                             <Label htmlFor="filtro-fecha" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
@@ -3060,7 +3060,7 @@ export default function ModulacionIndex({
                 {/* ── Formulario nueva / editar salida ─────────────────────── */}
                 <form onSubmit={handleAddViaje} className="space-y-4" style={{ display: !readOnly || isEditing ? 'block' : 'none' }}>
                     {/* Card 1: Datos generales y Tripulación */}
-                    <div className="space-y-6 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="space-y-6 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <div className="flex items-center gap-2 border-b border-border pb-3">
                             <MapPin className="size-4 text-emerald-600" />
                             <span className="font-semibold text-foreground">Datos de ruta</span>
@@ -3271,7 +3271,7 @@ export default function ModulacionIndex({
 
                                 {/* Checklist */}
                                 {centroSeleccionado && isFiltering && (
-                                    <div className="max-h-52 overflow-y-auto rounded-lg border border-border bg-background p-3">
+                                    <div className="max-h-52 overflow-y-auto rounded-lg border border-border bg-background p-3 shared-card">
                                         <p className="mb-2 flex items-center gap-1 text-[11px] font-semibold text-foreground">
                                             <CheckSquare className="size-3.5 text-emerald-600" />
                                             Resultados del filtro ({allChecklistColaboradores.length})
@@ -3324,7 +3324,7 @@ export default function ModulacionIndex({
                     </div>
 
                     {/* ── Card: Personal pendiente por programar a las rutas ── */}
-                    <div className="space-y-4 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="space-y-4 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
                             <div className="flex items-center gap-2">
                                 <Users className="size-4 text-emerald-600" />
@@ -3383,7 +3383,7 @@ export default function ModulacionIndex({
                     </div>
 
                     {/* Card 2: Viajes de la Ruta */}
-                    <div className="space-y-6 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                    <div className="space-y-6 rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                         <div className="flex items-center gap-2 border-b border-border pb-3">
                             <MapPin className="size-4 text-emerald-600" />
                             <span className="font-semibold text-foreground">Viajes de la Ruta</span>

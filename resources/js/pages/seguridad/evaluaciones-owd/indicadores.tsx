@@ -120,7 +120,7 @@ export default function EvaluacionesOwdIndicadores({
             <Head title="Indicadores OWD" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Indicadores OWD" description="Cumplimiento del programa de Observación de Trabajo Seguro (últimos 3 meses)." />
+                    <HeadingSmall title="Indicadores OWD" description="Cumplimiento del programa de Observación de Trabajo Seguro (últimos 3 meses)." pageTitle />
                     <div className="flex gap-2">
                         <Select value={String(filtros.mes)} onValueChange={(v) => cambiarFiltro({ mes: Number(v) })}>
                             <SelectTrigger className="w-40">

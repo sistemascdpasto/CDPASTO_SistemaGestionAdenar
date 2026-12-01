@@ -33,6 +33,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,10 +47,11 @@ class ColaboradorController extends Controller
         $search = $request->string('search')->trim()->toString();
         $registro = $request->string('registro')->trim()->toString();
         $estado = $request->string('estado')->trim()->toString();
-        $area = $request->string('area')->trim()->toString();
+        $areaSeleccionada = $request->string('area')->trim()->toString();
+        $sinArea = $areaSeleccionada === '__sin_area__';
+        $area = $sinArea ? '' : (OpcionCatalogo::normalizarArea($areaSeleccionada) ?? '');
         $cargo = $request->string('cargo')->trim()->toString();
         $centro = $request->string('centro')->trim()->toString();
-        $tipoContrato = $request->string('tipo_contrato')->trim()->toString();
         $eps = $request->string('eps')->trim()->toString();
         $arl = $request->string('arl')->trim()->toString();
         $fechaIngresoDesde = $request->string('fecha_ingreso_desde')->trim()->toString();
@@ -66,7 +68,6 @@ class ColaboradorController extends Controller
 
         // Para licencias usamos 1 año (365 días) como umbral de "próxima a vencer".
         $limiteProximoVencerLicencia = now()->addDays(365);
-
         $colaboradores = Colaborador::query()
             ->select([
                 'id', 'cedula', 'nombres', 'apellidos', 'area', 'cargo', 'centro',
@@ -94,10 +95,10 @@ class ColaboradorController extends Controller
             )
             ->when($estado === 'activo', fn ($query) => $query->where('is_active', true))
             ->when($estado === 'inactivo', fn ($query) => $query->where('is_active', false))
-            ->when($area !== '', fn ($query) => $query->where('area', $area))
+            ->when($sinArea, fn ($query) => $query->where(fn ($query) => $query->whereNull('area')->orWhere('area', '')))
+            ->when($area !== '' && ! $sinArea, fn ($query) => $query->where('area', $area))
             ->when($cargo !== '', fn ($query) => $query->where('cargo', $cargo))
             ->when($centro !== '', fn ($query) => $query->where('centro', $centro))
-            ->when($tipoContrato !== '', fn ($query) => $query->where('tipo_contrato', $tipoContrato))
             ->when($eps !== '', fn ($query) => $query->where('eps', $eps))
             ->when($arl !== '', fn ($query) => $query->where('arl', $arl))
             ->when($fechaIngresoDesde !== '', fn ($query) => $query->whereDate('fecha_ingreso_empresa', '>=', $fechaIngresoDesde))
@@ -122,8 +123,8 @@ class ColaboradorController extends Controller
             'activos' => Colaborador::completos()->where('is_active', true)->count(),
             'inactivos' => Colaborador::completos()->where('is_active', false)->count(),
             'borradores' => Colaborador::where('estado_registro', 'borrador')->count(),
-            'area_operativa' => Colaborador::completos()->where('area', 'Operativa')->count(),
-            'area_administrativa' => Colaborador::completos()->where('area', 'Administrativa')->count(),
+            'area_operativa' => Colaborador::completos()->where('area', 'OPERATIVA')->count(),
+            'area_administrativa' => Colaborador::completos()->where('area', 'ADMINISTRATIVA')->count(),
             'contratos_proximos' => Colaborador::completos()
                 ->sinFinalizacionConfirmada()
                 ->whereNotNull('fecha_retiro_empresa')
@@ -151,10 +152,9 @@ class ColaboradorController extends Controller
                 'search' => $search,
                 'registro' => $registro,
                 'estado' => $estado,
-                'area' => $area,
+                'area' => $sinArea ? '__sin_area__' : $area,
                 'cargo' => $cargo,
                 'centro' => $centro,
-                'tipo_contrato' => $tipoContrato,
                 'eps' => $eps,
                 'arl' => $arl,
                 'fecha_ingreso_desde' => $fechaIngresoDesde,
@@ -322,23 +322,18 @@ class ColaboradorController extends Controller
     private function catalogos(ColaboradorCatalogoService $catalogos): array
     {
         return [
-            'tiposDocumento' => collect(config('gente.colaboradores.tipos_documento', []))
-                ->merge(TipoDocumento::orderBy('es_personalizado')->orderBy('nombre')->pluck('nombre'))
-                ->unique()
-                ->values()
-                ->all(),
+            'tiposDocumento' => TipoDocumento::orderBy('es_personalizado')->orderBy('nombre')->pluck('nombre')->all(),
             'epsOpciones' => OpcionCatalogo::opcionesDe('eps'),
             'afpOpciones' => OpcionCatalogo::opcionesDe('afp'),
             'arlOpciones' => OpcionCatalogo::opcionesDe('arl'),
             'estadosCiviles' => OpcionCatalogo::opcionesDe('estado_civil'),
             'areasOpciones' => OpcionCatalogo::opcionesDe('area'),
             'tiposContrato' => $catalogos->tiposContrato(),
-            'cargosAnteriores' => OpcionCatalogo::opcionesDe('cargo_anterior'),
             'cargos' => $catalogos->cargos(),
             'areasPorCargo' => $catalogos->areasPorCargo(),
             'perfilesCargos' => $catalogos->perfilesCargos(),
-            'centros' => config('gente.colaboradores.centros'),
-            'centrosTrabajo' => config('gente.colaboradores.centros_trabajo'),
+            'centros' => OpcionCatalogo::opcionesDe('centro'),
+            'centrosTrabajo' => OpcionCatalogo::opcionesDe('centro_trabajo'),
             'centrosOpciones' => OpcionCatalogo::opcionesDe('centro'),
             'centrosTrabajOpciones' => OpcionCatalogo::opcionesDe('centro_trabajo'),
             'motivosRetiro' => config('gente.colaboradores.motivos_retiro'),
@@ -787,9 +782,13 @@ class ColaboradorController extends Controller
 
         abort_if((int) $cargoModel->colaborador_id !== (int) $colaborador->id, 403);
 
+        if (is_string($request->input('area'))) {
+            $request->merge(['area' => OpcionCatalogo::normalizarArea($request->input('area'))]);
+        }
+
         $validated = $request->validate([
             'cargo' => ['required', 'string', 'max:100'],
-            'area' => ['required', 'string', 'in:Operativa,Administrativa'],
+            'area' => ['required', Rule::in(OpcionCatalogo::opcionesDe('area'))],
             'perfil_nombre' => ['nullable', 'string', 'max:150'],
             'perfil' => ['nullable', 'string'],
             'fecha_inicio' => ['required', 'date'],

@@ -194,7 +194,7 @@ export default function CapacitacionCarpetaShow({
                                 <Folder className="size-5 fill-current" />
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <HeadingSmall title={carpeta.nombre} description={carpeta.descripcion || undefined} />
+                                <HeadingSmall title={carpeta.nombre} description={carpeta.descripcion || undefined} pageTitle />
                                 <Badge variant="secondary" className="font-normal text-xs">
                                     {materiales.length} {materiales.length === 1 ? 'material' : 'materiales'}
                                 </Badge>
@@ -437,7 +437,7 @@ export default function CapacitacionCarpetaShow({
                             </Button>
                         </div>
                     ) : (
-                        <div className="divide-y rounded-xl border border-sidebar-border/70 bg-card overflow-hidden dark:border-sidebar-border shadow-sm">
+                        <div className="divide-y rounded-xl border border-sidebar-border/70 bg-card overflow-hidden dark:border-sidebar-border shadow-sm shared-card">
                             {materiales.map((mat) => {
                                 const catInfo = getFileCategoryInfo(mat.tipo, mat.mime_type);
                                 const fecha = new Date(mat.created_at).toLocaleDateString('es-CO', {

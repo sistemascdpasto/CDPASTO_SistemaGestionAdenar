@@ -80,7 +80,7 @@ export default function AcisIndex({
             <Head title="Reportes ACI" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Reportes ACI" description="Actos y condiciones inseguras importados desde el programa SKAP." />
+                    <HeadingSmall title="Reportes ACI" description="Actos y condiciones inseguras importados desde el programa SKAP." pageTitle />
                     <ImportarAcisDialog
                         trigger={
                             <Button variant="outline">

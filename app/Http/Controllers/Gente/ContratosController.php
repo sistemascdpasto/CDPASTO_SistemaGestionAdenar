@@ -6,6 +6,7 @@ use App\Exports\Gente\ContratosExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Gente\UpdateContratoColaboradorRequest;
 use App\Http\Requests\Gente\UpdateContratoProrrogaRequest;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Gente\ColaboradorContrato;
 use App\Models\Seguridad\Colaborador;
@@ -604,6 +605,7 @@ class ContratosController extends Controller
             'documentos' => $documentosMap,
             'catalogos' => [
                 'cargos' => $catalogos->cargos(),
+                'areasOpciones' => OpcionCatalogo::opcionesDe('area'),
                 'tiposContrato' => $catalogos->tiposContrato(),
                 'perfilesCargos' => $catalogos->perfilesCargos(),
             ],

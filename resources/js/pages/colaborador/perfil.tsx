@@ -79,7 +79,7 @@ export default function ColaboradorPerfil({ colaborador }: { colaborador: Colabo
                         <HeadingSmall
                             title={`${colaborador.nombres} ${colaborador.apellidos}`}
                             description={`Cédula ${colaborador.cedula}${colaborador.cargo ? ` · ${colaborador.cargo}` : ''}`}
-                        />
+                         pageTitle />
                         <div className="flex flex-wrap gap-1.5">
                             {colaborador.turno && <Badge variant="secondary">{TURNO_LABELS[colaborador.turno] ?? colaborador.turno}</Badge>}
                             {colaborador.area && <Badge variant="secondary">{colaborador.area}</Badge>}

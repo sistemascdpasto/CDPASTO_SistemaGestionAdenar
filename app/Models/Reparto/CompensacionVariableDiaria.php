@@ -13,6 +13,7 @@ class CompensacionVariableDiaria extends Model
 
     protected $fillable = [
         'fecha',
+        'centro',
         'anio',
         'mes',
         'placa',

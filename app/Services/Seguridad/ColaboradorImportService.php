@@ -3,6 +3,9 @@
 namespace App\Services\Seguridad;
 
 use App\Models\Seguridad\Colaborador;
+use App\Models\Gente\Cargo;
+use App\Models\Gente\OpcionCatalogo;
+use App\Services\Seguridad\ColaboradorCatalogoService;
 use App\Services\Seguridad\Concerns\NormalizaCatalogos;
 use App\Support\HojaCalculo;
 use Illuminate\Support\Carbon;
@@ -50,9 +53,10 @@ class ColaboradorImportService
 
     private const COLUMNA_FECHA_INGRESO = 'O';
 
-    public function __construct(private readonly ColaboradorAutoprovisionService $autoprovision)
-    {
-    }
+    public function __construct(
+        private readonly ColaboradorAutoprovisionService $autoprovision,
+        private readonly ColaboradorCatalogoService $catalogos,
+    ) {}
 
     /**
      * @return array{creados: int, omitidos: int, errores: int}
@@ -72,6 +76,14 @@ class ColaboradorImportService
 
         $filas = HojaCalculo::filas($hoja, true, true);
         array_shift($filas); // encabezado
+        $opciones = [
+            'cargo' => $this->catalogos->cargos(),
+            'centro' => OpcionCatalogo::opcionesDe('centro'),
+            'centro_trabajo' => OpcionCatalogo::opcionesDe('centro_trabajo'),
+            'eps' => OpcionCatalogo::opcionesDe('eps'),
+            'afp' => OpcionCatalogo::opcionesDe('afp'),
+            'arl' => OpcionCatalogo::opcionesDe('arl'),
+        ];
 
         foreach ($filas as $numeroFila => $fila) {
             $cedula = trim((string) ($fila[self::COLUMNA_CEDULA] ?? ''));
@@ -87,7 +99,7 @@ class ColaboradorImportService
                     continue;
                 }
 
-                $datos = $this->mapearFila($fila, $cedula);
+                $datos = $this->mapearFila($fila, $cedula, $opciones);
 
                 if (! $datos) {
                     Log::warning("Importación de colaboradores: fila {$numeroFila} (cédula {$cedula}) sin nombre, se omite.");
@@ -139,9 +151,10 @@ class ColaboradorImportService
 
     /**
      * @param  array<string, mixed>  $fila
+     * @param  array<string, array<int, string>>  $opciones
      * @return array<string, mixed>|null null si no hay nombre para la fila.
      */
-    private function mapearFila(array $fila, string $cedula): ?array
+    private function mapearFila(array $fila, string $cedula, array $opciones): ?array
     {
         [$nombres, $apellidos] = $this->dividirNombreCompleto((string) ($fila[self::COLUMNA_NOMBRE_COMPLETO] ?? ''));
 
@@ -152,22 +165,23 @@ class ColaboradorImportService
         $telefono = preg_replace('/\D/', '', (string) ($fila[self::COLUMNA_TELEFONO] ?? ''));
         $skap = trim((string) ($fila[self::COLUMNA_SKAP] ?? ''));
         $correo = strtolower(trim((string) ($fila[self::COLUMNA_CORREO] ?? '')));
+        $cargo = $this->coincidirExacto((string) ($fila[self::COLUMNA_CARGO] ?? ''), $opciones['cargo']);
 
         return [
             'cedula' => $cedula,
             'nombres' => $nombres,
             'apellidos' => $apellidos,
             'area' => $this->normalizarArea((string) ($fila[self::COLUMNA_AREA] ?? '')),
-            'cargo' => $this->coincidirExacto((string) ($fila[self::COLUMNA_CARGO] ?? ''), config('gente.colaboradores.cargos')),
-            'centro' => $this->coincidirExacto((string) ($fila[self::COLUMNA_CENTRO] ?? ''), config('gente.colaboradores.centros')),
-            'centro_trabajo' => $this->coincidirExacto((string) ($fila[self::COLUMNA_CENTRO_TRABAJO] ?? ''), config('gente.colaboradores.centros_trabajo')),
+            'cargo' => Cargo::nombreCanonico($cargo),
+            'centro' => $this->coincidirExacto((string) ($fila[self::COLUMNA_CENTRO] ?? ''), $opciones['centro']),
+            'centro_trabajo' => $this->coincidirExacto((string) ($fila[self::COLUMNA_CENTRO_TRABAJO] ?? ''), $opciones['centro_trabajo']),
             'celular_1' => $telefono !== '' ? substr($telefono, 0, 10) : null,
             'codigo_qr_skap' => ($skap === '' || strtoupper($skap) === 'N/A') ? null : $skap,
             'correo' => str_contains($correo, '@') ? $correo : null,
             'direccion' => trim((string) ($fila[self::COLUMNA_DIRECCION] ?? '')) ?: null,
-            'eps' => $this->coincidirParcial((string) ($fila[self::COLUMNA_EPS] ?? ''), config('gente.colaboradores.eps_opciones')),
-            'afp' => $this->coincidirParcial((string) ($fila[self::COLUMNA_AFP] ?? ''), config('gente.colaboradores.afp_opciones')),
-            'arl' => $this->coincidirParcial((string) ($fila[self::COLUMNA_ARL] ?? ''), config('gente.colaboradores.arl_opciones')),
+            'eps' => $this->coincidirParcial((string) ($fila[self::COLUMNA_EPS] ?? ''), $opciones['eps']),
+            'afp' => $this->coincidirParcial((string) ($fila[self::COLUMNA_AFP] ?? ''), $opciones['afp']),
+            'arl' => $this->coincidirParcial((string) ($fila[self::COLUMNA_ARL] ?? ''), $opciones['arl']),
             'fecha_ingreso_empresa' => $this->parsearFecha((string) ($fila[self::COLUMNA_FECHA_INGRESO] ?? '')),
         ];
     }
@@ -195,11 +209,7 @@ class ColaboradorImportService
 
     private function normalizarArea(string $valor): string
     {
-        return match (strtoupper(trim($valor))) {
-            'ADMINISTRATIVA' => 'Administrativa',
-            'OPERATIVA' => 'Operativa',
-            default => trim($valor),
-        };
+        return OpcionCatalogo::normalizarArea($valor) ?? '';
     }
 
     private function parsearFecha(string $valor): ?string

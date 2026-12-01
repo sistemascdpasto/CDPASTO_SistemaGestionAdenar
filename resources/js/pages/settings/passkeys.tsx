@@ -57,7 +57,7 @@ export default function Passkeys({ passkeys }: { passkeys: Passkey[] }) {
                     <HeadingSmall
                         title="Ingreso con huella o Face ID"
                         description="Entra sin escribir tu contraseña usando la huella, el rostro o el PIN de tu celular. Tu huella nunca sale del dispositivo: el sistema solo guarda una llave de seguridad."
-                    />
+                     pageTitle />
 
                     {supported ? (
                         <Button type="button" onClick={activar} disabled={loading}>

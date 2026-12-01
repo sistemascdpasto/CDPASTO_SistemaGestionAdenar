@@ -136,7 +136,7 @@ export default function EvaluacionesOwdImportaciones({ importaciones, sin_coinci
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Historial de cargas OWD" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Historial de cargas OWD" description="Archivos Excel importados al módulo de Evaluaciones OWD." />
+                <HeadingSmall title="Historial de cargas OWD" description="Archivos Excel importados al módulo de Evaluaciones OWD." pageTitle />
 
                 {/* ── Sección QRs sin coincidencia ── */}
                 {sin_coincidencia.length > 0 && (

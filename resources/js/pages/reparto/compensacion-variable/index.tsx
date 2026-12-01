@@ -1,5 +1,4 @@
 import { KpiCard, KpiCardGrid } from '@/components/kpi-card';
-import HeadingSmall from '@/components/heading-small';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -73,7 +72,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 // Paleta validada de la app (ver resources/js/data/modules.ts): rojo de Reparto como acento del módulo,
 // verde/ámbar/rojo para estados positivo/advertencia/crítico.
 const COLOR_MODULO = '#D4102A';
-const COLOR_SUCCESS = '#3F7A22';
+const COLOR_SUCCESS = '#047857';
 const COLOR_WARNING = '#fab219';
 const COLOR_CRITICAL = '#d03b3b';
 
@@ -161,6 +160,7 @@ interface Catalogos {
 interface FiltrosReales {
     fecha_desde?: string;
     fecha_hasta?: string;
+    centro_plan?: string;
     anio_radar?: number | string;
     cargo?: string | string[];
     identificador?: string | string[];
@@ -173,6 +173,8 @@ interface FiltrosReales {
     market_refusals?: string | string[];
     variable?: string | string[];
 }
+
+type CentroPlan = 'UC' | 'UD' | '';
 
 function formatCurrency(amount: number): string {
     return new Intl.NumberFormat('es-CO', {
@@ -735,7 +737,7 @@ function FriendlyMonthPicker({
                     type="month"
                     value={value || ''}
                     onChange={(e) => onChange(e.target.value)}
-                    className="h-8 cursor-pointer px-2.5 py-1 text-xs font-medium"
+                    className="h-8 cursor-pointer rounded-lg border-sidebar-border/70 bg-card px-2.5 py-1 text-xs font-medium dark:border-sidebar-border"
                 />
                 {value && (
                     <Button
@@ -833,7 +835,7 @@ function MultiSelectSearchable({
                     setOpen(true);
                     inputRef.current?.focus();
                 }}
-                className="flex h-8 w-full cursor-text items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-xs shadow-2xs hover:bg-accent/40 focus-within:ring-1 focus-within:ring-ring"
+                className="flex h-8 w-full cursor-text items-center justify-between rounded-lg border border-sidebar-border/70 bg-card px-2.5 py-1 text-xs shadow-none hover:bg-muted/50 focus-within:ring-1 focus-within:ring-ring dark:border-sidebar-border"
             >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     {selectedValues.length > 1 && !open && (
@@ -874,7 +876,7 @@ function MultiSelectSearchable({
 
             {/* Checklist Dropdown Panel */}
             {open && (
-                <div className="absolute left-0 z-50 mt-1 max-h-60 w-full min-w-[180px] overflow-hidden rounded-md border bg-popover p-1.5 text-popover-foreground shadow-md ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95">
+                <div className="absolute left-0 z-50 mt-1 max-h-60 w-full min-w-[180px] overflow-hidden rounded-xl border border-sidebar-border/70 bg-card p-1.5 text-card-foreground shadow-md ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 dark:border-sidebar-border">
                     {/* Checkbox Quick Actions */}
                     <div className="flex items-center justify-between border-b px-2 py-1 text-[11px] text-muted-foreground">
                         <Button type="button" variant="ghost" size="sm" onClick={selectAllFiltered} className="h-6 px-1.5 text-[11px] font-medium">
@@ -965,6 +967,7 @@ export default function CompensacionVariableIndex({
     const [formFilters, setFormFilters] = useState<{
         fecha_desde: string;
         fecha_hasta: string;
+        centro_plan: CentroPlan;
         anio_radar?: number | string;
         cargo: string[];
         identificador: string[];
@@ -979,6 +982,7 @@ export default function CompensacionVariableIndex({
     }>({
         fecha_desde: (filters.fecha_desde as string) || '',
         fecha_hasta: (filters.fecha_hasta as string) || '',
+        centro_plan: filters.centro_plan === 'UC' || filters.centro_plan === 'UD' ? filters.centro_plan : '',
         anio_radar: filters.anio_radar || radar_data?.anio_actual || new Date().getFullYear(),
         cargo: parseFilterArray(filters.cargo),
         identificador: parseFilterArray(filters.identificador),
@@ -991,6 +995,38 @@ export default function CompensacionVariableIndex({
         market_refusals: parseFilterArray(filters.market_refusals),
         variable: parseFilterArray(filters.variable),
     });
+
+    const centroDatosListos = formFilters.centro_plan !== '' && filters.centro_plan === formFilters.centro_plan;
+    const indicadoresVisibles = centroDatosListos
+        ? indicadores
+        : {
+              total_registros: 0,
+              prom_rechazos: 0,
+              prom_adherencia_gp: 0,
+              prom_market_refusals: 0,
+              habilitador_1: 0,
+              habilitador_08: 0,
+              habilitador_0: 0,
+              total_salario_variable: 0,
+              total_pago_variable_dt: 0,
+              prom_dias: 0,
+          };
+    const catalogosVisibles = centroDatosListos
+        ? catalogos
+        : {
+              cargos: [],
+              identificadores: [],
+              nombres: [],
+              ausencias_justificadas: [],
+              ausencias_injustificadas: [],
+              tri_fatalidades: [],
+              adherencias_gp: [],
+              habilitadores: [],
+              market_refusals: [],
+              variables: [],
+          };
+    const datosVisibles = centroDatosListos ? data.data : [];
+    const radarVisible = centroDatosListos ? radar_data : undefined;
 
     const [selectedRow, setSelectedRow] = useState<CompensacionRow | null>(null);
     const [detailHistory, setDetailHistory] = useState<CompensacionRow[]>([]);
@@ -1033,13 +1069,16 @@ export default function CompensacionVariableIndex({
     };
 
     const limpiarFiltros = () => {
-        const vacio = {
+        const vacio: typeof formFilters = {
             fecha_desde: '', fecha_hasta: '', anio_radar: '',
+            centro_plan: '',
             cargo: [], identificador: [], nombre: [],
             ausencia_justificada: [], ausencia_injustificada: [], tri_fatalidades: [],
             adherencia_gp: [], habilitadores: [], market_refusals: [], variable: [],
         };
         setFormFilters(vacio);
+        setDrawerOpen(false);
+        setSelectedRow(null);
         router.get(route('reparto.compensacion-variable.index'), {}, { preserveState: true, preserveScroll: true, replace: true });
     };
 
@@ -1120,6 +1159,18 @@ export default function CompensacionVariableIndex({
         });
     };
 
+    const handleCentroPlanChange = (centro: Exclude<CentroPlan, ''>) => {
+        const siguienteCentro: CentroPlan = formFilters.centro_plan === centro ? '' : centro;
+        const updated = {
+            ...formFilters,
+            centro_plan: siguienteCentro,
+        };
+        setFormFilters(updated);
+        setDrawerOpen(false);
+        setSelectedRow(null);
+        executeFilterQuery(updated);
+    };
+
     const handleLimpiarTabla = () => {
         if (confirm('¿Está seguro de borrar todos los registros de compensación variable? Esta acción no se puede deshacer.')) {
             router.post(route('reparto.compensacion-variable.limpiar'));
@@ -1132,7 +1183,15 @@ export default function CompensacionVariableIndex({
         setLoadingDetailHistory(true);
 
         if (row.identificador) {
-            fetch(route('reparto.compensacion-variable.detalle', { identificador: row.identificador }))
+            const detailUrl = new URL(
+                route('reparto.compensacion-variable.detalle', { identificador: row.identificador }),
+                window.location.origin,
+            );
+            if (formFilters.centro_plan) {
+                detailUrl.searchParams.set('centro_plan', formFilters.centro_plan);
+            }
+
+            fetch(detailUrl)
                 .then((res) => res.json())
                 .then((resData) => {
                     if (resData.registros) {
@@ -1211,31 +1270,78 @@ export default function CompensacionVariableIndex({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Compensación Variable Semanal" />
-            <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
+            <div className="min-h-screen w-full overflow-x-hidden bg-muted/40">
+                <div className="mx-auto box-border min-w-0 w-full max-w-full space-y-4 p-3 sm:p-4 md:p-5 lg:p-6 2xl:max-w-[1600px]">
 
-                {/* Header Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <HeadingSmall
-                        title="Compensación Variable Semanal"
-                        description="Módulo Reparto → Carga, análisis de Excel e Indicadores Globales de incentivo variable por mes."
-                    />
-                    <div className="flex flex-wrap gap-2">
-                        <Button variant="destructive" size="sm" className="h-8 text-xs" onClick={handleLimpiarTabla} disabled={indicadores.total_registros === 0}>
-                            <Trash2 className="size-3.5 mr-1" />
-                            Limpiar Datos
-                        </Button>
-                        <Button variant="outline" size="sm" className="h-8 text-xs" asChild>
-                            <a href={route('reparto.compensacion-variable.exportar', formFilters as unknown as Record<string, string>)}>
-                                <Download className="size-3.5 mr-1" />
-                                Exportar CSV
-                            </a>
-                        </Button>
-                        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setOpenImportModal(true)}>
-                            <Upload className="size-3.5 mr-1" />
-                            Subir Excel
-                        </Button>
+                {/* Encabezado y acciones */}
+                <Card className="px-5 py-5 sm:px-8 sm:py-6 page-title-card px-8 py-6">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div
+                                className="flex size-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:size-16"
+                                style={{ backgroundImage: 'var(--brand-green-gradient)' }}
+                            >
+                                <Activity className="size-7 text-white" />
+                            </div>
+                            <div className="min-w-0">
+                                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                                    Compensación Variable Semanal
+                                </h1>
+                                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+                                    Módulo Reparto · Carga, análisis de Excel e indicadores globales por mes.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 p-0.5">
+                                <span className="pl-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Centro:</span>
+                                {(['UC', 'UD'] as const).map((centro) => (
+                                    <button
+                                        key={centro}
+                                        type="button"
+                                        aria-pressed={formFilters.centro_plan === centro}
+                                        onClick={() => handleCentroPlanChange(centro)}
+                                        className={`rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
+                                            formFilters.centro_plan === centro
+                                                ? 'bg-emerald-600 text-white shadow-sm'
+                                                : 'text-muted-foreground hover:bg-background hover:text-foreground'
+                                        }`}
+                                    >
+                                        {centro}
+                                    </button>
+                                ))}
+                            </div>
+                            <Button variant="destructive" size="sm" onClick={handleLimpiarTabla} disabled={!centroDatosListos || indicadoresVisibles.total_registros === 0}>
+                                <Trash2 className="size-3.5 mr-1" />
+                                Limpiar Datos
+                            </Button>
+                            <Button variant="outline" size="sm" asChild>
+                                <a
+                                    href={route('reparto.compensacion-variable.exportar', formFilters as unknown as Record<string, string>)}
+                                    aria-disabled={!centroDatosListos}
+                                    tabIndex={centroDatosListos ? undefined : -1}
+                                    className={!centroDatosListos ? 'pointer-events-none opacity-50' : undefined}
+                                >
+                                    <Download className="size-3.5 mr-1" />
+                                    Exportar CSV
+                                </a>
+                            </Button>
+                            <Button size="sm" onClick={() => setOpenImportModal(true)}>
+                                <Upload className="size-3.5 mr-1" />
+                                Subir Excel
+                            </Button>
+                        </div>
                     </div>
-                </div>
+                </Card>
+
+                {!centroDatosListos && (
+                    <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
+                        <AlertTriangle className="size-3.5 shrink-0" />
+                        {formFilters.centro_plan
+                            ? `Cargando compensación del centro ${formFilters.centro_plan}...`
+                            : 'Selecciona UC o UD para consultar los colaboradores OPERATIVA.'}
+                    </div>
+                )}
 
                 {/* Flash Message Banner */}
                 {flash?.status && (
@@ -1258,7 +1364,7 @@ export default function CompensacionVariableIndex({
                     {/* Highlight Card Total Pago Variable DT: se mantiene como tarjeta bespoke (no KpiCard) para
                         preservar el énfasis visual del principal indicador del módulo, con la paleta validada. */}
                     <div
-                        className="col-span-1 flex flex-col justify-between rounded-lg p-4 text-white shadow-2xs sm:col-span-2"
+                        className="col-span-1 flex flex-col justify-between rounded-xl p-4 text-white shadow-sm sm:col-span-2"
                         style={{ backgroundImage: `linear-gradient(135deg, ${COLOR_SUCCESS}, #2c5719)` }}
                     >
                         <div className="flex items-center justify-between">
@@ -1268,14 +1374,14 @@ export default function CompensacionVariableIndex({
                             </div>
                         </div>
                         <div className="mt-1">
-                            <h2 className="text-lg md:text-xl font-extrabold tracking-tight">{formatCurrency(indicadores.total_pago_variable_dt)}</h2>
+                            <h2 className="text-lg md:text-xl font-extrabold tracking-tight">{formatCurrency(indicadoresVisibles.total_pago_variable_dt)}</h2>
                             <p className="mt-0.5 text-[10px] text-white/80">Suma total a pagar</p>
                         </div>
                     </div>
 
                     <KpiCard
                         label="Total Salario Variable"
-                        value={formatCurrency(indicadores.total_salario_variable)}
+                        value={formatCurrency(indicadoresVisibles.total_salario_variable)}
                         secondaryText="Base presupuestada"
                         icon={DollarSign}
                         color={COLOR_MODULO}
@@ -1283,7 +1389,7 @@ export default function CompensacionVariableIndex({
 
                     <KpiCard
                         label="Total Registros"
-                        value={indicadores.total_registros}
+                        value={indicadoresVisibles.total_registros}
                         secondaryText="Colaboradores evaluados"
                         icon={Users}
                         color={COLOR_WARNING}
@@ -1291,55 +1397,55 @@ export default function CompensacionVariableIndex({
                 </KpiCardGrid>
 
                 {/* SECCIÓN DE GRÁFICOS INTERACTIVOS (INCLUYE EL NUEVO GRÁFICO DE LÍNEAS PARA HABILITADORES Y AUSENCIAS) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
+                <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
                     <RadarPagosMensuales
-                        pagosActual={radar_data?.pagos_actual}
-                        pagosAnterior={radar_data?.pagos_anterior}
-                        anioActual={radar_data?.anio_actual}
-                        anioAnterior={radar_data?.anio_anterior}
-                        aniosDisponibles={radar_data?.anios_disponibles}
+                        pagosActual={radarVisible?.pagos_actual}
+                        pagosAnterior={radarVisible?.pagos_anterior}
+                        anioActual={radarVisible?.anio_actual}
+                        anioAnterior={radarVisible?.anio_anterior}
+                        aniosDisponibles={radarVisible?.anios_disponibles}
                         onAnioChange={handleAnioRadarChange}
                     />
 
                     <GraficoHabilitadoresYAusenciasPorDia
-                        data={habilitadores_y_ausencias_por_dia}
+                        data={centroDatosListos ? habilitadores_y_ausencias_por_dia : undefined}
                         diasDisponibles={dias_disponibles}
                     />
 
                     <GraficoRechazosPorDia
-                        rechazosPorDia={rechazos_por_dia}
+                        rechazosPorDia={centroDatosListos ? rechazos_por_dia : []}
                         diasDisponibles={dias_disponibles}
-                        promedio={indicadores.prom_market_refusals}
+                        promedio={indicadoresVisibles.prom_market_refusals}
                     />
 
                     <GraficoAdherenciaPorDia
-                        adherenciaPorDia={adherencia_por_dia}
+                        adherenciaPorDia={centroDatosListos ? adherencia_por_dia : []}
                         diasDisponibles={dias_disponibles}
-                        promedio={indicadores.prom_adherencia_gp}
+                        promedio={indicadoresVisibles.prom_adherencia_gp}
                     />
 
                     <GraficoPorcentajeRechazosPorDia
-                        porcentajeRechazosPorDia={porcentaje_rechazos_por_dia}
+                        porcentajeRechazosPorDia={centroDatosListos ? porcentaje_rechazos_por_dia : []}
                         diasDisponibles={dias_disponibles}
-                        promedio={indicadores.prom_rechazos}
+                        promedio={indicadoresVisibles.prom_rechazos}
                     />
                 </div>
 
                 {/* PANEL DE FILTROS: AUTOCOMPLETADO DIRECTO EN CUADRO & RANGO DE FECHAS AMIGABLE */}
-                <div className="rounded-lg border border-sidebar-border/70 bg-card p-3 shadow-2xs space-y-3 dark:border-sidebar-border">
-                    <div className="flex items-center justify-between border-b pb-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-                            <Filter className="size-3.5 text-muted-foreground" />
-                            <span>Filtros Múltiples (Escritura Directa y Checklist)</span>
+                <div className="relative z-30 w-full rounded-2xl border border-border/70 bg-card px-4 py-4 shadow-sm sm:px-6 sm:py-5">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <Filter className="size-3.5 text-brand-green dark:text-brand-green-light" />
+                            <span>Filtros de búsqueda</span>
                         </div>
-                        <Button type="button" variant="ghost" size="sm" className="h-6 text-[11px] text-muted-foreground hover:text-foreground" onClick={limpiarFiltros}>
-                            <RotateCcw className="size-3 mr-1" />
+                        <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground hover:text-foreground" onClick={limpiarFiltros}>
+                            <RotateCcw className="size-3.5 mr-1" />
                             Restablecer
                         </Button>
                     </div>
 
                     {/* Grupo 1: Rango de Fecha Amigable y Datos de Colaborador */}
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-5 text-xs">
+                    <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-5">
                         <FriendlyMonthPicker
                             label="Fecha Desde"
                             value={formFilters.fecha_desde}
@@ -1356,32 +1462,32 @@ export default function CompensacionVariableIndex({
                             label="Cargo"
                             placeholder="Cargo"
                             selectedValues={formFilters.cargo}
-                            options={catalogos.cargos}
+                            options={catalogosVisibles.cargos}
                             onChange={handleMultiSelectChange('cargo')}
                         />
                         <MultiSelectSearchable
                             label="Identificador"
                             placeholder="Identificador"
                             selectedValues={formFilters.identificador}
-                            options={catalogos.identificadores}
+                            options={catalogosVisibles.identificadores}
                             onChange={handleMultiSelectChange('identificador')}
                         />
                         <MultiSelectSearchable
                             label="Nombre"
                             placeholder="Nombre"
                             selectedValues={formFilters.nombre}
-                            options={catalogos.nombres}
+                            options={catalogosVisibles.nombres}
                             onChange={handleMultiSelectChange('nombre')}
                         />
                     </div>
 
                     {/* Grupo 2: Desempeño, Ausentismos e Incentivos (Multi-Select Checklist) */}
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 pt-2.5 border-t text-xs">
+                    <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-border/70 pt-4 text-xs sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
                         <MultiSelectSearchable
                             label="Aus. Justificada"
                             placeholder="Aus. Just."
                             selectedValues={formFilters.ausencia_justificada}
-                            options={catalogos.ausencias_justificadas}
+                            options={catalogosVisibles.ausencias_justificadas}
                             formatOption={(val) => `${val} días`}
                             onChange={handleMultiSelectChange('ausencia_justificada')}
                             labelColorClass="text-[#fab219]"
@@ -1390,7 +1496,7 @@ export default function CompensacionVariableIndex({
                             label="Aus. Injustificada"
                             placeholder="Aus. Inj."
                             selectedValues={formFilters.ausencia_injustificada}
-                            options={catalogos.ausencias_injustificadas}
+                            options={catalogosVisibles.ausencias_injustificadas}
                             formatOption={(val) => `${val} días`}
                             onChange={handleMultiSelectChange('ausencia_injustificada')}
                             labelColorClass="text-destructive"
@@ -1399,7 +1505,7 @@ export default function CompensacionVariableIndex({
                             label="TRI / Fatalidades"
                             placeholder="TRI / Fat."
                             selectedValues={formFilters.tri_fatalidades}
-                            options={catalogos.tri_fatalidades}
+                            options={catalogosVisibles.tri_fatalidades}
                             onChange={handleMultiSelectChange('tri_fatalidades')}
                             labelColorClass="text-destructive"
                         />
@@ -1407,23 +1513,23 @@ export default function CompensacionVariableIndex({
                             label="Adherencia GP"
                             placeholder="Adherencia GP"
                             selectedValues={formFilters.adherencia_gp}
-                            options={catalogos.adherencias_gp}
+                            options={catalogosVisibles.adherencias_gp}
                             onChange={handleMultiSelectChange('adherencia_gp')}
-                            labelColorClass="text-[#3F7A22]"
+                            labelColorClass="text-brand-green"
                         />
                         <MultiSelectSearchable
                             label="Habilitadores"
                             placeholder="Habilitadores"
                             selectedValues={formFilters.habilitadores}
-                            options={catalogos.habilitadores}
+                            options={catalogosVisibles.habilitadores}
                             onChange={handleMultiSelectChange('habilitadores')}
-                            labelColorClass="text-[#3F7A22]"
+                            labelColorClass="text-brand-green"
                         />
                         <MultiSelectSearchable
                             label="Market Refusals"
                             placeholder="Market Refusals"
                             selectedValues={formFilters.market_refusals}
-                            options={catalogos.market_refusals}
+                            options={catalogosVisibles.market_refusals}
                             onChange={handleMultiSelectChange('market_refusals')}
                             labelColorClass="text-[#fab219]"
                         />
@@ -1431,7 +1537,7 @@ export default function CompensacionVariableIndex({
                             label="Variable (%)"
                             placeholder="Variable"
                             selectedValues={formFilters.variable}
-                            options={catalogos.variables}
+                            options={catalogosVisibles.variables}
                             onChange={handleMultiSelectChange('variable')}
                             labelColorClass="text-muted-foreground"
                         />
@@ -1439,7 +1545,7 @@ export default function CompensacionVariableIndex({
                 </div>
 
                 {/* TABLA PRINCIPAL ORDENADA ALFABÉTICAMENTE CON CÓDIGO DESDE #1 */}
-                <div className="overflow-x-auto rounded-lg border border-sidebar-border/70 bg-card shadow-2xs dark:border-sidebar-border">
+                <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card shadow-sm shared-card">
                     <Table className="text-[11px]">
                         <TableHeader className="bg-muted/50">
                             <TableRow>
@@ -1463,14 +1569,14 @@ export default function CompensacionVariableIndex({
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {data.data.length === 0 ? (
+                            {datosVisibles.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={17} className="py-8 text-center text-muted-foreground">
                                         No se encontraron registros de compensación variable para los filtros seleccionados.
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                data.data.map((row, index) => {
+                                datosVisibles.map((row, index) => {
                                     const rowNumber = (data.current_page - 1) * data.per_page + index + 1;
                                     return (
                                         <TableRow key={row.id} className="hover:bg-muted/50">
@@ -1525,7 +1631,7 @@ export default function CompensacionVariableIndex({
                 </div>
 
                 {/* Pagination */}
-                {data.links && data.links.length > 3 && (
+                {centroDatosListos && data.links && data.links.length > 3 && (
                     <div className="flex flex-wrap gap-1 justify-end pt-1">
                         {data.links.map((link, idx) => (
                             <Button
@@ -1608,19 +1714,19 @@ export default function CompensacionVariableIndex({
                                     <GraficoRechazosPorDia
                                         rechazosPorDia={detailRechazosPorDia}
                                         diasDisponibles={dias_disponibles}
-                                        promedio={indicadores.prom_market_refusals}
+                                        promedio={indicadoresVisibles.prom_market_refusals}
                                     />
 
                                     <GraficoAdherenciaPorDia
                                         adherenciaPorDia={detailAdherenciaPorDia}
                                         diasDisponibles={dias_disponibles}
-                                        promedio={indicadores.prom_adherencia_gp}
+                                        promedio={indicadoresVisibles.prom_adherencia_gp}
                                     />
 
                                     <GraficoPorcentajeRechazosPorDia
                                         porcentajeRechazosPorDia={detailPorcentajeRechazosPorDia}
                                         diasDisponibles={dias_disponibles}
-                                        promedio={indicadores.prom_rechazos}
+                                        promedio={indicadoresVisibles.prom_rechazos}
                                     />
                                 </div>
 
@@ -1747,6 +1853,7 @@ export default function CompensacionVariableIndex({
                         </form>
                     </DialogContent>
                 </Dialog>
+            </div>
             </div>
         </AppLayout>
     );

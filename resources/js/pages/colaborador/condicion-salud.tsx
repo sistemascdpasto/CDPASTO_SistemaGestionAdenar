@@ -132,7 +132,7 @@ export default function CondicionSaludPortal({
                     <HeadingSmall
                         title="Aún no puedes registrar tu condición de salud"
                         description="Necesitas tener al menos una prueba de alcoholemia realizada, ya que tu firma electrónica se toma de esa prueba."
-                    />
+                     pageTitle />
                     <Button asChild>
                         <Link href="/portal/pruebas">Ver mis pruebas</Link>
                     </Button>
@@ -152,6 +152,7 @@ export default function CondicionSaludPortal({
                     <HeadingSmall
                         title="Ya completaste tu registro de hoy"
                         description="Registraste tu ingreso y tu salida. Cada registro queda firmado y no se puede modificar."
+                        pageTitle
                     />
                     <Button asChild>
                         <Link href="/portal/condicion-salud/historial">Ver mi historial</Link>
@@ -166,7 +167,7 @@ export default function CondicionSaludPortal({
             <Head title="Condición de Salud" />
             <div className="mx-auto flex h-full w-full max-w-2xl flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Condición de Salud" description="Registra tu estado al ingreso y a la salida de tu jornada." />
+                    <HeadingSmall title="Condición de Salud" description="Registra tu estado al ingreso y a la salida de tu jornada." pageTitle />
                     <Button variant="outline" size="sm" asChild>
                         <Link href="/portal/condicion-salud/historial">Ver mi historial</Link>
                     </Button>

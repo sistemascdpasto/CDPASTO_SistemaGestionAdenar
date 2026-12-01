@@ -51,7 +51,7 @@ export default function PruebasCalendario({ mes, pruebasPorDia }: { mes: string;
             <Head title="Calendario de pruebas" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <HeadingSmall title="Calendario de pruebas programadas" description="Vista mensual de las pruebas de alcoholemia programadas." />
+                    <HeadingSmall title="Calendario de pruebas programadas" description="Vista mensual de las pruebas de alcoholemia programadas." pageTitle />
                     <div className="flex items-center gap-2">
                         <Button variant="outline" size="icon" onClick={() => irAMes(-1)} aria-label="Mes anterior">
                             <ChevronLeft className="size-4" />

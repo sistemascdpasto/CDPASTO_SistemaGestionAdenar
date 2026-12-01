@@ -10,7 +10,7 @@ interface ModuleCardProps {
     color?: string;
 }
 
-export function ModuleCard({ title, href, icon: Icon, color = '#3F7A22' }: ModuleCardProps) {
+export function ModuleCard({ title, href, icon: Icon, color = 'var(--color-brand-green)' }: ModuleCardProps) {
     return (
         <Link href={href} prefetch className="group block">
             <SpotlightCard color={color} className="h-full rounded-lg">
@@ -22,7 +22,7 @@ export function ModuleCard({ title, href, icon: Icon, color = '#3F7A22' }: Modul
                     <CardHeader className="flex flex-col items-center gap-3 text-center">
                         <div
                             className="flex size-12 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-110"
-                            style={{ backgroundColor: `${color}1a`, color }}
+                            style={{ backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`, color }}
                         >
                             <Icon className="size-6" />
                         </div>

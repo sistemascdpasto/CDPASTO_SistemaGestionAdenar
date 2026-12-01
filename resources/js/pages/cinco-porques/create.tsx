@@ -204,7 +204,7 @@ export default function CincoPorquesCreate({
             <Head title="5 Por Qué" />
             <div className="mx-auto flex h-full w-full max-w-3xl flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="5 Por Qué" description="Análisis de causa raíz asistido por IA." />
+                    <HeadingSmall title="5 Por Qué" description="Análisis de causa raíz asistido por IA." pageTitle />
                     <Button variant="outline" size="sm" asChild>
                         <Link href={route('cinco-porques.historial')}>Ver historial</Link>
                     </Button>

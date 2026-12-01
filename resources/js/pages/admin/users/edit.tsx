@@ -79,7 +79,7 @@ export default function EditUser({ user, roles, moduleRegistry }: { user: Editab
             <Head title="Editar usuario" />
             <div className="flex h-full flex-1 flex-col gap-8 rounded-xl p-4">
                 <div className="max-w-2xl space-y-6">
-                    <HeadingSmall title="Editar usuario" description="Actualiza los datos, el estado o los roles asignados." />
+                    <HeadingSmall title="Editar usuario" description="Actualiza los datos, el estado o los roles asignados." pageTitle />
 
                     <form onSubmit={submit} className="space-y-6">
                         <UserFormFields

@@ -585,7 +585,7 @@ class ColaboradorWizardTest extends TestCase
 
         $this->assertSame('SUPERVISOR DE ÁREA', $colaborador->fresh()->cargo);
         $this->assertSame('SUPERVISOR DE ÁREA', $colaborador->cargoActual->fresh()->cargo);
-        $this->assertSame('Operativa', $colaborador->cargoActual->fresh()->area);
+        $this->assertSame('OPERATIVA', $colaborador->cargoActual->fresh()->area);
         $this->assertSame(1, $colaborador->cargos()->count());
     }
 
@@ -656,7 +656,7 @@ class ColaboradorWizardTest extends TestCase
 
         $cargo = $colaborador->cargos()->firstOrFail();
         $this->assertSame('CONDUCTOR', $cargo->cargo);
-        $this->assertSame('Operativa', $cargo->area);
+        $this->assertSame('OPERATIVA', $cargo->area);
         $this->assertSame('Perfil conductor', $cargo->perfil_nombre);
         $this->assertSame('Conducir y cuidar el vehículo asignado.', $cargo->perfil);
         $this->assertSame('2026-02-01', $cargo->fecha_inicio->toDateString());

@@ -65,7 +65,7 @@ export default function RevisionAleatoriaHistorial({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Historial de Revisiones" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Historial de Revisiones</h1>
                         <p className="mt-0.5 text-sm text-muted-foreground">Trazabilidad de las revisiones aleatorias realizadas.</p>
@@ -77,7 +77,7 @@ export default function RevisionAleatoriaHistorial({
                     </Button>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Desde</Label>
@@ -165,7 +165,7 @@ export default function RevisionAleatoriaHistorial({
                     </div>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>

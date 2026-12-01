@@ -174,7 +174,7 @@ export default function EncuestaMorbilidadShow({
                     <HeadingSmall
                         title={`${colaborador.nombre_completo} — ${colaborador.cedula}`}
                         description={`Enviada el ${encuesta.enviado_en ? new Date(encuesta.enviado_en).toLocaleString() : '—'}`}
-                    />
+                     pageTitle />
                     <Badge variant={encuesta.estado === 'completada' ? 'default' : 'secondary'}>
                         {encuesta.estado === 'completada' ? 'Completada' : 'Borrador'}
                     </Badge>

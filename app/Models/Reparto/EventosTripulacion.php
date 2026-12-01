@@ -11,6 +11,7 @@ class EventosTripulacion extends Model
     protected $fillable = [
         // Campos originales
         'fecha',
+        'centro',
         'placa',
         'doc_transporte',
         'documento',

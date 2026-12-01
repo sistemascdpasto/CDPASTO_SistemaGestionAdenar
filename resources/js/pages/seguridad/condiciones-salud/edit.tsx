@@ -61,7 +61,7 @@ function FormMomento({
     };
 
     return (
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shared-card">
             {/* Encabezado del momento */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -165,7 +165,7 @@ function FormCrearMomento({
     const label = momento === 'ingreso' ? 'Ingreso' : 'Salida';
 
     return (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-5 space-y-4">
+        <div className="rounded-2xl border border-dashed border-border bg-card p-5 space-y-4 shared-card">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">Crear {label.toLowerCase()}</span>
@@ -247,7 +247,7 @@ export default function CondicionSaludEdit({ colaborador, fecha, ingreso, salida
 
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 {/* Header */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                             <Button variant="ghost" size="sm" asChild className="-ml-2">

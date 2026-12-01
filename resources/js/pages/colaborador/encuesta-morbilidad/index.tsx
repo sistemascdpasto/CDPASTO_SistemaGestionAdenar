@@ -441,7 +441,7 @@ export default function EncuestaMorbilidadForm({
                     <HeadingSmall
                         title="Encuesta de Morbilidad Sentida"
                         description="Tu progreso se guarda automáticamente al avanzar de sección."
-                    />
+                     pageTitle />
                     <Button variant="outline" size="sm" asChild>
                         <Link href={route('portal.encuesta-morbilidad.historial')}>Ver mi historial</Link>
                     </Button>

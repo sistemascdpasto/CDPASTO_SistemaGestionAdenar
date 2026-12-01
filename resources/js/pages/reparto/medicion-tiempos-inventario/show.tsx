@@ -93,7 +93,7 @@ export default function MedicionTiemposInventarioShow({ registro }: Props) {
 
                 {/* Cabecera */}
                 <div className="flex items-center justify-between flex-wrap gap-3">
-                    <HeadingSmall title={`Medición #${registro.id}`} />
+                    <HeadingSmall title={`Medición #${registro.id}`} pageTitle />
                     <div className="flex flex-wrap gap-2">
                         <Link href={route('reparto.medicion-tiempos-inventario.edit', registro.id)}>
                             <Button variant="outline" size="sm" className="text-xs sm:text-sm">
@@ -109,7 +109,7 @@ export default function MedicionTiemposInventarioShow({ registro }: Props) {
                 </div>
 
                 {/* Card única con todos los datos */}
-                <div className="w-full rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border">
+                <div className="w-full rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card">
 
                     {/* Estado — encabezado de color */}
                     <div className={`flex items-center justify-between rounded-t-xl px-4 sm:px-5 py-3 ${

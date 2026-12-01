@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Seguridad;
 
 use App\Http\Controllers\Controller;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\ConceptoAptitud;
 use App\Models\Seguridad\Examen;
@@ -10,6 +11,7 @@ use App\Models\Seguridad\EvaluacionMedica;
 use App\Models\Seguridad\EvaluacionRecomendacion;
 use App\Models\Seguridad\ExamenEvaluacion;
 use App\Models\Seguridad\Recomendacion;
+use App\Services\Seguridad\ColaboradorCatalogoService;
 use App\Services\Seguridad\EvaluacionMedicaService;
 use App\Services\Seguridad\ExamenPdfExtractorService;
 use App\Services\Seguridad\RecomendacionPdfMatcherService;
@@ -21,7 +23,11 @@ use Inertia\Response;
 
 class EvaluacionMedicaController extends Controller
 {
-    public function index(Request $request, EvaluacionMedicaService $service): Response
+    public function index(
+        Request $request,
+        EvaluacionMedicaService $service,
+        ColaboradorCatalogoService $catalogos,
+    ): Response
     {
         $tipoEvaluacion = $request->string('tipo_evaluacion')->toString();
         $estado = $request->string('estado')->toString();
@@ -129,8 +135,8 @@ class EvaluacionMedicaController extends Controller
                 'centro' => $centro,
             ],
             'catalogos' => [
-                'cargos' => config('gente.colaboradores.cargos'),
-                'centros' => config('gente.colaboradores.centros'),
+                'cargos' => $catalogos->cargos(),
+                'centros' => OpcionCatalogo::opcionesDe('centro'),
             ],
         ]);
     }

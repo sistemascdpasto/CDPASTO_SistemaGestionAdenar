@@ -57,7 +57,7 @@ const ESTADO_BADGE: Record<string, string> = {
 
 function SeccionCard({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
             <div className="border-b border-sidebar-border/70 px-5 py-3.5 dark:border-sidebar-border">
                 <p className="text-sm font-semibold text-foreground">{title}</p>
             </div>
@@ -196,7 +196,7 @@ export default function DotacionEppShow({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Dotación y EPP — ${colaborador.nombre_completo}`} />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">{colaborador.nombre_completo}</h1>
                         <p className="mt-0.5 text-sm text-muted-foreground">

@@ -306,7 +306,7 @@ const set = useCallback(
                             placeholder={generando ? 'Generando…' : 'Ej. EXT-2024-001'} required className="h-9 text-sm" />
                         {errors.numero_serie && <p className="text-[10px] text-red-500">{errors.numero_serie}</p>}
                     </div>
-                    <div className="border-border bg-card flex flex-col items-center gap-2 rounded-xl border p-3 shrink-0">
+                    <div className="border-border bg-card flex flex-col items-center gap-2 rounded-xl border p-3 shrink-0 shared-card">
                         <div ref={qrRef} className="bg-white p-1 rounded">
                             {f.numero_serie ? (
                                 <QRCodeSVG value={`${window.location.origin}/modules/flota/extintores/qr/${f.numero_serie}`} size={100} level="M" />
@@ -727,7 +727,7 @@ export default function ExtintoresIndex({ extintores, placas, columnas_extra, fi
                 )}
 
                 {/* Título */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground sm:text-3xl">
                             <FlameKindling className="size-7 text-red-500" />
@@ -757,7 +757,7 @@ export default function ExtintoresIndex({ extintores, placas, columnas_extra, fi
                 </div>
 
                 {/* Filtros */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 shared-card">
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">N° Serie</Label>
@@ -783,7 +783,7 @@ export default function ExtintoresIndex({ extintores, placas, columnas_extra, fi
                 </div>
 
                 {/* ── Tabla de codificación de partes ─────────────────────── */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="px-5 py-3 border-b border-sidebar-border/70 dark:border-sidebar-border bg-muted/40">
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                             A — Codificación de partes inspeccionadas que requieren mantenimiento
@@ -964,7 +964,7 @@ export default function ExtintoresIndex({ extintores, placas, columnas_extra, fi
                 </div>
 
                 {/* Tabla */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>

@@ -30,7 +30,7 @@ export default function GlosarioShow({ term }: { term: GlossaryTermDetail }) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={term.nombre} />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start justify-between gap-4 shared-card page-title-card px-8 py-6">
                     <div className="space-y-1">
                         <p className="text-sm text-muted-foreground">{term.categoria}</p>
                         <h1 className="text-2xl font-semibold">{term.nombre}</h1>

@@ -147,7 +147,7 @@ export default function RecomendacionesCatalogo({
                     <HeadingSmall
                         title="Catálogo de recomendaciones"
                         description="Recomendaciones médicas, ocupacionales y de hábitos que se pueden asignar a una evaluación."
-                    />
+                     pageTitle />
                     <RecomendacionDialog categorias={categorias} />
                 </div>
 

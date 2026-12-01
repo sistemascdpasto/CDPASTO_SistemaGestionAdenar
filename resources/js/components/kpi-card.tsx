@@ -28,13 +28,13 @@ interface KpiCardProps {
  * Seguridad, panel de Administrador...). Antes cada página repetía este
  * mismo bloque de Card a mano.
  */
-export function KpiCard({ label, icon: Icon, color = '#3F7A22', value, decimals, prefix, suffix, secondaryText }: KpiCardProps) {
+export function KpiCard({ label, icon: Icon, color = 'var(--color-brand-green)', value, decimals, prefix, suffix, secondaryText }: KpiCardProps) {
     return (
-        <Card className="border-sidebar-border/70 dark:border-sidebar-border">
+        <Card>
             <CardHeader className={cn('space-y-0 pb-2', Icon && 'flex flex-row items-center justify-between')}>
                 <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
                 {Icon && (
-                    <div className="flex size-9 items-center justify-center rounded-full" style={{ backgroundColor: `${color}1a`, color }}>
+                    <div className="flex size-9 items-center justify-center rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`, color }}>
                         <Icon className="size-4" />
                     </div>
                 )}

@@ -283,6 +283,7 @@ class PlanPremiacionTest extends TestCase
             'apellidos' => 'Cheeks',
             'cargo' => 'Ingeniera',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -337,6 +338,7 @@ class PlanPremiacionTest extends TestCase
             'nombres' => 'Juan',
             'apellidos' => 'Valdez',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -345,6 +347,7 @@ class PlanPremiacionTest extends TestCase
             'nombres' => 'Luisa',
             'apellidos' => 'Lane',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -392,6 +395,7 @@ class PlanPremiacionTest extends TestCase
             'nombres' => 'Luigi',
             'apellidos' => 'Bros',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -441,6 +445,7 @@ class PlanPremiacionTest extends TestCase
             'apellidos' => 'Dino',
             'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -488,6 +493,7 @@ class PlanPremiacionTest extends TestCase
             'apellidos' => 'Speedy',
             'cargo' => 'Conductor',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 
@@ -518,6 +524,117 @@ class PlanPremiacionTest extends TestCase
                 return (float)$c[$colab->id]['resultado_flota'] === 0.0;
             })
         );
+    }
+
+    public function test_plan_premiacion_no_incluye_operativos_sin_centro_confirmado_ni_otras_areas(): void
+    {
+        $user = $this->genteUser();
+        $centroUc = Colaborador::create([
+            'cedula' => '88000001',
+            'nombres' => 'Operativo',
+            'apellidos' => 'UC',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $centroUd = Colaborador::create([
+            'cedula' => '88000002',
+            'nombres' => 'Operativo',
+            'apellidos' => 'UD',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $centroPorPlaneacion = Colaborador::create([
+            'cedula' => '88000003',
+            'nombres' => 'Operativo',
+            'apellidos' => 'Planeacion',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        $sinCentro = Colaborador::create([
+            'cedula' => '88000004',
+            'nombres' => 'Operativo',
+            'apellidos' => 'Sin Centro',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        Colaborador::create([
+            'cedula' => '88000005',
+            'nombres' => 'Administrativo',
+            'apellidos' => 'UC',
+            'cargo' => 'Auxiliar',
+            'area' => 'Administrativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        $modulacion = Modulacion::create(['fecha' => '2026-09-10', 'centro' => 'UC']);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC-880',
+            'colaborador_id' => $centroPorPlaneacion->id,
+            'cedula' => $centroPorPlaneacion->cedula,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UC']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('resumen.total_colaboradores', 2)
+                ->where('colaboradores', function ($rows) use ($centroUc, $centroPorPlaneacion, $centroUd, $sinCentro) {
+                    $ids = collect($rows)->pluck('id')->all();
+
+                    return in_array($centroUc->id, $ids, true)
+                        && in_array($centroPorPlaneacion->id, $ids, true)
+                        && ! in_array($centroUd->id, $ids, true)
+                        && ! in_array($sinCentro->id, $ids, true);
+                })
+            );
+    }
+
+    public function test_plan_premiacion_no_guarda_checklist_para_no_operativos_o_sin_centro(): void
+    {
+        $user = $this->genteUser();
+        $noOperativo = Colaborador::create([
+            'cedula' => '88000011',
+            'nombres' => 'Administrativo',
+            'apellidos' => 'UC',
+            'cargo' => 'Auxiliar',
+            'area' => 'Administrativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $sinCentro = Colaborador::create([
+            'cedula' => '88000012',
+            'nombres' => 'Operativo',
+            'apellidos' => 'Sin Centro',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+
+        foreach ([$noOperativo, $sinCentro] as $colaborador) {
+            $this->actingAs($user)
+                ->post(route('gente.plan-premiacion.toggle-checklist'), [
+                    'colaborador_id' => $colaborador->id,
+                    'mes' => 9,
+                    'anio' => 2026,
+                    'tipo' => 'pre',
+                    'centro' => 'UC',
+                ])
+                ->assertForbidden();
+
+            $this->assertDatabaseMissing('checklist_plan_premiacion', [
+                'colaborador_id' => $colaborador->id,
+                'mes' => 9,
+                'anio' => 2026,
+            ]);
+        }
     }
 
     public function test_plan_premiacion_calcula_resultado_promedio_aci_ows_calificaciones(): void
@@ -764,6 +881,7 @@ class PlanPremiacionTest extends TestCase
             'apellidos' => 'Chofer',
             'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
+            'centro' => 'UD',
             'is_active' => true,
         ]);
 

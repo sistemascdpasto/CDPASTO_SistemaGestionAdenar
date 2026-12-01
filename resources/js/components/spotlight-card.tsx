@@ -13,7 +13,7 @@ interface SpotlightCardProps {
  * cursor, plus a matching border tint on hover — a lightweight, dependency-free
  * take on the react-bits "Spotlight Card" effect.
  */
-export function SpotlightCard({ children, className, color = '#3F7A22' }: SpotlightCardProps) {
+export function SpotlightCard({ children, className, color = 'var(--color-brand-green)' }: SpotlightCardProps) {
     const ref = useRef<HTMLDivElement>(null);
 
     const handleMouseMove = (event: MouseEvent<HTMLDivElement>) => {

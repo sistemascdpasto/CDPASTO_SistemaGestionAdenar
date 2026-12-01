@@ -46,7 +46,7 @@ export default function CrearEvaluacion({
                 <HeadingSmall
                     title="Nueva evaluación médica"
                     description="Selecciona el colaborador y el tipo de evaluación — los exámenes requeridos se generan automáticamente según la matriz de su cargo."
-                />
+                 pageTitle />
 
                 <form onSubmit={submit} className="grid max-w-lg gap-6">
                     <ColaboradorSearchSelect

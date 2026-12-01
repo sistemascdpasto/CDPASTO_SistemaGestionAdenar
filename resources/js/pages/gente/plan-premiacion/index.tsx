@@ -449,12 +449,12 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             <div className="space-y-6 p-6">
                 {/* Header Banner */}
                 {/* ── Card Título ───────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 py-6">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 py-6 shared-card page-title-card">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-3">
                             <div
                                 className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl shadow-sm shrink-0"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <Trophy className="h-7 w-7 text-white" />
                             </div>
@@ -562,7 +562,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
                 {/* ── Fórmulas de cálculo ───────────────────────────────────────── */}
                 {centro && formulasAbiertas && (
-                    <div className="rounded-2xl border border-border/70 bg-card shadow-sm overflow-hidden text-[11px]">
+                    <div className="rounded-2xl border border-border/70 bg-card shadow-sm overflow-hidden text-[11px] shared-card">
                         <table className="w-full">
                             <thead className="sticky top-0 bg-muted dark:bg-muted/80 z-10">
                                 <tr className="border-b border-border/60">
@@ -628,7 +628,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                 )}
 
                 {/* ── Filtros ───────────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 shared-card">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
@@ -785,7 +785,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                     };
 
                     return (
-                        <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-6">
+                        <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-6 shared-card">
                             <div className="flex items-center justify-between gap-2 mb-5">
                                 <div className="flex items-center gap-2">
                                     <span className="text-base font-semibold text-foreground">Líderes de Rendimiento</span>
@@ -802,7 +802,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                             {podioVisible && (
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                                 {topPorCargo.map(({ label, ganadores }) => (
-                                    <div key={label} className="rounded-xl border border-border/60 bg-background p-3 space-y-3">
+                                    <div key={label} className="rounded-xl border border-border/60 bg-background p-3 space-y-3 shared-card">
                                         <h3 className="text-sm font-bold text-foreground">{label}</h3>
                                         {ganadores[0]
                                             ? <Reconocimiento item={ganadores[0]} puesto={1} />

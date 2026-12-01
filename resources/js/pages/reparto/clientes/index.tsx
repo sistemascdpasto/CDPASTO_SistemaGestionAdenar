@@ -110,7 +110,7 @@ export default function ClientesIndex({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
 
                 {/* Header */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight text-foreground">Catálogo de Clientes</h1>
                         <p className="text-sm text-muted-foreground mt-1">

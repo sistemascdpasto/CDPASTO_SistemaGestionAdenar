@@ -153,6 +153,7 @@ interface Props {
     documentos: Record<string, DocumentoContratoItem[]>;
     catalogos: {
         cargos: string[];
+        areasOpciones: string[];
         tiposContrato: string[];
         perfilesCargos: Record<string, string>;
     };
@@ -492,7 +493,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                 </div>
 
                 {/* Tarjeta de Información General */}
-                <div className="rounded-2xl border border-cyan-200 bg-gradient-to-r from-blue-500/10 via-cyan-500/5 to-transparent p-6 shadow-sm dark:border-cyan-900/50 dark:from-blue-950/30">
+                <div className="rounded-2xl border border-cyan-200 bg-gradient-to-r from-blue-500/10 via-cyan-500/5 to-transparent p-6 shadow-sm dark:border-cyan-900/50 dark:from-blue-950/30 shared-card page-title-card px-8 py-6">
                     <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-4">
                             {colaborador.imagen ? (
@@ -703,7 +704,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <FileText className="size-3.5" />
                                 <span>Historial de contratos</span>
                             </div>
-                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
+                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs shared-card">
                                 <Table className="table-fixed">
                                     <TableHeader>
                                         <TableRow className="bg-muted/40">
@@ -1051,7 +1052,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <History className="size-3.5" />
                                 <span>Historial de prórrogas y finalizaciones</span>
                             </div>
-                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
+                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs shared-card">
                                 <Table className="table-fixed">
                                     <TableHeader>
                                         <TableRow className="bg-muted/40">
@@ -1318,7 +1319,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <Clock className="size-3.5" />
                                 <span>Historial de activación o desactivación</span>
                             </div>
-                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
+                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs shared-card">
                                 <Table className="table-fixed">
                                     <TableHeader>
                                         <TableRow className="bg-muted/40">
@@ -1423,7 +1424,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <Briefcase className="size-3.5" />
                                 <span>Historial de cargos</span>
                             </div>
-                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
+                            <div className="border-border bg-card overflow-hidden rounded-xl border shadow-xs shared-card">
                                 <Table className="table-fixed">
                                     <TableHeader>
                                         <TableRow className="bg-muted/40">
@@ -1519,6 +1520,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                             colaboradorId={colaborador.id}
                             cargoItem={cargoAEditar}
                             perfilesCargos={catalogos.perfilesCargos}
+                            areasOpciones={catalogos.areasOpciones}
                         />
 
                         {/* Barra inferior: Finalizar contrato (izquierda) + Continuar a Documentos (derecha) */}

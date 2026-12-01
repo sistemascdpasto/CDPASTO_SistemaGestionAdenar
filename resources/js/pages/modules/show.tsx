@@ -30,7 +30,7 @@ export default function ModuleShow({ module }: { module: string }) {
                                 <mod.icon className="size-6" />
                             </div>
                             <div>
-                                <h1 className="text-2xl font-semibold tracking-tight">{mod.title}</h1>
+                                <h1 className="text-2xl font-semibold tracking-tight shared-card page-title-card px-8 py-6">{mod.title}</h1>
                                 <p className="text-muted-foreground">Selecciona un submódulo para continuar.</p>
                             </div>
                         </Reveal>

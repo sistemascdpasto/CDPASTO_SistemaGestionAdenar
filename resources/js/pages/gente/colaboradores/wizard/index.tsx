@@ -97,7 +97,7 @@ export default function ColaboradorWizard({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={colaborador ? `Editar ${nombre}` : 'Nuevo colaborador'} />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <div className="flex items-center gap-4">
+                <div className="shared-card page-title-card px-8 py-6 flex items-center gap-4">
                     {/* Photo overlay component */}
                     <PhotoOverlay
                         colaboradorId={colaborador?.id}
@@ -120,7 +120,7 @@ export default function ColaboradorWizard({
                         }}
                     />
                     <div>
-                        <h2 className="text-lg font-semibold">{colaborador ? nombre : 'Nuevo colaborador'}</h2>
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{colaborador ? nombre : 'Nuevo colaborador'}</h1>
                         <p className="text-muted-foreground text-sm">Completa cada paso y guarda tu avance — puedes salir y retomarlo más tarde desde la lista de colaboradores.</p>
                     </div>
                 </div>

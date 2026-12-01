@@ -12,7 +12,7 @@ export function AppContent({ variant = 'header', children, ...props }: AppConten
 
     return (
         <main
-            className="mx-auto flex h-full w-full min-w-0 max-w-7xl flex-1 flex-col gap-4 rounded-xl motion-safe:animate-[fade-in-up_0.4s_ease-out_both]"
+            className="mx-auto flex h-full w-full max-w-7xl min-w-0 flex-1 flex-col gap-4 rounded-xl motion-safe:animate-[fade-in-up_0.4s_ease-out_both]"
             {...props}
         >
             {children}

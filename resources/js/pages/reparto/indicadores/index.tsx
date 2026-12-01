@@ -744,7 +744,7 @@ export default function IndicadoresIndex({
                 </div>
 
                 {/* ── Encabezado ─────────────────────────────────────────── */}
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b pb-4 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
                             <Map className="h-7 w-7 text-red-600" />
@@ -867,7 +867,7 @@ export default function IndicadoresIndex({
                 </Card>
 
                 {/* ── Leyenda y Mapa Desplegable ──────────────────────────── */}
-                <div className="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border bg-card shadow-md overflow-hidden transition-all">
+                <div className="rounded-xl border border-sidebar-border/70 dark:border-sidebar-border bg-card shadow-md overflow-hidden transition-all shared-card">
                     <button
                         type="button"
                         onClick={() => setMapaOpen((prev) => !prev)}
@@ -893,7 +893,7 @@ export default function IndicadoresIndex({
 
                 {/* ── Gráficas fila 1: por día + por mes ─────────────────── */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border">
+                    <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border shared-card">
                         <p className="text-xs text-muted-foreground mb-4 truncate">{subtituloFecha}</p>
                         {porFecha.series.length === 0
                             ? <div className="h-52 flex items-center justify-center text-muted-foreground text-sm">Sin datos para el período seleccionado</div>
@@ -904,7 +904,7 @@ export default function IndicadoresIndex({
                             )
                         }
                     </div>
-                    <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border">
+                    <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border shared-card">
                         <p className="text-xs text-muted-foreground mb-4">{subtituloMes}</p>
                         {porMes.every((e) => e.total === 0)
                             ? <div className="h-72 flex items-center justify-center text-muted-foreground text-sm">Sin datos del año actual</div>
@@ -914,7 +914,7 @@ export default function IndicadoresIndex({
                 </div>
 
                 {/* ── Top 10 placas (mes actual) ─────────────────────────── */}
-                <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border">
+                <div className="bg-card p-6 rounded-xl shadow-md border border-sidebar-border/70 dark:border-sidebar-border shared-card">
                     <h2 className="text-lg font-bold mb-1 text-foreground flex items-center gap-2">
                         <Truck className="h-5 w-5 text-red-500" />
                         Top 10 Vehículos con Más Eventos

@@ -94,7 +94,7 @@ export default function MedicionTiemposInventarioCreate({ vehiculos, colaborador
 
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                    <HeadingSmall title="Nueva Medición de Tiempo en Inventario" />
+                    <HeadingSmall title="Nueva Medición de Tiempo en Inventario" pageTitle />
                     {!esColaborador && (
                         <Link href={route('reparto.medicion-tiempos-inventario.index')}>
                             <Button variant="outline">
@@ -105,7 +105,7 @@ export default function MedicionTiemposInventarioCreate({ vehiculos, colaborador
                     )}
                 </div>
 
-                <div className="rounded-lg border bg-card p-6">
+                <div className="rounded-lg border bg-card p-6 shared-card">
                     <form onSubmit={handleSubmit} className="space-y-6">
 
                         {/* fecha_medicion oculta — se actualiza al momento de finalizar */}

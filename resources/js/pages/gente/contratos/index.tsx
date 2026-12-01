@@ -159,7 +159,7 @@ export default function ContratosIndex({ colaboradores, filters }: Props) {
 
             <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6">
                 {/* Header Banner */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-200 bg-gradient-to-r from-blue-500/10 via-cyan-500/5 to-transparent p-6 shadow-sm dark:border-cyan-900/50 dark:from-blue-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-200 bg-gradient-to-r from-blue-500/10 via-cyan-500/5 to-transparent p-6 shadow-sm dark:border-cyan-900/50 dark:from-blue-950/30 shared-card page-title-card px-8 py-6">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="space-y-1">
                             <div className="flex items-center gap-2">

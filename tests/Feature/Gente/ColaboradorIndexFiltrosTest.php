@@ -39,19 +39,6 @@ class ColaboradorIndexFiltrosTest extends TestCase
         ]);
     }
 
-    public function test_it_filters_by_estado_activo_inactivo(): void
-    {
-        $user = $this->seguridadUser();
-        $this->colaborador(['is_active' => true]);
-        $this->colaborador(['is_active' => false]);
-
-        $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['estado' => 'activo']));
-        $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1));
-
-        $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['estado' => 'inactivo']));
-        $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1));
-    }
-
     public function test_it_filters_by_area_cargo_and_centro(): void
     {
         $user = $this->seguridadUser();
@@ -59,13 +46,49 @@ class ColaboradorIndexFiltrosTest extends TestCase
         $this->colaborador(['area' => 'Administrativa', 'cargo' => 'PROGRAMADOR', 'centro' => 'SUR']);
 
         $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['area' => 'Operativa']));
-        $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1)->where('colaboradores.data.0.area', 'Operativa'));
+        $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1)->where('colaboradores.data.0.area', 'OPERATIVA'));
 
         $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['cargo' => 'PROGRAMADOR']));
         $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1)->where('colaboradores.data.0.cargo', 'PROGRAMADOR'));
 
         $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['centro' => 'SUR']));
         $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1)->where('colaboradores.data.0.centro', 'SUR'));
+    }
+
+    public function test_it_filters_colaboradores_without_area(): void
+    {
+        $user = $this->seguridadUser();
+        $this->colaborador(['area' => null]);
+        $this->colaborador(['area' => '']);
+        $this->colaborador(['area' => 'Operativa']);
+
+        $response = $this->actingAs($user)->get(route('gente.colaboradores.index', ['area' => '__sin_area__']));
+
+        $response->assertInertia(fn ($page) => $page
+            ->has('colaboradores.data', 2)
+            ->where('filters.area', '__sin_area__')
+        );
+    }
+
+    public function test_it_filters_by_active_and_inactive_status(): void
+    {
+        $user = $this->seguridadUser();
+        $this->colaborador(['is_active' => true]);
+        $this->colaborador(['is_active' => false]);
+
+        $activos = $this->actingAs($user)->get(route('gente.colaboradores.index', ['estado' => 'activo']));
+        $activos->assertInertia(fn ($page) => $page
+            ->has('colaboradores.data', 1)
+            ->where('colaboradores.data.0.is_active', true)
+            ->where('filters.estado', 'activo')
+        );
+
+        $inactivos = $this->actingAs($user)->get(route('gente.colaboradores.index', ['estado' => 'inactivo']));
+        $inactivos->assertInertia(fn ($page) => $page
+            ->has('colaboradores.data', 1)
+            ->where('colaboradores.data.0.is_active', false)
+            ->where('filters.estado', 'inactivo')
+        );
     }
 
     public function test_it_filters_by_eps_and_arl(): void
@@ -155,6 +178,7 @@ class ColaboradorIndexFiltrosTest extends TestCase
             $this->assertNotEmpty($catalogos['cargos']);
             $this->assertContains($cargoGeovictoria, $catalogos['cargos']);
             $this->assertNotEmpty($catalogos['centros']);
+            $this->assertNotEmpty($catalogos['areasOpciones']);
             $this->assertNotEmpty($catalogos['tiposDocumento']);
         });
 

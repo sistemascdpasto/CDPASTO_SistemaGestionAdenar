@@ -107,7 +107,7 @@ export default function AciShow({ aci }: { aci: AciDetalle }) {
             <Head title={`ACI ${aci.folio}`} />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title={`Reporte ACI — ${aci.folio}`} description="Detalle completo del acto o condición insegura." />
+                    <HeadingSmall title={`Reporte ACI — ${aci.folio}`} description="Detalle completo del acto o condición insegura." pageTitle />
                     {aci.estatus_asignacion && <Badge variant="secondary">{aci.estatus_asignacion}</Badge>}
                 </div>
 

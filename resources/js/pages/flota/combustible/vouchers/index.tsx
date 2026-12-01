@@ -106,7 +106,7 @@ export default function CombustibleVouchersIndex({ vouchers, filters }: { vouche
                 <HeadingSmall
                     title="Vouchers de Tanqueo"
                     description="Revisa y confirma los datos leídos por IA antes de que cuenten en el rendimiento km/gl."
-                />
+                 pageTitle />
 
                 {flash?.status && (
                     <div

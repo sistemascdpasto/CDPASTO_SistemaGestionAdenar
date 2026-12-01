@@ -683,12 +683,12 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 )}
 
                 {/* ── Card 1: Título ─────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 py-6">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 py-6 shared-card page-title-card">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div className="flex items-center gap-3">
                             <div
                                 className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl shadow-sm shrink-0"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <Users className="h-7 w-7 text-white" />
                             </div>
@@ -713,7 +713,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setShowColPicker((v) => !v)}
-                                    className="h-8 text-xs text-green-700 border-green-300 hover:bg-green-50"
                                 >
                                     Columnas ({columnasMostradas.length}/{COLUMNAS.length})
                                 </Button>
@@ -750,7 +749,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                 size="sm"
                                 onClick={handleDownloadTemplate}
                                 disabled={!centroPlan}
-                                className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                             >
                                 <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
                                 <span className="hidden sm:inline">Plantilla</span>
@@ -773,7 +771,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                     variant="outline"
                                     size="sm"
                                     disabled={!centroPlan}
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
                                 >
                                     <Download className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
                                     <span className="hidden sm:inline">Exportar</span>
@@ -789,8 +786,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                     setCentroImport(centroPlan);
                                 }}
                                 disabled={!centroPlan}
-                                className="h-8 text-xs font-semibold text-white hover:brightness-110 border border-white/30"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
                             >
                                 <Upload className="h-3.5 w-3.5 mr-1 sm:mr-1.5" />
                                 <span className="hidden sm:inline">Subir Excel</span>
@@ -801,8 +796,6 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                                 size="sm"
                                 onClick={handleRefresh}
                                 disabled={isRefreshing}
-                                className="h-8 text-xs text-white font-semibold hover:brightness-110 border border-white/30"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
                             >
                                 <RefreshCw className={`h-3.5 w-3.5 mr-1 sm:mr-1.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                                 {isRefreshing ? (
@@ -846,7 +839,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 {/* ── Fin Card 1 ─────────────────────────────────────────────────── */}
 
                 {/* ── Card 2: Filtros ─────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 shared-card">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
@@ -914,7 +907,7 @@ export default function EventosTripulacionIndex({ eventos, filters, fechas_plane
                 {/* ── Fin Card 2 ─────────────────────────────────────────────────── */}
 
                 {/* ── Card 2: Tabla ──────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm overflow-hidden">
+                <div className="rounded-2xl border border-border/70 bg-card shadow-sm overflow-hidden shared-card">
                 <div className="rounded-xl overflow-hidden border border-emerald-200/80 dark:border-emerald-800/80 bg-card shadow-xs">
                     <div
                         className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-emerald-200/80 dark:border-emerald-800/80"

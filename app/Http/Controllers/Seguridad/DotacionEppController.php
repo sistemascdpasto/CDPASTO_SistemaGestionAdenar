@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Seguridad;
 
 use App\Http\Controllers\Controller;
 use App\Models\Seguridad\Colaborador;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\EppEntrega;
 use App\Services\Seguridad\EppEstadoService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -23,7 +24,7 @@ class DotacionEppController extends Controller
     public function index(Request $request): Response
     {
         $centro = trim((string) $request->input('centro', ''));
-        $area = trim((string) $request->input('area', ''));
+        $area = OpcionCatalogo::normalizarArea((string) $request->input('area', '')) ?? '';
         $cargo = trim((string) $request->input('cargo', ''));
         $estadoFiltro = trim((string) $request->input('estado', ''));
 

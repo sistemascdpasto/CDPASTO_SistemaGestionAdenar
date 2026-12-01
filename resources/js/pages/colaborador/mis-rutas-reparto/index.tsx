@@ -61,7 +61,7 @@ export default function MisRutasReparto({ planeaciones }: Props) {
                 <HeadingSmall
                     title="Mis Planeaciones de Ruta"
                     description="Rutas de reparto en las que has sido asignado como conductor o tripulante."
-                />
+                 pageTitle />
 
                 {planeaciones.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-16 text-center gap-3">

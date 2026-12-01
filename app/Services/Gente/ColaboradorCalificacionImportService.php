@@ -2,6 +2,7 @@
 
 namespace App\Services\Gente;
 
+use App\Models\Gente\Cargo;
 use App\Models\Gente\ColaboradorCalificacion;
 use App\Models\Seguridad\Colaborador;
 use App\Support\HojaCalculo;
@@ -142,7 +143,7 @@ class ColaboradorCalificacionImportService
                     [
                         'colaborador_id' => $colaboradorId,
                         'colaborador' => $datosRow['colaborador'] ?? null,
-                        'cargo' => $datosRow['cargo'] ?? null,
+                        'cargo' => Cargo::nombreCanonico($datosRow['cargo'] ?? null),
                         'centro_distribucion' => $datosRow['centro_distribucion'] ?? null,
                         'modulo_id_externo' => $datosRow['modulo_id_externo'] ?? null,
                         'nota_modulo' => $notaFloat,

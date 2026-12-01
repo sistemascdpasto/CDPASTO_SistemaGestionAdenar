@@ -80,7 +80,7 @@ function barColor(pct: number): string {
 
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
     return (
-        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border ${className}`}>
+        <div className={`rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card ${className}`}>
             {children}
         </div>
     );
@@ -259,7 +259,7 @@ export default function MisCompensacionVariableIndex() {
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title="Mi Compensación Mensual" />
                 <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                    <h1 className="text-2xl font-bold text-foreground">Mi Compensación Mensual</h1>
+                    <h1 className="text-2xl font-bold text-foreground shared-card page-title-card px-8 py-6">Mi Compensación Mensual</h1>
                     <Card className="p-5">
                         <p className="text-sm text-red-600">{error || 'No se pudo cargar la información.'}</p>
                     </Card>
@@ -283,7 +283,7 @@ export default function MisCompensacionVariableIndex() {
                         <div className="flex items-center gap-2.5 sm:shrink-0">
                             <div
                                 className="flex h-12 w-12 items-center justify-center rounded-xl shadow-sm shrink-0"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <CircleDollarSign className="h-6 w-6 text-white" />
                             </div>
@@ -361,7 +361,7 @@ export default function MisCompensacionVariableIndex() {
                                         ? 'text-white border-transparent'
                                         : 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100 dark:border-green-700/40 dark:bg-green-900/10'
                                 }`}
-                                style={a === anio ? { background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' } : {}}
+                                style={a === anio ? { background: 'var(--brand-green-gradient)' } : {}}
                             >
                                 {a}
                             </button>
@@ -388,12 +388,12 @@ export default function MisCompensacionVariableIndex() {
                         {/* Total ganado */}
                         <div className="rounded-xl border border-green-200 p-4" style={{ background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)' }}>
                             <div className="flex items-center gap-2 mb-2">
-                                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}>
+                                <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: 'var(--brand-green-gradient)' }}>
                                     <CircleDollarSign className="size-4 text-white" />
                                 </div>
                                 <span className="text-[10px] font-semibold text-muted-foreground">Total ganado</span>
                             </div>
-                            <p className="text-xl font-extrabold tabular-nums" style={{ color: '#047857' }}>
+                            <p className="text-xl font-extrabold tabular-nums" style={{ color: 'var(--color-brand-green)' }}>
                                 {formatCOP(resumen.total_pago_variable)}
                             </p>
                             <p className="mt-1 text-[10px] text-muted-foreground">pago variable DT acumulado</p>
@@ -405,14 +405,14 @@ export default function MisCompensacionVariableIndex() {
                             <div className="flex items-center gap-2 mb-2">
                                 <div
                                     className={`flex h-8 w-8 items-center justify-center rounded-lg ${resumen.promedio_rechazos >= 2.1 ? 'bg-red-100 dark:bg-red-900/40' : ''}`}
-                                    style={resumen.promedio_rechazos < 2.1 ? { background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' } : {}}
+                                    style={resumen.promedio_rechazos < 2.1 ? { background: 'var(--brand-green-gradient)' } : {}}
                                 >
                                     <AlertTriangle className={`size-4 ${resumen.promedio_rechazos < 2.1 ? 'text-white' : 'text-red-600 dark:text-red-400'}`} />
                                 </div>
                                 <span className="text-[10px] font-semibold text-muted-foreground">Promedio de tus rechazos en {anio}</span>
                             </div>
                             <p className={`text-xl font-extrabold tabular-nums ${resumen.promedio_rechazos < 2.1 ? '' : 'text-red-600 dark:text-red-400'}`}
-                                style={resumen.promedio_rechazos < 2.1 ? { color: '#047857' } : {}}>
+                                style={resumen.promedio_rechazos < 2.1 ? { color: 'var(--color-brand-green)' } : {}}>
                                 {resumen.promedio_rechazos}%
                             </p>
                         </div>

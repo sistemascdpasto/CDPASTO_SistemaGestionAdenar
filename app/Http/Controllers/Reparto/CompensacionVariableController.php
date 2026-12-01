@@ -207,8 +207,47 @@ class CompensacionVariableController extends Controller
         ];
     }
 
-    private function applyFilters($query, Request $request): void
+    private function centroPlanSeleccionado(Request $request): ?string
     {
+        $centro = strtoupper(trim((string) $request->input('centro_plan')));
+
+        return in_array($centro, ['UC', 'UD'], true) ? $centro : null;
+    }
+
+    private function applyOperationalCenterFilter($query, ?string $centroPlan): void
+    {
+        if ($centroPlan === null) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereExists(function ($subquery) use ($centroPlan) {
+            $subquery->selectRaw('1')
+                ->from('colaboradores')
+                ->whereColumn('colaboradores.cedula', 'compensaciones_variables.identificador')
+                ->whereNull('colaboradores.deleted_at')
+                ->whereRaw("UPPER(TRIM(COALESCE(colaboradores.area, ''))) = ?", ['OPERATIVA'])
+                ->whereRaw("UPPER(TRIM(COALESCE(colaboradores.centro, ''))) = ?", [$centroPlan]);
+        });
+    }
+
+    private function catalogValues($query, string $column, bool $excludeEmpty = false)
+    {
+        $catalogQuery = clone $query;
+        $catalogQuery->distinct()->whereNotNull($column);
+
+        if ($excludeEmpty) {
+            $catalogQuery->where($column, '!=', '');
+        }
+
+        return $catalogQuery->pluck($column)->sort()->values();
+    }
+
+    private function applyFilters($query, Request $request, ?string $centroPlan): void
+    {
+        $this->applyOperationalCenterFilter($query, $centroPlan);
+
         // Date range filters (fecha_desde / fecha_hasta e.g. "2025-01")
         if ($request->filled('fecha_desde')) {
             $parts = explode('-', $request->input('fecha_desde'));
@@ -313,8 +352,9 @@ class CompensacionVariableController extends Controller
 
     public function index(Request $request): Response
     {
+        $centroPlan = $this->centroPlanSeleccionado($request);
         $query = CompensacionVariable::query();
-        $this->applyFilters($query, $request);
+        $this->applyFilters($query, $request, $centroPlan);
 
         // Filter main table to show ONLY the latest/most recent record per collaborator (unless filtering by date)
         $tableQuery = clone $query;
@@ -374,7 +414,10 @@ class CompensacionVariableController extends Controller
         ];
 
         // Radar chart double dataset calculations (Current Year vs Previous Year)
-        $aniosRadar = CompensacionVariable::distinct()
+        $catalogosQuery = CompensacionVariable::query();
+        $this->applyOperationalCenterFilter($catalogosQuery, $centroPlan);
+
+        $aniosRadar = (clone $catalogosQuery)->distinct()
             ->whereNotNull('anio')
             ->pluck('anio')
             ->map(fn($v) => (int)$v)
@@ -397,18 +440,18 @@ class CompensacionVariableController extends Controller
         $habilitadoresYAusenciasPorDia = $this->calcularHabilitadoresYAusenciasPorDia($baseQuery);
 
         $catalogos = [
-            'cargos' => CompensacionVariable::distinct()->whereNotNull('cargo')->where('cargo', '!=', '')->pluck('cargo')->sort()->values(),
-            'identificadores' => CompensacionVariable::distinct()->whereNotNull('identificador')->where('identificador', '!=', '')->pluck('identificador')->sort()->values(),
-            'nombres' => CompensacionVariable::distinct()->whereNotNull('nombre')->where('nombre', '!=', '')->pluck('nombre')->sort()->values(),
+            'cargos' => $this->catalogValues($catalogosQuery, 'cargo', true),
+            'identificadores' => $this->catalogValues($catalogosQuery, 'identificador', true),
+            'nombres' => $this->catalogValues($catalogosQuery, 'nombre', true),
 
             // Dynamic Select catalogs from current DB values
-            'ausencias_justificadas' => CompensacionVariable::distinct()->whereNotNull('ausencia_justificada')->pluck('ausencia_justificada')->sort()->values(),
-            'ausencias_injustificadas' => CompensacionVariable::distinct()->whereNotNull('ausencia_injustificada')->pluck('ausencia_injustificada')->sort()->values(),
-            'tri_fatalidades' => CompensacionVariable::distinct()->whereNotNull('tri_fatalidades')->pluck('tri_fatalidades')->sort()->values(),
-            'adherencias_gp' => CompensacionVariable::distinct()->whereNotNull('adherencia_gp')->where('adherencia_gp', '!=', '')->pluck('adherencia_gp')->sort()->values(),
-            'habilitadores' => CompensacionVariable::distinct()->whereNotNull('habilitadores')->pluck('habilitadores')->sort()->values(),
-            'market_refusals' => CompensacionVariable::distinct()->whereNotNull('market_refusals')->where('market_refusals', '!=', '')->pluck('market_refusals')->sort()->values(),
-            'variables' => CompensacionVariable::distinct()->whereNotNull('variable')->where('variable', '!=', '')->pluck('variable')->sort()->values(),
+            'ausencias_justificadas' => $this->catalogValues($catalogosQuery, 'ausencia_justificada'),
+            'ausencias_injustificadas' => $this->catalogValues($catalogosQuery, 'ausencia_injustificada'),
+            'tri_fatalidades' => $this->catalogValues($catalogosQuery, 'tri_fatalidades'),
+            'adherencias_gp' => $this->catalogValues($catalogosQuery, 'adherencia_gp', true),
+            'habilitadores' => $this->catalogValues($catalogosQuery, 'habilitadores'),
+            'market_refusals' => $this->catalogValues($catalogosQuery, 'market_refusals', true),
+            'variables' => $this->catalogValues($catalogosQuery, 'variable', true),
         ];
 
         return Inertia::render('reparto/compensacion-variable/index', [
@@ -433,7 +476,10 @@ class CompensacionVariableController extends Controller
                     'ausencia_justificada', 'ausencia_injustificada', 'tri_fatalidades',
                     'adherencia_gp', 'habilitadores', 'market_refusals', 'variable'
                 ]),
-                ['anio_radar' => $anioRadar]
+                [
+                    'centro_plan' => $centroPlan ?? '',
+                    'anio_radar' => $anioRadar,
+                ]
             ),
             'catalogos' => $catalogos,
         ]);
@@ -464,13 +510,18 @@ class CompensacionVariableController extends Controller
             ->with('status', ['message' => $mensaje, 'type' => $tipo]);
     }
 
-    public function detalle(string $identificador): JsonResponse
+    public function detalle(Request $request, string $identificador): JsonResponse
     {
-        $registros = CompensacionVariable::where('identificador', $identificador)
-            ->orWhere('id', $identificador)
+        $centroPlan = $this->centroPlanSeleccionado($request);
+        $registros = CompensacionVariable::query()
+            ->where(function ($query) use ($identificador) {
+                $query->where('identificador', $identificador)
+                    ->orWhere('id', $identificador);
+            })
             ->orderBy('anio', 'desc')
-            ->orderBy('id', 'desc')
-            ->get();
+            ->orderBy('id', 'desc');
+        $this->applyOperationalCenterFilter($registros, $centroPlan);
+        $registros = $registros->get();
 
         if ($registros->isEmpty()) {
             return response()->json(['error' => 'Registro no encontrado'], 404);
@@ -488,6 +539,7 @@ class CompensacionVariableController extends Controller
         $anioAnteriorColab = $anioActualColab - 1;
 
         $colabQuery = CompensacionVariable::where('identificador', $identificador);
+        $this->applyOperationalCenterFilter($colabQuery, $centroPlan);
         $pagosActualColab = $this->calcularPagosMensuales($colabQuery, $anioActualColab);
         $pagosAnteriorColab = $this->calcularPagosMensuales($colabQuery, $anioAnteriorColab);
         $rechazosPorDiaColab = $this->calcularRechazosPorDia($colabQuery);
@@ -541,8 +593,9 @@ class CompensacionVariableController extends Controller
 
     public function exportar(Request $request): StreamedResponse
     {
+        $centroPlan = $this->centroPlanSeleccionado($request);
         $query = CompensacionVariable::query();
-        $this->applyFilters($query, $request);
+        $this->applyFilters($query, $request, $centroPlan);
 
         $filename = 'compensacion_variable_' . date('Y-m-d_H-i') . '.csv';
 

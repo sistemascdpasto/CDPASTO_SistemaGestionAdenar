@@ -36,6 +36,7 @@ interface EditarCargoDialogProps {
     colaboradorId: number;
     cargoItem: CargoEditableItem | null;
     perfilesCargos?: Record<string, string>;
+    areasOpciones: string[];
 }
 
 export function EditarCargoDialog({
@@ -44,6 +45,7 @@ export function EditarCargoDialog({
     colaboradorId,
     cargoItem,
     perfilesCargos = perfilesCargosVacios,
+    areasOpciones,
 }: EditarCargoDialogProps) {
     const { data, setData, patch, processing, errors, reset } = useForm({
         cargo: '',
@@ -59,7 +61,7 @@ export function EditarCargoDialog({
         if (cargoItem && open) {
             setData({
                 cargo: cargoItem.cargo || '',
-                area: cargoItem.area || 'Operativa',
+                area: cargoItem.area?.trim().toLocaleUpperCase() || areasOpciones.find((area) => area === 'OPERATIVA') || areasOpciones[0] || '',
                 perfil_nombre:
                     cargoItem.perfil_nombre ||
                     (perfilesCargos[cargoItem.cargo] === cargoItem.perfil
@@ -124,8 +126,7 @@ export function EditarCargoDialog({
                                 <SelectValue placeholder="Selecciona el área" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="Administrativa">Administrativa</SelectItem>
-                                <SelectItem value="Operativa">Operativa</SelectItem>
+                                {areasOpciones.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}
                             </SelectContent>
                         </Select>
                         <InputError message={errors.area} />

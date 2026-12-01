@@ -146,7 +146,7 @@ export default function ColaboradorCarpetaShow({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4 md:p-6 max-w-7xl mx-auto w-full">
                 {/* Cabecera con retorno y métrica de la carpeta */}
                 <div className="flex flex-col gap-4 border-b pb-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shared-card page-title-card px-8 py-6">
                         <div className="flex items-center gap-3">
                             <Button variant="ghost" size="sm" asChild className="gap-1.5 text-muted-foreground hover:text-foreground">
                                 <Link href={parentHref}>

@@ -139,7 +139,7 @@ export default function CatalogoExamenes({ examenes }: { examenes: Examen[] }) {
             <Head title="Catálogo de exámenes" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title="Catálogo de exámenes" description="Exámenes médicos disponibles para armar la matriz por cargo." />
+                    <HeadingSmall title="Catálogo de exámenes" description="Exámenes médicos disponibles para armar la matriz por cargo." pageTitle />
                     <ExamenDialog />
                 </div>
 

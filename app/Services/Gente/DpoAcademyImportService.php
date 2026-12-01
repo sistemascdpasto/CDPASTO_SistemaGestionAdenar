@@ -2,6 +2,7 @@
 
 namespace App\Services\Gente;
 
+use App\Models\Gente\Cargo;
 use App\Models\Gente\DpoAcademy;
 use App\Models\Seguridad\Colaborador;
 use App\Support\HojaCalculo;
@@ -170,7 +171,7 @@ class DpoAcademyImportService
                         'negocio' => $datosRow['negocio'] ?? null,
                         'qr_safety' => $qrSafety,
                         'nombre' => $nombre,
-                        'cargo' => $datosRow['cargo'] ?? null,
+                        'cargo' => Cargo::nombreCanonico($datosRow['cargo'] ?? null),
                         'coronita' => $datosRow['coronita'] ?? null,
                         'calificacion' => $califFloat,
                         'status' => $datosRow['status'] ?? null,

@@ -82,7 +82,7 @@ export default function ConsultarQrSkap({
                 <HeadingSmall
                     title="Consultar QR SKAP"
                     description="Busca un colaborador para verificar su código QR SKAP y su historial de reportes ACI."
-                />
+                 pageTitle />
 
                 <div className="max-w-md">
                     <ColaboradorSearchSelect

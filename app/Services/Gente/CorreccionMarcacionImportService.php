@@ -2,6 +2,7 @@
 
 namespace App\Services\Gente;
 
+use App\Models\Gente\Cargo;
 use App\Models\Gente\CorreccionMarcacion;
 use App\Models\Seguridad\Colaborador;
 use App\Support\HojaCalculo;
@@ -422,7 +423,7 @@ class CorreccionMarcacionImportService
                     'centro_costo'           => $f['centro_costo'],
                     'comentario'             => $f['comentario'],
                     'nombre_completo'        => $f['nombre_completo'],
-                    'cargo'                  => $f['cargo'],
+                    'cargo'                  => Cargo::nombreCanonico($f['cargo'] ?? null),
                     'colaborador_encontrado' => true,
                     'error_validacion'       => null,
                     'usuario_importo_id'     => $usuarioId,

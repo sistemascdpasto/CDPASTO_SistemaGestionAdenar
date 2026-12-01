@@ -33,7 +33,7 @@ interface FilaNoDisponible {
 
 function ContadorFila({ label, value, color }: { label: string; value: number; color?: string }) {
     return (
-        <div className="flex items-center justify-between rounded-lg border border-sidebar-border/70 bg-card px-3 py-2 dark:border-sidebar-border">
+        <div className="flex items-center justify-between rounded-lg border border-sidebar-border/70 bg-card px-3 py-2 dark:border-sidebar-border shared-card">
             <p className="text-xs font-semibold text-muted-foreground">{label}</p>
             <p className="text-lg font-extrabold tabular-nums" style={color ? { color } : undefined}>
                 {value}
@@ -73,7 +73,7 @@ function DonaDisponibilidad({ porcentaje, disponible, indisponible }: { porcenta
 
 function BloqueDisponibilidad({ titulo, icon: Icon, resumen }: { titulo: string; icon: React.ElementType; resumen: Resumen }) {
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
             <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                 <Icon className="size-4" /> {titulo}
             </p>
@@ -118,7 +118,7 @@ export default function DisponibilidadFlotaIndex({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Disponibilidad de Flota" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Reporte de Disponibilidad de Flota ADENAR — CD Pasto</h1>
                         <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -145,7 +145,7 @@ export default function DisponibilidadFlotaIndex({
                 </div>
 
                 {/* Selector de día */}
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border shared-card">
                     <Button variant="outline" size="icon" className="size-8" onClick={() => sumarDias(-1)} aria-label="Día anterior">
                         <ChevronLeft className="size-4" />
                     </Button>
@@ -172,7 +172,7 @@ export default function DisponibilidadFlotaIndex({
                     <BloqueDisponibilidad titulo="Carretas" icon={Wrench} resumen={resumenCarretas} />
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="border-b border-sidebar-border/70 px-5 py-3 dark:border-sidebar-border">
                         <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
                             <Wrench className="size-4" /> Vehículos y carretas marcados como no disponibles — {fechaFormateada}

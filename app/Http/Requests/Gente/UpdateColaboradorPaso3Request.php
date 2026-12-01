@@ -6,6 +6,7 @@ use App\Http\Requests\Gente\Concerns\ValidatesCargoHistorial;
 use App\Http\Requests\Gente\Concerns\ValidatesCargoArea;
 use App\Http\Requests\Gente\Concerns\ValidatesColaboradorDocumentos;
 use App\Http\Requests\Seguridad\Concerns\ValidatesFutureDates;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\Colaborador;
 use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Illuminate\Contracts\Validation\Validator;
@@ -24,6 +25,29 @@ class UpdateColaboradorPaso3Request extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        foreach (['area', 'nuevo_area'] as $field) {
+            if (is_string($this->input($field))) {
+                $this->merge([$field => OpcionCatalogo::normalizarArea($this->input($field))]);
+            }
+        }
+
+        if (is_string($this->input('cargos_editados'))) {
+            $cargosEditados = json_decode($this->input('cargos_editados'), true);
+
+            if (is_array($cargosEditados)) {
+                foreach ($cargosEditados as &$cargo) {
+                    if (is_array($cargo) && is_string($cargo['area'] ?? null)) {
+                        $cargo['area'] = OpcionCatalogo::normalizarArea($cargo['area']);
+                    }
+                }
+
+                $this->merge(['cargos_editados' => json_encode($cargosEditados)]);
+            }
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -32,7 +56,7 @@ class UpdateColaboradorPaso3Request extends FormRequest
         $colaborador = $this->route('colaborador');
 
         return [
-            'area'      => ['nullable', 'string', 'max:100'],
+            'area'      => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('area'))],
             'area_otro' => ['nullable', 'string', 'max:100'],
             'cargo' => [
                 'nullable',
@@ -81,7 +105,7 @@ class UpdateColaboradorPaso3Request extends FormRequest
                 'max:100',
             ],
             'nuevo_cargo' => ['nullable', Rule::requiredIf(fn () => $this->cambiaEstado()), 'string', 'max:100'],
-            'nuevo_area'      => ['nullable', 'string', 'max:100'],
+            'nuevo_area'      => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('area'))],
             'nuevo_area_otro' => ['nullable', 'string', 'max:100'],
             'nuevo_fecha_inicio' => [
                 'nullable',

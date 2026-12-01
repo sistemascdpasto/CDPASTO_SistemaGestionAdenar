@@ -36,7 +36,7 @@ export default function RevisionCausalesIndex({ causales }: { causales: CausalRo
             <Head title="Causales de Novedad" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <HeadingSmall title="Causales de Novedad" description="Motivos disponibles al registrar una novedad en la Revisión Aleatoria." />
+                    <HeadingSmall title="Causales de Novedad" description="Motivos disponibles al registrar una novedad en la Revisión Aleatoria." pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" asChild>
                             <Link href={route('reparto.revision-aleatoria.index')}>

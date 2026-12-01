@@ -99,14 +99,14 @@ export default function DotacionEppIndex({
             <Head title="Dotación y EPP" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
                 <div>
-                    <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Dotación y EPP</h1>
+                    <h1 className="text-2xl font-bold text-foreground sm:text-3xl shared-card page-title-card px-8 py-6">Dotación y EPP</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
                         Estado de entrega de elementos de protección personal por colaborador — renovación cada 4 meses.
                     </p>
                 </div>
 
                 {/* Filtros */}
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border px-4 py-3">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border px-4 py-3 shared-card">
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Centro</Label>
@@ -180,7 +180,7 @@ export default function DotacionEppIndex({
                     <KpiCard label="Vencidos" value={kpis.vencidos} icon={AlertTriangle} color="#dc2626" />
                 </KpiCardGrid>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
                         <p className="text-sm font-semibold text-foreground">
                             Tablero de estado ({filas.length})

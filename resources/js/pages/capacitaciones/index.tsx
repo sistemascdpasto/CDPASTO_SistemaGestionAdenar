@@ -377,7 +377,7 @@ export default function CapacitacionesAdminIndex({
                     <HeadingSmall
                         title="Panel Analítico de Capacitaciones"
                         description="Analiza la interacción del personal, monitorea estados críticos y programa fechas en el calendario."
-                    />
+                     pageTitle />
 
                     <div className="flex flex-wrap gap-2 self-start sm:self-auto">
                         <Button
@@ -572,13 +572,13 @@ export default function CapacitacionesAdminIndex({
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3 text-xs pt-1 border-t">
-                                    <div className="p-3 rounded-lg border bg-card">
+                                    <div className="p-3 rounded-lg border bg-card shared-card">
                                         <span className="text-muted-foreground block text-[11px]">Promedio Avance Global</span>
                                         <span className="text-lg font-extrabold text-teal-600 dark:text-teal-400">
                                             {promedioAvanceGlobal}%
                                         </span>
                                     </div>
-                                    <div className="p-3 rounded-lg border bg-card">
+                                    <div className="p-3 rounded-lg border bg-card shared-card">
                                         <span className="text-muted-foreground block text-[11px]">Participación Activa</span>
                                         <span className="text-lg font-extrabold" style={{ color: '#3F7A22' }}>
                                             {(() => {

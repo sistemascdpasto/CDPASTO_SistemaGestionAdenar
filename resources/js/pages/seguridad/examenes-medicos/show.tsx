@@ -377,7 +377,7 @@ function EjecutarTodosDialog({ evaluacionId, disabled }: { evaluacionId: number;
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <FileCheck2 className="size-5 text-emerald-600 dark:text-emerald-400" />
+                        <FileCheck2 className="size-5 text-brand-green dark:text-brand-green-light" />
                         Registrar ejecución de exámenes
                     </DialogTitle>
                     <DialogDescription>
@@ -937,7 +937,7 @@ function SeguimientosDialog({
                                     return (
                                         <TableRow
                                             key={seguimiento.id}
-                                            className={`cursor-pointer transition-colors hover:bg-muted/50 ${isSelected ? 'bg-primary/5 ring-1 ring-primary/30' : ''}`}
+                                            className={`cursor-pointer transition-colors hover:bg-muted/50 ${isSelected ? 'bg-brand-green/5 ring-1 ring-brand-green/30 dark:bg-brand-green/10' : ''}`}
                                             onClick={() => loadSeguimiento(seguimiento)}
                                         >
                                             <TableCell className="text-xs font-medium">{formatFecha(seguimiento.fecha_seguimiento)}</TableCell>
@@ -967,7 +967,7 @@ function SeguimientosDialog({
                                                                 href={file.url}
                                                                 target="_blank"
                                                                 rel="noreferrer"
-                                                                className="inline-flex items-center gap-1 text-primary hover:underline text-xs font-medium truncate max-w-56"
+                                                                className="inline-flex items-center gap-1 text-brand-green hover:underline text-xs font-medium truncate max-w-56 dark:text-brand-green-light"
                                                                 onClick={(e) => e.stopPropagation()}
                                                                 title={file.name}
                                                             >
@@ -990,7 +990,7 @@ function SeguimientosDialog({
                                                         onClick={() => loadSeguimiento(seguimiento)}
                                                         title="Editar seguimiento"
                                                     >
-                                                        <Pencil className={`size-3.5 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} />
+                                                        <Pencil className={`size-3.5 ${isSelected ? 'text-brand-green dark:text-brand-green-light' : 'text-muted-foreground'}`} />
                                                     </Button>
                                                     <Button
                                                         type="button"
@@ -1222,7 +1222,7 @@ export default function EvaluacionShow({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 {/* Banner destacado: Tipo de evaluación médica                */}
                 {/* ========================================================= */}
-                <div className="rounded-xl border border-sidebar-border bg-card p-4 shadow-sm">
+                <div className="rounded-xl border border-sidebar-border bg-card p-4 shadow-sm shared-card page-title-card px-8 py-6">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-1">
                             <div className="flex items-center gap-2.5 flex-wrap">
@@ -1372,7 +1372,7 @@ export default function EvaluacionShow({
                                                             label: `Soporte — ${examenEvaluacion.examen.nombre}`,
                                                         })
                                                     }
-                                                    className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
+                                                    className="inline-flex items-center gap-1 text-brand-green underline underline-offset-4 dark:text-brand-green-light"
                                                 >
                                                     <FileText className="size-3.5" />
                                                     Ver PDF
@@ -1525,7 +1525,7 @@ export default function EvaluacionShow({
                                             key={historial.id}
                                             className={`rounded-lg border p-4 transition-colors ${
                                                 esActual
-                                                    ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
+                                                    ? 'border-brand-green/50 bg-brand-green/5 dark:bg-brand-green/10'
                                                     : 'border-sidebar-border/70 bg-card dark:border-sidebar-border'
                                             }`}
                                         >
@@ -1538,7 +1538,7 @@ export default function EvaluacionShow({
                                                         </Badge>
                                                     )}
                                                     {esActual && (
-                                                        <Badge variant="outline" className="border-primary text-primary text-xs">
+                                                        <Badge variant="outline" className="border-brand-green text-brand-green dark:text-brand-green-light text-xs">
                                                             Evaluación actual
                                                         </Badge>
                                                     )}
@@ -1551,7 +1551,7 @@ export default function EvaluacionShow({
                                                         Fecha: {formatFecha(historial.fecha_evaluacion)}
                                                     </span>
                                                     {!esActual && (
-                                                        <Button variant="ghost" size="sm" asChild className="h-7 text-xs text-primary">
+                                                        <Button variant="ghost" size="sm" asChild className="h-7 text-xs text-brand-green dark:text-brand-green-light">
                                                             <a href={route('seguridad.examenes-medicos.show', historial.id)}>
                                                                 Ver detalles
                                                             </a>
@@ -1588,7 +1588,7 @@ export default function EvaluacionShow({
                                                             <span>
                                                                 {realizados} de {totalExamenes} realizados
                                                                 {realizados === totalExamenes && totalExamenes > 0 && (
-                                                                    <CheckCircle2 className="inline size-3.5 text-emerald-600 dark:text-emerald-400 ml-1.5" />
+                                                                    <CheckCircle2 className="inline size-3.5 text-brand-green dark:text-brand-green-light ml-1.5" />
                                                                 )}
                                                             </span>
                                                         )}
@@ -1608,7 +1608,7 @@ export default function EvaluacionShow({
                                                             >
                                                                 <div className="flex items-center gap-1.5 truncate">
                                                                     {ex.estado === 'realizado' ? (
-                                                                        <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
+                                                                        <CheckCircle2 className="size-3.5 text-brand-green dark:text-brand-green-light shrink-0" />
                                                                     ) : (
                                                                         <CalendarClock className="size-3.5 text-amber-500 shrink-0" />
                                                                     )}
@@ -1629,7 +1629,7 @@ export default function EvaluacionShow({
                                                                                     label: `Soporte — ${ex.examen.nombre}`,
                                                                                 })
                                                                             }
-                                                                            className="text-primary hover:underline text-[11px]"
+                                                                            className="text-brand-green hover:underline text-[11px] dark:text-brand-green-light"
                                                                         >
                                                                             PDF
                                                                         </button>

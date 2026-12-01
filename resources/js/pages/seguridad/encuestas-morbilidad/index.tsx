@@ -77,7 +77,7 @@ export default function EncuestasMorbilidadIndex({ encuestas, filters }: { encue
                     <HeadingSmall
                         title="Encuestas de Morbilidad Sentida"
                         description="Encuestas de auto-reporte de salud completadas por los colaboradores."
-                    />
+                     pageTitle />
                     <div className="flex gap-2">
                         <Button variant="outline" size="sm" asChild>
                             <Link href={route('seguridad.encuestas-morbilidad.preguntas.index')}>Catálogo de preguntas</Link>

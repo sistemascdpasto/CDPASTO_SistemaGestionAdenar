@@ -910,7 +910,7 @@ export default function ExtintorShow({
                 )}
 
                 {/* Encabezado */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div className="flex items-start gap-3">
                         <Button variant="ghost" size="sm" className="mt-0.5 h-8 w-8 p-0 shrink-0" asChild>
                             <Link href={route('flota.extintores.index')}><ArrowLeft className="size-4" /></Link>
@@ -944,7 +944,7 @@ export default function ExtintorShow({
                 </div>
 
                 {/* Ficha con foto */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5 shared-card">
                     <div className="flex flex-col md:flex-row items-stretch gap-6">
                         <div className="shrink-0 flex flex-col gap-2">
                             <input
@@ -1134,7 +1134,7 @@ export default function ExtintorShow({
 
                     {/* ── Ficha de identificación del extintor ── */}
                     <h2 className="mb-3 text-base font-semibold text-foreground">Datos del Extintor</h2>
-                    <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden mb-6">
+                    <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden mb-6 shared-card">
                         <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
@@ -1202,7 +1202,7 @@ export default function ExtintorShow({
 
                     {/* ── Tabla de condiciones ── */}
                     <h2 className="mb-3 text-base font-semibold text-foreground">Condiciones del Extintor</h2>
-                    <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                    <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                         <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
@@ -1309,7 +1309,7 @@ export default function ExtintorShow({
                             No hay inspecciones registradas todavía.
                         </div>
                     ) : (
-                        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                             <div className="overflow-x-auto">
                                 <Table>
                                     <TableHeader>
@@ -1466,7 +1466,7 @@ export default function ExtintorShow({
                                                                 {ins.firma_url && (
                                                                     <div className="mt-1">
                                                                         <span className="text-[10px] font-semibold uppercase text-muted-foreground block mb-1">Firma registrada</span>
-                                                                        <div className="inline-block rounded-lg border border-sidebar-border/60 bg-white p-2">
+                                                                        <div className="inline-block rounded-lg border border-sidebar-border/60 bg-white p-2 shared-card">
                                                                             <img src={ins.firma_url} alt="Firma del inspector" className="max-h-16 object-contain" />
                                                                         </div>
                                                                     </div>
@@ -1497,7 +1497,7 @@ export default function ExtintorShow({
                             Este extintor no ha sido asignado a ningún vehículo todavía.
                         </div>
                     ) : (
-                        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                        <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                             <div className="overflow-x-auto">
                                 <Table>
                                     <TableHeader>
@@ -2045,7 +2045,7 @@ export default function ExtintorShow({
             {/* ── Modal: QR del extintor ───────────────────────────────────────── */}
             <Modal open={modalQr} onClose={() => setModalQr(false)} title={`Código QR · ${extintor.numero_serie}`}>
                 <div className="flex flex-col items-center gap-5">
-                    <div ref={qrRef} className="rounded-2xl border border-sidebar-border/70 dark:border-sidebar-border bg-white p-4">
+                    <div ref={qrRef} className="rounded-2xl border border-sidebar-border/70 dark:border-sidebar-border bg-white p-4 shared-card">
                         {extintor.qr_url && (
                             <QRCodeSVG
                                 value={extintor.qr_url}
@@ -2096,7 +2096,7 @@ export default function ExtintorShow({
                         <p className="text-sm text-muted-foreground">
                             Tienes una firma registrada anteriormente. ¿Deseas precargarla para esta inspección?
                         </p>
-                        <div className="rounded-lg border border-sidebar-border/50 dark:border-sidebar-border bg-white p-3 flex items-center justify-center min-h-[90px]">
+                        <div className="rounded-lg border border-sidebar-border/50 dark:border-sidebar-border bg-white p-3 flex items-center justify-center min-h-[90px] shared-card">
                             <img src={firmaGuardadaUrl} alt="Firma guardada"
                                 className="max-h-24 max-w-full object-contain" />
                         </div>

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Seguridad;
 
 use App\Http\Controllers\Controller;
+use App\Models\Gente\Cargo;
 use App\Models\Seguridad\CargoExamen;
 use App\Models\Seguridad\Examen;
+use App\Services\Seguridad\ColaboradorCatalogoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,9 +16,13 @@ use Inertia\Response;
 
 class CargoExamenController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ColaboradorCatalogoService $catalogos): Response
     {
-        $cargo = $request->string('cargo')->toString();
+        $cargo = Cargo::nombreCanonico($request->string('cargo')->toString());
+        $cargos = $catalogos->cargos();
+        if ($cargo !== null && ! in_array($cargo, $cargos, true)) {
+            $cargo = null;
+        }
         $tipoEvaluacion = $request->string('tipo_evaluacion', 'ingreso')->toString();
 
         $seleccion = [];
@@ -30,7 +36,7 @@ class CargoExamenController extends Controller
         }
 
         return Inertia::render('seguridad/examenes-medicos/matriz', [
-            'cargos' => config('gente.colaboradores.cargos'),
+            'cargos' => $cargos,
             'examenes' => Examen::where('activo', true)->orderBy('nombre')->get(['id', 'nombre', 'categoria']),
             'filtros' => ['cargo' => $cargo, 'tipo_evaluacion' => $tipoEvaluacion],
             'seleccion' => $seleccion,
@@ -43,10 +49,10 @@ class CargoExamenController extends Controller
      * porque las evaluaciones ya creadas copian los datos de la matriz al
      * momento de generarse, no la referencian en vivo.
      */
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, ColaboradorCatalogoService $catalogos): RedirectResponse
     {
         $data = $request->validate([
-            'cargo' => ['required', 'string'],
+            'cargo' => ['required', Rule::in($catalogos->cargos())],
             'tipo_evaluacion' => ['required', Rule::in(['ingreso', 'periodico'])],
             'examenes' => ['array'],
             'examenes.*' => ['integer', 'exists:examenes,id'],

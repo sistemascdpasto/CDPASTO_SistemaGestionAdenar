@@ -332,7 +332,7 @@ export default function VaradasIndex({
                     <HeadingSmall
                         title="Control de Varadas"
                         description="Gestión y trazabilidad de varadas de la flota — carga desde Excel o registro manual."
-                    />
+                     pageTitle />
                     <div className="flex flex-wrap items-center gap-2">
                         <div className="flex rounded-md border border-sidebar-border/70 p-1 dark:border-sidebar-border">
                             <Button type="button" variant={vista === 'indicadores' ? 'default' : 'ghost'} size="sm" onClick={() => setVista('indicadores')}>

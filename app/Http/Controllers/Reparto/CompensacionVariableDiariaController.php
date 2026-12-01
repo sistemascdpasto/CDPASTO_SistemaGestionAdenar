@@ -74,6 +74,7 @@ class CompensacionVariableDiariaController extends Controller
         }
 
         $this->applyCentroPlanFilter($query, $this->centroPlan($request));
+        $this->applyAreaOperativaFilter($query);
     }
 
     private function centroPlan(Request $request): ?string
@@ -95,14 +96,17 @@ class CompensacionVariableDiariaController extends Controller
             return;
         }
 
-        $query->whereExists(function ($sub) use ($centro) {
-            $sub->select(DB::raw(1))
-                ->from('modulacion_items')
-                ->join('modulaciones', 'modulaciones.id', '=', 'modulacion_items.modulacion_id')
-                ->where('modulaciones.centro', $centro)
-                ->whereNull('modulaciones.deleted_at')
-                ->whereRaw('DATE(modulaciones.fecha) = DATE(compensaciones_variables_diarias.fecha)')
-                ->whereRaw('UPPER(TRIM(modulacion_items.placa)) = UPPER(TRIM(compensaciones_variables_diarias.placa))');
+        $query->where('compensaciones_variables_diarias.centro', $centro);
+    }
+
+    private function applyAreaOperativaFilter($query): void
+    {
+        $query->whereExists(function ($subquery) {
+            $subquery->select(DB::raw(1))
+                ->from('colaboradores')
+                ->whereColumn('colaboradores.cedula', 'compensaciones_variables_diarias.cedula')
+                ->whereNull('colaboradores.deleted_at')
+                ->whereRaw("UPPER(TRIM(COALESCE(colaboradores.area, ''))) = ?", ['OPERATIVA']);
         });
     }
 
@@ -335,6 +339,7 @@ class CompensacionVariableDiariaController extends Controller
         // El catálogo de cargos se limita a registros asociados a la planeación del centro.
         $catalogoQuery = CompensacionVariableDiaria::query();
         $this->applyCentroPlanFilter($catalogoQuery, $centroPlan);
+        $this->applyAreaOperativaFilter($catalogoQuery);
         $catalogos = $centroPlan ? [
             'cargos' => (clone $catalogoQuery)->distinct()
                 ->whereNotNull('cargo')
@@ -407,6 +412,7 @@ class CompensacionVariableDiariaController extends Controller
 
         $query = CompensacionVariableDiaria::whereKey($id);
         $this->applyCentroPlanFilter($query, $centro);
+        $this->applyAreaOperativaFilter($query);
         $registro = $query->first();
         if (!$registro) {
             return response()->json(['error' => 'Registro no encontrado'], 404);
@@ -418,6 +424,7 @@ class CompensacionVariableDiariaController extends Controller
             $historialQuery = CompensacionVariableDiaria::where('cedula', $cedula)
                 ->when($registro->anio, fn ($q) => $q->where('anio', $registro->anio));
             $this->applyCentroPlanFilter($historialQuery, $centro);
+            $this->applyAreaOperativaFilter($historialQuery);
             $historial = $historialQuery->orderBy('fecha', 'desc')->get();
         }
 

@@ -8,13 +8,30 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import AppLayout from '@/layouts/app-layout';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import AppLayout from '@/layouts/app-layout';
 import { ImportarColaboradoresDialog } from '@/pages/gente/colaboradores/importar-dialog';
 import { type WizardCatalogos } from '@/pages/gente/colaboradores/wizard/catalogos';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, AlertTriangle, Briefcase, Calendar, CircleAlert, Download, Eye, FileText, Filter, Pencil, Plus, Search, Settings, Trash2, Upload, Users, X } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowRight,
+    Briefcase,
+    Calendar,
+    CircleAlert,
+    Download,
+    Eye,
+    Filter,
+    Pencil,
+    Plus,
+    Search,
+    Settings,
+    Trash2,
+    Upload,
+    Users,
+    X,
+} from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -87,7 +104,6 @@ type Filters = {
     area: string;
     cargo: string;
     centro: string;
-    tipo_contrato: string;
     eps: string;
     arl: string;
     fecha_ingreso_desde: string;
@@ -98,6 +114,7 @@ type Filters = {
 };
 
 const TODOS = 'todos';
+const SIN_AREA = '__sin_area__';
 
 export default function ColaboradoresIndex({
     colaboradores,
@@ -159,61 +176,47 @@ export default function ColaboradoresIndex({
             <Head title="Colaboradores " />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 {/* ── Card header ──────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-8 pt-6 pb-4">
+                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
                     {/* Fila superior: ícono + título + botones */}
-                    <div className="flex items-center justify-between gap-4 mb-4">
-                        <div className="flex items-center gap-3 shrink-0">
+                    <div className="mb-4 flex items-center justify-between gap-4">
+                        <div className="flex shrink-0 items-center gap-3">
                             <div
-                                className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl shadow-sm shrink-0"
-                                style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <Users className="h-7 w-7 text-white" />
                             </div>
                             <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                                    Colaboradores
-                                </h1>
-                                <p className="text-sm text-muted-foreground mt-0.5">
-                                    Administra el listado de colaboradores.
-                                </p>
+                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Colaboradores</h1>
+                                <p className="text-muted-foreground mt-0.5 text-sm">Administra el listado de colaboradores.</p>
                             </div>
                         </div>
                         {canManageColaboradores && (
-                            <div className="flex flex-nowrap gap-2 items-center shrink-0">
+                            <div className="flex shrink-0 flex-nowrap items-center gap-2">
                                 <ImportarColaboradoresDialog
                                     trigger={
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="sm"
-                                            className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
+                                            className="h-8 border-green-300 text-xs text-green-700 hover:bg-green-50"
                                         >
-                                            <Upload className="size-3.5 mr-1.5" />
+                                            <Upload className="mr-1.5 size-3.5" />
                                             <span className="hidden sm:inline">Importar Excel</span>
                                             <span className="sm:hidden">Importar</span>
                                         </Button>
                                     }
                                 />
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
-                                >
+                                <Button asChild variant="outline" size="sm" className="h-8 border-green-300 text-xs text-green-700 hover:bg-green-50">
                                     <a href={route('gente.colaboradores.exportar')}>
-                                        <Download className="size-3.5 mr-1.5" />
+                                        <Download className="mr-1.5 size-3.5" />
                                         <span className="hidden sm:inline">Exportar Excel</span>
                                         <span className="sm:hidden">Exportar</span>
                                     </a>
                                 </Button>
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
-                                >
+                                <Button asChild variant="outline" size="sm" className="h-8 border-green-300 text-xs text-green-700 hover:bg-green-50">
                                     <Link href={route('gente.configuracion-catalogo.index')}>
-                                        <Settings className="size-3.5 mr-1.5" />
+                                        <Settings className="mr-1.5 size-3.5" />
                                         <span className="hidden sm:inline">Configuración</span>
                                         <span className="sm:hidden">Config.</span>
                                     </Link>
@@ -221,11 +224,11 @@ export default function ColaboradoresIndex({
                                 <Button
                                     asChild
                                     size="sm"
-                                    className="h-8 text-xs font-semibold text-white hover:brightness-110 border border-white/30"
-                                    style={{ background: 'linear-gradient(135deg, #064e3b 0%, #047857 60%, #059669 100%)' }}
+                                    className="h-8 border border-white/30 text-xs font-semibold text-white hover:brightness-110"
+                                    style={{ background: 'var(--brand-green-gradient)' }}
                                 >
                                     <Link href={route('gente.colaboradores.create')}>
-                                        <Plus className="size-3.5 mr-1.5" />
+                                        <Plus className="mr-1.5 size-3.5" />
                                         <span className="hidden sm:inline">Nuevo colaborador</span>
                                         <span className="sm:hidden">Nuevo</span>
                                     </Link>
@@ -235,45 +238,44 @@ export default function ColaboradoresIndex({
                     </div>
 
                     {/* Separador */}
-                    <div className="border-t border-border/50" />
+                    <div className="border-border/50 border-t" />
 
                     {/* Separador */}
-                    <div className="border-t border-border/50 mt-4" />
+                    <div className="border-border/50 mt-4 border-t" />
 
                     {/* Fila inferior: métricas + botones vista/borradores */}
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3">
                         <div className="flex flex-col items-center">
-                            <span className="text-sm font-bold text-foreground">{resumen.total}</span>
-                            <span className="text-[11px] text-muted-foreground">Total</span>
+                            <span className="text-foreground text-sm font-bold">{resumen.total}</span>
+                            <span className="text-muted-foreground text-[11px]">Total</span>
                         </div>
                         <div className="flex flex-col items-center">
-                            <span className="text-sm font-bold text-foreground">{resumen.activos}</span>
-                            <span className="text-[11px] text-muted-foreground">Activos</span>
+                            <span className="text-foreground text-sm font-bold">{resumen.activos}</span>
+                            <span className="text-muted-foreground text-[11px]">Activos</span>
                         </div>
                         <div className="flex flex-col items-center">
-                            <span className="text-sm font-bold text-foreground">{resumen.inactivos}</span>
-                            <span className="text-[11px] text-muted-foreground">Inactivos</span>
+                            <span className="text-foreground text-sm font-bold">{resumen.inactivos}</span>
+                            <span className="text-muted-foreground text-[11px]">Inactivos</span>
                         </div>
-                        <div className="w-px h-5 bg-border/60" />
+                        <div className="bg-border/60 h-5 w-px" />
                         <div className="flex flex-col items-center">
-                            <span className="text-sm font-bold text-foreground">{resumen.area_operativa}</span>
-                            <span className="text-[11px] text-muted-foreground">Operativos</span>
+                            <span className="text-foreground text-sm font-bold">{resumen.area_operativa}</span>
+                            <span className="text-muted-foreground text-[11px]">Operativos</span>
                         </div>
                         <div className="flex flex-col items-center">
-                            <span className="text-sm font-bold text-foreground">{resumen.area_administrativa}</span>
-                            <span className="text-[11px] text-muted-foreground">Administrativos</span>
+                            <span className="text-foreground text-sm font-bold">{resumen.area_administrativa}</span>
+                            <span className="text-muted-foreground text-[11px]">Administrativos</span>
                         </div>
-                        <div className="w-px h-5 bg-border/60" />
-                        
+                        <div className="bg-border/60 h-5 w-px" />
 
                         {/* Vista + Borradores — esquina inferior derecha */}
                         <div className="ml-auto flex items-center gap-2">
-                            <div className="flex rounded-md border border-green-300 p-0.5 h-8">
+                            <div className="flex h-8 rounded-md border border-green-300 p-0.5">
                                 <Button
                                     type="button"
                                     variant={viewMode === 'lista' ? 'default' : 'ghost'}
                                     size="sm"
-                                    className={`h-6 text-xs px-2 ${viewMode !== 'lista' ? 'text-green-700 hover:bg-green-50' : ''}`}
+                                    className={`h-6 px-2 text-xs ${viewMode !== 'lista' ? 'text-green-700 hover:bg-green-50' : ''}`}
                                     onClick={() => setViewMode('lista')}
                                 >
                                     Lista
@@ -282,7 +284,7 @@ export default function ColaboradoresIndex({
                                     type="button"
                                     variant={viewMode === 'fotografias' ? 'default' : 'ghost'}
                                     size="sm"
-                                    className={`h-6 text-xs px-2 ${viewMode !== 'fotografias' ? 'text-green-700 hover:bg-green-50' : ''}`}
+                                    className={`h-6 px-2 text-xs ${viewMode !== 'fotografias' ? 'text-green-700 hover:bg-green-50' : ''}`}
                                     onClick={() => setViewMode('fotografias')}
                                 >
                                     Fotos
@@ -293,7 +295,7 @@ export default function ColaboradoresIndex({
                                     type="button"
                                     variant={filters.registro === 'borrador' ? 'default' : 'outline'}
                                     size="sm"
-                                    className="h-8 text-xs border-green-300 text-green-700 hover:bg-green-50"
+                                    className="h-8 border-green-300 text-xs text-green-700 hover:bg-green-50"
                                     onClick={toggleBorradores}
                                 >
                                     Borradores ({borradoresCount})
@@ -304,46 +306,113 @@ export default function ColaboradoresIndex({
                 </div>
 
                 {/* ── Card filtros ─────────────────────────────────────────────── */}
-                <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5">
-                    <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <div className="border-border/70 bg-card rounded-2xl border px-6 py-5 shadow-sm shared-card">
+                    <div className="mb-3 flex items-center justify-between">
+                        <span className="text-foreground flex items-center gap-1.5 text-xs font-semibold">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
                             Filtros de búsqueda
                         </span>
-                        {(filters.search || filters.estado || filters.cargo || filters.centro || filters.tipo_contrato || filters.fecha_ingreso_desde || filters.fecha_ingreso_hasta || filters.vencimiento_contrato || filters.licencia_vencimiento || filters.registro) && (
+                        {(filters.search ||
+                            filters.estado ||
+                            filters.area ||
+                            filters.cargo ||
+                            filters.centro ||
+                            filters.fecha_ingreso_desde ||
+                            filters.fecha_ingreso_hasta ||
+                            filters.vencimiento_contrato ||
+                            filters.licencia_vencimiento ||
+                            filters.registro) && (
                             <button
                                 type="button"
-                                onClick={() => applyFilters({ search: '', estado: '', area: '', cargo: '', centro: '', tipo_contrato: '', fecha_ingreso_desde: '', fecha_ingreso_hasta: '', vencimiento_contrato: '', licencia_vencimiento: '', registro: '' })}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 dark:text-red-400 hover:underline cursor-pointer transition-colors"
+                                onClick={() =>
+                                    applyFilters({
+                                        search: '',
+                                        estado: '',
+                                        area: '',
+                                        cargo: '',
+                                        centro: '',
+                                        fecha_ingreso_desde: '',
+                                        fecha_ingreso_hasta: '',
+                                        vencimiento_contrato: '',
+                                        licencia_vencimiento: '',
+                                        registro: '',
+                                    })
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-red-600 transition-colors hover:text-red-700 hover:underline dark:text-red-400"
                             >
                                 <X className="h-3.5 w-3.5" />
                                 Limpiar filtros
                             </button>
                         )}
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
                         {/* Búsqueda */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Search className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Buscar
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Search className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Buscar
                             </Label>
                             <form onSubmit={submitFilters} className="flex items-center gap-1">
                                 <Input
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cédula, nombre..."
-                                    className="text-xs h-8 rounded-lg"
+                                    className="h-8 rounded-lg text-xs"
                                 />
                             </form>
                         </div>
 
+                        {/* Área */}
+                        <div className="grid gap-1">
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Briefcase className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Área
+                            </Label>
+                            <Select value={filters.area || TODOS} onValueChange={(value) => applyFilters({ area: value === TODOS ? '' : value })}>
+                                <SelectTrigger className="h-8 rounded-lg text-xs">
+                                    <SelectValue placeholder="Todas" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={TODOS}>Todas</SelectItem>
+                                    {catalogos.areasOpciones.map((area) => (
+                                        <SelectItem key={area} value={area}>
+                                            {area}
+                                        </SelectItem>
+                                    ))}
+                                    <SelectItem value={SIN_AREA}>Sin área</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {/* Centro */}
+                        <div className="grid gap-1">
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Briefcase className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Centro
+                            </Label>
+                            <Select value={filters.centro || TODOS} onValueChange={(value) => applyFilters({ centro: value === TODOS ? '' : value })}>
+                                <SelectTrigger className="h-8 rounded-lg text-xs">
+                                    <SelectValue placeholder="Todos" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={TODOS}>Todos</SelectItem>
+                                    {catalogos.centros.map((c) => (
+                                        <SelectItem key={c} value={c}>
+                                            {c}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
                         {/* Estado */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Users className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Estado
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <CircleAlert className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Estado
                             </Label>
                             <Select value={filters.estado || TODOS} onValueChange={(value) => applyFilters({ estado: value === TODOS ? '' : value })}>
-                                <SelectTrigger className="text-xs h-8 rounded-lg">
+                                <SelectTrigger className="h-8 rounded-lg text-xs">
                                     <SelectValue placeholder="Todos" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -354,81 +423,50 @@ export default function ColaboradoresIndex({
                             </Select>
                         </div>
 
-                        {/* Centro */}
-                        <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Briefcase className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Centro
-                            </Label>
-                            <Select value={filters.centro || TODOS} onValueChange={(value) => applyFilters({ centro: value === TODOS ? '' : value })}>
-                                <SelectTrigger className="text-xs h-8 rounded-lg">
-                                    <SelectValue placeholder="Todos" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={TODOS}>Todos</SelectItem>
-                                    {catalogos.centros.map((c) => (
-                                        <SelectItem key={c} value={c}>{c}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {/* Tipo contrato */}
-                        <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <FileText className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Contrato
-                            </Label>
-                            <Select value={filters.tipo_contrato || TODOS} onValueChange={(value) => applyFilters({ tipo_contrato: value === TODOS ? '' : value })}>
-                                <SelectTrigger className="text-xs h-8 rounded-lg">
-                                    <SelectValue placeholder="Todos" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={TODOS}>Todos</SelectItem>
-                                    {catalogos.tiposContrato.map((tipo) => (
-                                        <SelectItem key={tipo} value={tipo}>{tipo}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
                         {/* Ingreso desde */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Calendar className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Ingreso desde
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Calendar className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Ingreso desde
                             </Label>
                             <Input
                                 type="date"
                                 value={filters.fecha_ingreso_desde}
                                 onChange={(e) => applyFilters({ fecha_ingreso_desde: e.target.value })}
-                                className="text-xs h-8 rounded-lg"
+                                className="h-8 rounded-lg text-xs"
                             />
                         </div>
 
                         {/* Ingreso hasta */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Calendar className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Ingreso hasta
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Calendar className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Ingreso hasta
                             </Label>
                             <Input
                                 type="date"
                                 value={filters.fecha_ingreso_hasta}
                                 onChange={(e) => applyFilters({ fecha_ingreso_hasta: e.target.value })}
-                                className="text-xs h-8 rounded-lg"
+                                className="h-8 rounded-lg text-xs"
                             />
                         </div>
 
                         {/* Cargo */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <Briefcase className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Cargo
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <Briefcase className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Cargo
                             </Label>
                             <Select value={filters.cargo || TODOS} onValueChange={(value) => applyFilters({ cargo: value === TODOS ? '' : value })}>
-                                <SelectTrigger className="text-xs h-8 rounded-lg">
+                                <SelectTrigger className="h-8 rounded-lg text-xs">
                                     <SelectValue placeholder="Todos" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value={TODOS}>Todos</SelectItem>
                                     {catalogos.cargos.map((c: string) => (
-                                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                                        <SelectItem key={c} value={c}>
+                                            {c}
+                                        </SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
@@ -436,11 +474,15 @@ export default function ColaboradoresIndex({
 
                         {/* Licencia */}
                         <div className="grid gap-1">
-                            <Label className="text-[11px] font-medium text-muted-foreground flex items-center">
-                                <AlertTriangle className="h-3 w-3 inline mr-1 text-muted-foreground/70" />Lic. conducción
+                            <Label className="text-muted-foreground flex items-center text-[11px] font-medium">
+                                <AlertTriangle className="text-muted-foreground/70 mr-1 inline h-3 w-3" />
+                                Lic. conducción
                             </Label>
-                            <Select value={filters.licencia_vencimiento || TODOS} onValueChange={(value) => applyFilters({ licencia_vencimiento: value === TODOS ? '' : value })}>
-                                <SelectTrigger className="text-xs h-8 rounded-lg">
+                            <Select
+                                value={filters.licencia_vencimiento || TODOS}
+                                onValueChange={(value) => applyFilters({ licencia_vencimiento: value === TODOS ? '' : value })}
+                            >
+                                <SelectTrigger className="h-8 rounded-lg text-xs">
                                     <SelectValue placeholder="Todas" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -450,32 +492,32 @@ export default function ColaboradoresIndex({
                                 </SelectContent>
                             </Select>
                         </div>
-
                     </div>
                 </div>
 
                 {viewMode === 'lista' ? (
-                    <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
+                    <div className="border-sidebar-border/70 dark:border-sidebar-border rounded-lg border">
                         {/* ── Table header bar ─────────────────────────────────── */}
                         <div
-                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-emerald-200/80 dark:border-emerald-800/80 rounded-t-lg"
-                            style={{ background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)', backdropFilter: 'blur(8px)' }}
+                            className="flex flex-col gap-3 rounded-t-lg border-b border-emerald-200/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-800/80"
+                            style={{
+                                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
+                                backdropFilter: 'blur(8px)',
+                            }}
                         >
                             <div className="flex items-center gap-2">
-                                <CircleAlert className="h-8 w-10 text-emerald-800 dark:text-emerald-300 shrink-0" />
-                                <span className="text-sm font-extrabold text-emerald-950 dark:text-white tracking-wide">
-                                    Colaboradores
-                                </span>
-                                <div className="inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ml-2 text-[10px] sm:text-xs whitespace-nowrap bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-400/40">
+                                <CircleAlert className="h-8 w-10 shrink-0 text-emerald-800 dark:text-emerald-300" />
+                                <span className="text-sm font-extrabold tracking-wide text-emerald-950 dark:text-white">Colaboradores</span>
+                                <div className="ml-2 inline-flex items-center rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-emerald-900 sm:text-xs dark:text-emerald-100">
                                     {colaboradores.from ?? 1}–{colaboradores.to ?? colaboradores.data.length} / {colaboradores.total}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2 self-end sm:self-auto text-xs text-emerald-900 dark:text-emerald-200">
+                            <div className="flex items-center gap-2 self-end text-xs text-emerald-900 sm:self-auto dark:text-emerald-200">
                                 <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Mostrar:</span>
                                 <select
                                     value={filters.per_page || colaboradores.per_page}
                                     onChange={(e) => applyFilters({ per_page: e.target.value })}
-                                    className="h-7 rounded-lg border border-emerald-300/80 dark:border-emerald-700 bg-white/90 dark:bg-card px-2 text-xs font-semibold text-emerald-950 dark:text-emerald-100 shadow-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                                    className="dark:bg-card h-7 cursor-pointer rounded-lg border border-emerald-300/80 bg-white/90 px-2 text-xs font-semibold text-emerald-950 shadow-sm focus:ring-1 focus:ring-emerald-500 focus:outline-none dark:border-emerald-700 dark:text-emerald-100"
                                 >
                                     <option value="10">10 registros</option>
                                     <option value="25">25 registros</option>
@@ -488,17 +530,20 @@ export default function ColaboradoresIndex({
                         <Table>
                             <TableHeader>
                                 <TableRow
-                                    className="border-b border-emerald-200/80 dark:border-emerald-800/80 divide-x divide-emerald-200/60 dark:divide-emerald-800/60"
-                                    style={{ background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)', backdropFilter: 'blur(8px)' }}
+                                    className="divide-x divide-emerald-200/60 border-b border-emerald-200/80 dark:divide-emerald-800/60 dark:border-emerald-800/80"
+                                    style={{
+                                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
+                                        backdropFilter: 'blur(8px)',
+                                    }}
                                 >
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">#</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Identificación</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Nombres y apellidos</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Área</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Centro</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Cargo</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold">Estado</TableHead>
-                                    <TableHead className="text-black dark:text-white text-sm font-bold text-right">Acciones</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">#</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Identificación</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Nombres y apellidos</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Área</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Centro</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Cargo</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Estado</TableHead>
+                                    <TableHead className="text-right text-sm font-bold text-black dark:text-white">Acciones</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -510,8 +555,8 @@ export default function ColaboradoresIndex({
                                     </TableRow>
                                 )}
                                 {colaboradores.data.map((colaborador, index) => (
-                                    <TableRow key={colaborador.id} className="divide-x divide-border/60">
-                                        <TableCell className="text-black dark:text-white font-medium">{(colaboradores.from ?? 1) + index}</TableCell>
+                                    <TableRow key={colaborador.id} className="divide-border/60 divide-x">
+                                        <TableCell className="font-medium text-black dark:text-white">{(colaboradores.from ?? 1) + index}</TableCell>
                                         <TableCell>{colaborador.cedula}</TableCell>
                                         <TableCell className="font-medium">
                                             {colaborador.nombres} {colaborador.apellidos}
@@ -523,7 +568,7 @@ export default function ColaboradoresIndex({
                                             {colaborador.estado_registro === 'borrador' ? (
                                                 <Badge variant="secondary">Borrador · Paso {colaborador.wizard_step ?? 1}</Badge>
                                             ) : (
-                                                <span className={colaborador.is_active ? 'text-black font-medium' : 'text-red-600 font-medium'}>
+                                                <span className={colaborador.is_active ? 'font-medium text-black' : 'font-medium text-red-600'}>
                                                     {colaborador.is_active ? 'Activo' : 'Inactivo'}
                                                 </span>
                                             )}
@@ -560,8 +605,8 @@ export default function ColaboradoresIndex({
                                                                     ¿Eliminar el borrador de {colaborador.nombres} {colaborador.apellidos}?
                                                                 </DialogTitle>
                                                                 <DialogDescription>
-                                                                    Se perderá el progreso del registro (paso {colaborador.wizard_step ?? 1} de
-                                                                    4). Esta acción no se puede deshacer.
+                                                                    Se perderá el progreso del registro (paso {colaborador.wizard_step ?? 1} de 4).
+                                                                    Esta acción no se puede deshacer.
                                                                 </DialogDescription>
                                                                 <DialogFooter>
                                                                     <DialogClose asChild>
@@ -613,8 +658,8 @@ export default function ColaboradoresIndex({
                                                                     ¿Eliminar a {colaborador.nombres} {colaborador.apellidos}?
                                                                 </DialogTitle>
                                                                 <DialogDescription>
-                                                                    Esta acción elimina al colaborador de forma lógica; su historial de pruebas
-                                                                    se conserva.
+                                                                    Esta acción elimina al colaborador de forma lógica; su historial de pruebas se
+                                                                    conserva.
                                                                 </DialogDescription>
                                                                 <DialogFooter>
                                                                     <DialogClose asChild>
@@ -638,77 +683,82 @@ export default function ColaboradoresIndex({
                 ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                         {colaboradores.data.length === 0 && (
-                            <div className="col-span-full rounded-lg border border-dashed border-sidebar-border/70 p-8 text-center text-muted-foreground">
+                            <div className="border-sidebar-border/70 text-muted-foreground col-span-full rounded-lg border border-dashed p-8 text-center">
                                 No se encontraron colaboradores.
                             </div>
                         )}
                         {colaboradores.data.map((colaborador) => (
-                            <div key={colaborador.id} className="overflow-hidden rounded-xl border border-sidebar-border/70 bg-background shadow-sm">
+                            <div key={colaborador.id} className="border-sidebar-border/70 bg-background overflow-hidden rounded-xl border shadow-sm shared-card">
                                 {/* Fotografía cuadrada con aspect-ratio 1:1 */}
                                 <div className="relative w-full" style={{ paddingBottom: '100%' }}>
-                                    <div className="absolute inset-0 bg-muted/40">
-                                    {colaborador.imagen ? (
-                                        <SafeImage
-                                            src={`/storage/${colaborador.imagen}`}
-                                            alt={`${colaborador.nombres} ${colaborador.apellidos}`}
-                                            className="h-full w-full object-cover"
-                                        />
-                                    ) : (
-                                        <div className="flex h-full w-full items-center justify-center bg-muted text-2xl font-semibold text-muted-foreground">
-                                            {getInitials(colaborador)}
-                                        </div>
-                                    )}
-                                    {/* Botones Ver / Editar sobre la fotografía */}
-                                    <div className="absolute bottom-2 right-2 flex gap-1">
-                                        {colaborador.estado_registro === 'borrador' ? (
-                                            canManageColaboradores && (
-                                                <IconActionButton
-                                                    icon={ArrowRight}
-                                                    label="Continuar registro"
-                                                    variant="outline"
-                                                    href={route('gente.colaboradores.wizard', colaborador.id)}
-                                                />
-                                            )
+                                    <div className="bg-muted/40 absolute inset-0">
+                                        {colaborador.imagen ? (
+                                            <SafeImage
+                                                src={`/storage/${colaborador.imagen}`}
+                                                alt={`${colaborador.nombres} ${colaborador.apellidos}`}
+                                                className="h-full w-full object-cover"
+                                            />
                                         ) : (
-                                            <>
-                                                <IconActionButton
-                                                    icon={Eye}
-                                                    label="Ver"
-                                                    variant="outline"
-                                                    href={route('gente.colaboradores.show', colaborador.id)}
-                                                />
-                                                {canManageColaboradores && !colaborador.tiene_finalizacion && (
-                                                    <IconActionButton
-                                                        icon={Pencil}
-                                                        label="Editar"
-                                                        variant="outline"
-                                                        href={route('gente.colaboradores.edit', colaborador.id)}
-                                                    />
-                                                )}
-                                            </>
+                                            <div className="bg-muted text-muted-foreground flex h-full w-full items-center justify-center text-2xl font-semibold">
+                                                {getInitials(colaborador)}
+                                            </div>
                                         )}
-                                    </div>
+                                        {/* Botones Ver / Editar sobre la fotografía */}
+                                        <div className="absolute right-2 bottom-2 flex gap-1">
+                                            {colaborador.estado_registro === 'borrador' ? (
+                                                canManageColaboradores && (
+                                                    <IconActionButton
+                                                        icon={ArrowRight}
+                                                        label="Continuar registro"
+                                                        variant="outline"
+                                                        href={route('gente.colaboradores.wizard', colaborador.id)}
+                                                    />
+                                                )
+                                            ) : (
+                                                <>
+                                                    <IconActionButton
+                                                        icon={Eye}
+                                                        label="Ver"
+                                                        variant="outline"
+                                                        href={route('gente.colaboradores.show', colaborador.id)}
+                                                    />
+                                                    {canManageColaboradores && !colaborador.tiene_finalizacion && (
+                                                        <IconActionButton
+                                                            icon={Pencil}
+                                                            label="Editar"
+                                                            variant="outline"
+                                                            href={route('gente.colaboradores.edit', colaborador.id)}
+                                                        />
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="px-3 py-2">
                                     <div className="flex flex-wrap items-center gap-1">
                                         {colaborador.estado_registro === 'borrador' ? (
-                                            <Badge variant="secondary" className="text-[10px]">Borrador · Paso {colaborador.wizard_step ?? 1}</Badge>
+                                            <Badge variant="secondary" className="text-[10px]">
+                                                Borrador · Paso {colaborador.wizard_step ?? 1}
+                                            </Badge>
                                         ) : null}
                                     </div>
                                     <div className="mt-1.5">
-                                        <Link href={route('gente.colaboradores.show', colaborador.id)} className="text-sm font-bold hover:underline leading-tight block uppercase">
+                                        <Link
+                                            href={route('gente.colaboradores.show', colaborador.id)}
+                                            className="block text-sm leading-tight font-bold uppercase hover:underline"
+                                        >
                                             {colaborador.nombres} {colaborador.apellidos}
                                         </Link>
-                                        <p className="text-[11px] text-muted-foreground">{colaborador.cedula}</p>
+                                        <p className="text-muted-foreground text-[11px]">{colaborador.cedula}</p>
                                     </div>
-                                    <dl className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                                    <dl className="text-muted-foreground mt-1.5 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-wide">Centro</dt>
+                                            <dt className="text-[9px] tracking-wide uppercase">Centro</dt>
                                             <dd className="text-foreground truncate">{colaborador.centro ?? '—'}</dd>
                                         </div>
                                         <div>
-                                            <dt className="text-[9px] uppercase tracking-wide">Cargo</dt>
+                                            <dt className="text-[9px] tracking-wide uppercase">Cargo</dt>
                                             <dd className="text-foreground truncate">{colaborador.cargo ?? '—'}</dd>
                                         </div>
                                     </dl>
@@ -720,10 +770,13 @@ export default function ColaboradoresIndex({
 
                 {colaboradores.links.length > 3 && (
                     <div
-                        className="flex justify-center px-4 py-3 border-t border-emerald-200/80 dark:border-emerald-800/80 rounded-b-lg"
-                        style={{ background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(5, 150, 105, 0.14) 100%)', backdropFilter: 'blur(8px)' }}
+                        className="flex justify-center rounded-b-lg border-t border-emerald-200/80 px-4 py-3 dark:border-emerald-800/80"
+                        style={{
+                            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(5, 150, 105, 0.14) 100%)',
+                            backdropFilter: 'blur(8px)',
+                        }}
                     >
-                        <div className="flex gap-1 flex-wrap justify-center">
+                        <div className="flex flex-wrap justify-center gap-1">
                             {colaboradores.links.map((link, index) => (
                                 <Button
                                     key={index}
@@ -731,10 +784,10 @@ export default function ColaboradoresIndex({
                                     disabled={!link.url}
                                     asChild={!!link.url}
                                     className={[
-                                        'h-7 sm:h-8 min-w-[1.75rem] sm:min-w-[2rem] px-2 text-xs flex-1 sm:flex-none rounded-md font-medium',
+                                        'h-7 min-w-[1.75rem] flex-1 rounded-md px-2 text-xs font-medium sm:h-8 sm:min-w-[2rem] sm:flex-none',
                                         link.active
-                                            ? 'bg-emerald-600 text-white border border-emerald-700 shadow-sm hover:bg-emerald-700'
-                                            : 'border border-emerald-200/80 dark:border-emerald-800 bg-background text-black dark:text-black hover:bg-emerald-50 dark:hover:bg-emerald-950/60',
+                                            ? 'border border-emerald-700 bg-emerald-600 text-white shadow-sm hover:bg-emerald-700'
+                                            : 'bg-background border border-emerald-200/80 text-black hover:bg-emerald-50 dark:border-emerald-800 dark:text-black dark:hover:bg-emerald-950/60',
                                     ].join(' ')}
                                 >
                                     {link.url ? (

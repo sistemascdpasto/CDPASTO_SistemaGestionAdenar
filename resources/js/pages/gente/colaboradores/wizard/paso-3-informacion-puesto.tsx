@@ -92,10 +92,13 @@ export function Paso3InformacionPuesto({
 }: Paso3Props) {
     const contratoPrincipal = historialContratos[0] ?? null;
     const cargoInicial = (colaborador.cargo as string) ?? '';
+    const areaPorDefecto = catalogos.areasOpciones.find((area) => area === 'OPERATIVA')
+        ?? catalogos.areasOpciones[0]
+        ?? '';
     const areaInicial =
-        (colaborador.area as Paso3FormData['area']) ??
-        (catalogos.areasPorCargo[cargoInicial] as Paso3FormData['area'] | undefined) ??
-        'Operativa';
+        (colaborador.area as string | null)?.trim().toLocaleUpperCase() ??
+        catalogos.areasPorCargo[cargoInicial]?.trim().toLocaleUpperCase() ??
+        areaPorDefecto;
     const [esNuevoContrato, setEsNuevoContrato] = useState(redirectTo === 'contratos' || esReingreso);     // Si viene desde contratos con redirect_to, activar el checkbox por defecto.
     const [nuevoFechaInicio, setNuevoFechaInicio] = useState('');
     const [nuevoFechaFin, setNuevoFechaFin] = useState('');
@@ -572,7 +575,7 @@ export function Paso3InformacionPuesto({
                                     <div className="grid gap-2">
                                         <Label>Área o dependencia</Label>
                                         <Select
-                                            value={c.area ?? catalogos.areasPorCargo[c.cargo] ?? 'Operativa'}
+                                            value={c.area?.trim().toLocaleUpperCase() ?? catalogos.areasPorCargo[c.cargo]?.trim().toLocaleUpperCase() ?? areaPorDefecto}
                                             onValueChange={(value) => {
                                                 setCargoField(c.id, 'area', value);
                                                 if (c.cargo && catalogos.areasPorCargo[c.cargo] !== value) {
@@ -587,8 +590,7 @@ export function Paso3InformacionPuesto({
                                                 <SelectValue placeholder="Selecciona el área" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="Administrativa">Administrativa</SelectItem>
-                                                <SelectItem value="Operativa">Operativa</SelectItem>
+                                                {catalogos.areasOpciones.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -605,7 +607,7 @@ export function Paso3InformacionPuesto({
                                                 setCargoField(c.id, 'perfil', perfil);
                                             }}
                                             cargos={catalogos.cargos}
-                                            area={c.area ?? catalogos.areasPorCargo[c.cargo] ?? 'Operativa'}
+                                            area={c.area?.trim().toLocaleUpperCase() ?? catalogos.areasPorCargo[c.cargo]?.trim().toLocaleUpperCase() ?? areaPorDefecto}
                                             areasPorCargo={catalogos.areasPorCargo}
                                             disabled={processing}
                                         />
@@ -656,8 +658,7 @@ export function Paso3InformacionPuesto({
                                         <SelectValue placeholder="Selecciona el área" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="Administrativa">Administrativa</SelectItem>
-                                        <SelectItem value="Operativa">Operativa</SelectItem>
+                                        {catalogos.areasOpciones.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
                                 <InputError message={errors.area} />
@@ -754,8 +755,7 @@ export function Paso3InformacionPuesto({
                                                 <SelectValue placeholder="Selecciona el área" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="Administrativa">Administrativa</SelectItem>
-                                                <SelectItem value="Operativa">Operativa</SelectItem>
+                                                {catalogos.areasOpciones.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                         <InputError message={errors.area} />
@@ -919,7 +919,7 @@ export function Paso3InformacionPuesto({
                         />
                         <InputError message={errors.codigo_qr_skap} />
                     </div>
-                    <div className="border-border bg-card flex flex-col items-center gap-2 rounded-xl border p-3">
+                    <div className="border-border bg-card flex flex-col items-center gap-2 rounded-xl border p-3 shared-card">
                         {data.codigo_qr_skap ? (
                             <QRCodeSVG value={data.codigo_qr_skap} size={100} />
                         ) : (

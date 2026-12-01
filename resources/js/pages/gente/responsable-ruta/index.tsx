@@ -139,7 +139,7 @@ export default function ResponsableRutaIndex({ fecha_actual, colaboradores = [],
 
             <div className="space-y-6 p-6">
                 {/* Header */}
-                <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-transparent p-6 shadow-sm dark:border-blue-900/50 dark:from-blue-950/20">
+                <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-transparent p-6 shadow-sm dark:border-blue-900/50 dark:from-blue-950/20 shared-card page-title-card px-8 py-6">
                     <div className="flex items-center gap-2">
                         <Route className="h-6 w-6 text-blue-600 dark:text-blue-400" />
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">

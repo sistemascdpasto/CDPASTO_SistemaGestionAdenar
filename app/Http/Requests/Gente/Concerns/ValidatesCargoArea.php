@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Gente\Concerns;
 
 use App\Models\Gente\Cargo;
+use App\Models\Gente\OpcionCatalogo;
 use Illuminate\Contracts\Validation\Validator;
 
 trait ValidatesCargoArea
@@ -17,9 +18,9 @@ trait ValidatesCargoArea
         bool $forzarValidacion = false,
     ): void {
         $nombreCargo = mb_strtoupper(trim((string) $cargo), 'UTF-8');
-        $areaSeleccionada = trim((string) $area);
+        $areaSeleccionada = OpcionCatalogo::normalizarArea((string) $area);
         $nombreCargoActual = mb_strtoupper(trim((string) $cargoActual), 'UTF-8');
-        $areaActual = trim((string) $areaActual);
+        $areaActual = OpcionCatalogo::normalizarArea($areaActual);
 
         if (! $forzarValidacion && $nombreCargo === $nombreCargoActual && $areaSeleccionada === $areaActual) {
             return;
@@ -39,7 +40,7 @@ trait ValidatesCargoArea
             ->where('nombre', $nombreCargo)
             ->value('area');
 
-        if ($areaCatalogo !== $areaSeleccionada) {
+        if (OpcionCatalogo::normalizarArea($areaCatalogo) !== $areaSeleccionada) {
             $validator->errors()->add(
                 $errorKey,
                 'El cargo no está asociado al área seleccionada. Verifique la relación en Configuración de catálogos.',

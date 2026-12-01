@@ -466,7 +466,7 @@ return (
 
         <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4 md:p-6">
 
-            <h1 className="text-center text-3xl font-black text-foreground tracking-tight">
+            <h1 className="text-center text-3xl font-black text-foreground tracking-tight shared-card page-title-card px-8 py-6">
                 Catálogo: Apadrinamientos Activos
             </h1>
 

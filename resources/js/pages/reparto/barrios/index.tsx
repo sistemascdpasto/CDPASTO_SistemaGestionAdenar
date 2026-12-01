@@ -117,7 +117,7 @@ export default function BarriosIndex({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
 
                 {/* Header */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between shared-card page-title-card px-8 py-6">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Catálogo de Barrios</h1>
                     <Dialog open={openCreate} onOpenChange={setOpenCreate}>
                         <DialogTrigger asChild>

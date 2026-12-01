@@ -193,7 +193,7 @@ export default function IndicadorIndex({ data, filtros }: { data: Data; filtros:
                     <HeadingSmall
                         title="Tablero de Indicadores"
                         description="KPIs, tendencias y análisis de todos los módulos del pilar de Seguridad."
-                    />
+                     pageTitle />
                     <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
                         <div className="grid gap-1">
                             <Label htmlFor="desde" className="text-xs">

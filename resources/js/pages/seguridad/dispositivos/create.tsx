@@ -42,7 +42,7 @@ export default function CreateDispositivo() {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Nuevo dispositivo" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Nuevo dispositivo" description="Registra un alcoholímetro y su información técnica." />
+                <HeadingSmall title="Nuevo dispositivo" description="Registra un alcoholímetro y su información técnica." pageTitle />
 
                 <form onSubmit={submit} className="grid gap-6">
                     <DispositivoFormFields data={data} setData={setData} errors={errors} processing={processing} />

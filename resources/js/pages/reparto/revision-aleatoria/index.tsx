@@ -220,7 +220,7 @@ export default function RevisionAleatoriaIndex({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Revisión Aleatoria" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Revisión Aleatoria Diaria</h1>
                         <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -256,7 +256,7 @@ export default function RevisionAleatoriaIndex({
                 {revisionesHoy
                     .filter((r) => r.finalizada_en)
                     .map((revisionFinalizada) => (
-                        <div key={revisionFinalizada.id} className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border">
+                        <div key={revisionFinalizada.id} className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border shared-card">
                             <div
                                 className={`flex items-center gap-2 rounded-t-xl px-5 py-3 ${
                                     revisionFinalizada.resultado === 'con_novedades'
@@ -323,7 +323,7 @@ export default function RevisionAleatoriaIndex({
                 {(revision || revisionesHoy.length < limiteDiario) && (
                     <div className="flex flex-col gap-5">
                         {/* Paso 1: vehículo */}
-                        <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                        <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                             <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                 <Truck className="size-4" /> 1. Selección del vehículo
                             </p>
@@ -352,7 +352,7 @@ export default function RevisionAleatoriaIndex({
 
                         {/* Paso 2: responsable */}
                         {revision?.vehiculo && (
-                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                                 <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                     <User className="size-4" /> 2. Selección del responsable
                                 </p>
@@ -387,7 +387,7 @@ export default function RevisionAleatoriaIndex({
 
                         {/* Paso 3: resumen + iniciar SKU */}
                         {revision?.vehiculo && revision.responsable && !girandoVehiculo && !girandoResponsable && !mostrarFormularioSku && (
-                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                                 <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                     <ClipboardList className="size-4" /> Revisión diaria
                                 </p>
@@ -413,7 +413,7 @@ export default function RevisionAleatoriaIndex({
 
                         {/* Paso 4: formulario SKU */}
                         {revision?.vehiculo && revision.responsable && mostrarFormularioSku && (
-                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                            <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                                 <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                                     <ClipboardList className="size-4" /> Revisión SKU — {revision.vehiculo.placa} (revisión {revision.numero_del_dia}{' '}
                                     de {limiteDiario})

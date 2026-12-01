@@ -202,7 +202,7 @@ export function VehiculoFormFields({ data, setData, errors, processing, readonly
 
     return (
         <div className="grid gap-6">
-            <div className="border-border bg-card rounded-2xl border p-4 sm:p-6">
+            <div className="border-border bg-card rounded-2xl border p-4 sm:p-6 shared-card">
                 <div className="mb-5 flex items-center gap-3">
                     <div className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full">
                         <Truck className="size-5" />
@@ -328,7 +328,7 @@ export function VehiculoFormFields({ data, setData, errors, processing, readonly
                 </div>
             </div>
 
-            <div className="border-border bg-card rounded-2xl border p-4 sm:p-6">
+            <div className="border-border bg-card rounded-2xl border p-4 sm:p-6 shared-card">
                 <div className="mb-5 flex items-center gap-3">
                     <div className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full">
                         <FileText className="size-5" />

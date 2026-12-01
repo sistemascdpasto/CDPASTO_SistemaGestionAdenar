@@ -498,7 +498,7 @@ export default function IndicadoresResumenIndex({
                 <HeadingSmall
                     title="Resumen Ejecutivo de Indicadores"
                     description={`Período ${kpis.periodo_desde} – ${kpis.periodo_hasta} · ${kpis.total_registros.toLocaleString()} registros.`}
-                />
+                 pageTitle />
 
                 <div className="flex flex-wrap gap-2">
                     {tabs.map(({ label, href, active, icon: Icon }) =>

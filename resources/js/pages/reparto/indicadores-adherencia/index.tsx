@@ -415,7 +415,7 @@ export default function IndicadoresAdherenciaIndex({
                 <div className="space-y-5 p-4 md:p-6 max-w-[1600px] mx-auto">
 
                     {/* ══ ENCABEZADO ════════════════════════════════════════ */}
-                    <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border px-6 py-4">
+                    <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border px-6 py-4 shared-card page-title-card px-8 py-6">
                         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                             {/* Título */}
                             <div>
@@ -493,7 +493,7 @@ export default function IndicadoresAdherenciaIndex({
                     {/* ══ KPI CARDS ══════════════════════════════════════════ */}
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                         {/* Cumplimiento Global — donut */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 col-span-2 md:col-span-1 flex flex-col items-center justify-center gap-2">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 col-span-2 md:col-span-1 flex flex-col items-center justify-center gap-2 shared-card">
                             <p className="text-[11px] font-semibold text-muted-foreground text-center">Cumplimiento Global</p>
                             <DonutKpi pct={promPre} label={pctLabel(promPre)} color={pctRing(promPre)} size={90} />
                             <div className="flex items-center gap-1 text-[10px] text-green-600 font-semibold">
@@ -503,7 +503,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Registros Totales */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between shared-card">
                             <div className="flex items-start justify-between">
                                 <p className="text-[11px] font-semibold text-muted-foreground">Registros Totales</p>
                                 <ClipboardCheck className="h-4 w-4 text-blue-400" />
@@ -516,7 +516,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Críticos */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between shared-card">
                             <div className="flex items-start justify-between">
                                 <p className="text-[11px] font-semibold text-muted-foreground">Críticos</p>
                                 <AlertTriangle className="h-4 w-4 text-red-400" />
@@ -529,7 +529,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Sin Registro */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between shared-card">
                             <div className="flex items-start justify-between">
                                 <p className="text-[11px] font-semibold text-muted-foreground">Sin Registro</p>
                                 <XCircle className="h-4 w-4 text-muted-foreground" />
@@ -542,7 +542,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Tripulantes */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 flex flex-col justify-between shared-card">
                             <div className="flex items-start justify-between">
                                 <p className="text-[11px] font-semibold text-muted-foreground">Tripulantes</p>
                                 <Users className="h-4 w-4 text-purple-400" />
@@ -556,7 +556,7 @@ export default function IndicadoresAdherenciaIndex({
                     </div>
 
                     {/* ══ HEATMAP ════════════════════════════════════════════ */}
-                    <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4">
+                    <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-4 shared-card">
                         {/* cabecera heatmap */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
                             <h2 className="text-sm font-bold text-foreground">
@@ -609,7 +609,7 @@ export default function IndicadoresAdherenciaIndex({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 
                         {/* Donut Pre */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <h3 className="text-xs font-bold text-muted-foreground mb-3">Cumplimiento Pre Operacional</h3>
                             <div className="flex items-center gap-4">
                                 <div style={{ height: 130, width: 130, flexShrink: 0 }}>
@@ -639,7 +639,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Donut Post */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <h3 className="text-xs font-bold text-muted-foreground mb-3">Cumplimiento Post Operacional</h3>
                             <div className="flex items-center gap-4">
                                 <div style={{ height: 130, width: 130, flexShrink: 0 }}>
@@ -669,7 +669,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Tendencia */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <div className="flex items-center justify-between mb-3">
                                 <h3 className="text-xs font-bold text-muted-foreground">Tendencia de Cumplimiento</h3>
                                 <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-sidebar-border/70">
@@ -692,7 +692,7 @@ export default function IndicadoresAdherenciaIndex({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 
                         {/* Top vehículos mejor cumplimiento */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <h3 className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 mb-3">
                                 <Trophy className="h-4 w-4 text-yellow-500" />
                                 Top Vehículos con Mejor Cumplimiento
@@ -722,7 +722,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Atención requerida */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <h3 className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 mb-3">
                                 <AlertTriangle className="h-4 w-4 text-orange-500" />
                                 Atención Requerida
@@ -756,7 +756,7 @@ export default function IndicadoresAdherenciaIndex({
                         </div>
 
                         {/* Insights */}
-                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5">
+                        <div className="bg-card rounded-xl shadow-sm border border-sidebar-border/70 dark:border-sidebar-border p-5 shared-card">
                             <h3 className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 mb-3">
                                 <Zap className="h-4 w-4 text-blue-500" />
                                 Insights Inteligentes

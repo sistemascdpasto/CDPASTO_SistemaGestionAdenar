@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reparto;
 
+use App\Models\Gente\Cargo;
 use App\Models\GeovictoriaAsistencia;
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\AlertaVelocidadCurva;
@@ -98,6 +99,20 @@ class EventosTripulacionController
     /** Campos enteros */
     private const INT_FIELDS = ['alertas_velocidad_curvas'];
 
+    /** Indicadores que solo aplican a colaboradores del área Operativa. */
+    private const INDICATOR_FIELDS = [
+        'excesos_tiempo_ruta',
+        'entrega_en_rango',
+        'rechazos',
+        'alertas_velocidad_curvas',
+        'adherencia_tiempo',
+        'modulacion',
+        'adherencia_checklist_pre',
+        'adherencia_checklist_post',
+        'rendimiento_combustible',
+        'rmd',
+    ];
+
     /** filtro del request → [columna, modo de comparación] */
     private const FILTERS = [
         'placa'            => ['placa', 'prefix_upper'],
@@ -111,13 +126,26 @@ class EventosTripulacionController
     // LISTADO
     // =========================================================================
 
+    private function applyOperationalFilter($query): void
+    {
+        $query->whereExists(function ($subquery) {
+            $subquery->selectRaw('1')
+                ->from('colaboradores')
+                ->whereColumn('colaboradores.cedula', 'eventos_tripulacion.documento')
+                ->whereNull('colaboradores.deleted_at')
+                ->whereRaw("UPPER(TRIM(COALESCE(colaboradores.area, ''))) = ?", ['OPERATIVA']);
+        });
+    }
+
     /**
      * Lista eventos desde eventos_tripulacion y los enriquece con la
      * adherencia_checklist calculada desde checklist_vehiculos (virtual).
      */
     public function index(Request $request): Response
     {
-        $query = EventosTripulacion::query()->orderByDesc('fecha');
+        $query = EventosTripulacion::query();
+        $this->applyOperationalFilter($query);
+        $query->orderByDesc('fecha');
         $centroPlan = $this->centroPlanSeleccionado($request);
         $this->applyFilters($query, $request, $centroPlan);
 
@@ -126,13 +154,14 @@ class EventosTripulacionController
             $perPage = 25;
         }
 
-        $paginator    = $query->paginate($perPage)->withQueryString();
-        $checklistMap = $this->loadChecklistMap($paginator->getCollection());
-        $horasMap     = $this->loadHorasMap($paginator->getCollection());
+        $paginator = $query->paginate($perPage)->withQueryString();
+        $eventos = $paginator->getCollection();
+        $checklistMap = $this->loadChecklistMap($eventos);
+        $horasMap = $this->loadHorasMap($eventos);
 
         // Arrays planos: Inertia serializa de forma predecible
         $paginator->setCollection(
-            $paginator->getCollection()->map(fn ($e) => $this->serializeEvento($e, $checklistMap, $horasMap))
+            $eventos->map(fn ($evento) => $this->serializeEvento($evento, $checklistMap, $horasMap))
         );
 
         return Inertia::render('reparto/eventos-tripulacion/index', [
@@ -169,15 +198,7 @@ class EventosTripulacionController
         if ($centroPlan === null) {
             $query->whereRaw('1 = 0');
         } else {
-            $query->whereExists(function ($sub) use ($centroPlan) {
-                $sub->select(\DB::raw(1))
-                    ->from('modulacion_items')
-                    ->join('modulaciones', 'modulaciones.id', '=', 'modulacion_items.modulacion_id')
-                    ->where('modulaciones.centro', $centroPlan)
-                    ->whereNull('modulaciones.deleted_at')
-                    ->whereRaw('DATE(modulaciones.fecha) = DATE(eventos_tripulacion.fecha)')
-                    ->whereRaw('UPPER(TRIM(modulacion_items.placa)) = UPPER(TRIM(eventos_tripulacion.placa))');
-            });
+            $query->where('eventos_tripulacion.centro', $centroPlan);
         }
 
         // Filtro unificado: busca por cédula (documento) o por nombre
@@ -306,6 +327,7 @@ class EventosTripulacionController
                 'sin_modulacion' => 0,
                 'sin_evento_importado' => 0,
                 'omitidos' => 0,
+                'no_operativos' => 0,
             ];
 
             foreach ($grupos as $grupo) {
@@ -323,15 +345,18 @@ class EventosTripulacionController
                 }
             }
 
-            $msg = "✅ Actualización completada.\n"
+            $msg = "Actualización completada.\n"
                 . "• Registros actualizados: {$stats['actualizados']}\n"
                 . "• Grupos sin modulación: {$stats['sin_modulacion']}\n"
                 . "• Alertas sin registro de Excel: {$stats['sin_evento_importado']}\n"
+                . ($stats['no_operativos'] > 0
+                    ? "• Registros de otras áreas eliminados: {$stats['no_operativos']}\n"
+                    : '')
                 . ($stats['omitidos'] > 0
                     ? "• ⚠ Omitidos (cédula no en tabla colaboradores): {$stats['omitidos']}"
                     : '');
 
-            Log::info("[EventosTripulacion::refresh] Resumen - actualizados: {$stats['actualizados']} | sin evento Excel: {$stats['sin_evento_importado']} | sin modulacion: {$stats['sin_modulacion']} | omitidos por cédula inválida: {$stats['omitidos']}");
+            Log::info("[EventosTripulacion::refresh] Resumen - actualizados: {$stats['actualizados']} | sin evento Excel: {$stats['sin_evento_importado']} | sin modulacion: {$stats['sin_modulacion']} | fuera de Operativa: {$stats['no_operativos']} | omitidos por cédula inválida: {$stats['omitidos']}");
 
             return redirect()->route('reparto.eventos-tripulacion.index')->with('success', $msg);
         } catch (Throwable $e) {
@@ -352,6 +377,10 @@ class EventosTripulacionController
             return;
         }
 
+        $centroPlaneacion = strtoupper(trim((string) $modulacion->centro));
+        $centroVehiculo = in_array($centroPlaneacion, ['UC', 'UD'], true)
+            ? $centroPlaneacion
+            : strtoupper(trim((string) Vehiculo::query()->where('placa', $placa)->value('centro')));
         $item = $modulacion->items()->where('placa', $placa)->first();
 
         foreach ($item?->tripulacion ?? [] as $persona) {
@@ -359,27 +388,49 @@ class EventosTripulacionController
             $docLimpio = $documento ? trim((string) $documento) : null;
 
             // Solo se guarda si la cédula existe en colaboradores
+            $evento = $docLimpio
+                ? EventosTripulacion::query()
+                    ->where('fecha', $fecha)
+                    ->where('placa', $placa)
+                    ->where('documento', $docLimpio)
+                    ->first()
+                : null;
+
             if (!$docLimpio || !array_key_exists($docLimpio, $colaboradores)) {
+                $evento?->delete();
                 $stats['omitidos']++;
                 Log::debug('[EventosTripulacion::refresh] Omitido - cédula no registrada: '
                     . ($docLimpio ?? 'VACÍO') . " | fecha: {$fecha} | placa: {$placa}");
                 continue;
             }
 
-            $evento = EventosTripulacion::query()
-                ->where('fecha', $fecha)
-                ->where('placa', $placa)
-                ->where('documento', $docLimpio)
-                ->first();
-
             if (!$evento) {
                 $stats['sin_evento_importado']++;
                 continue;
             }
 
+            $colaborador = $colaboradores[$docLimpio];
+            if (!$this->esAreaOperativa($colaborador['area'])) {
+                $evento->delete();
+                $stats['no_operativos']++;
+                continue;
+            }
+
+            $centroEvento = strtoupper(trim((string) $evento->centro));
+            $centro = in_array($centroEvento, ['UC', 'UD'], true)
+                ? $centroEvento
+                : (in_array($centroPlaneacion, ['UC', 'UD'], true) ? $centroPlaneacion : $centroVehiculo);
+
+            if (!in_array($centro, ['UC', 'UD'], true)) {
+                $evento->delete();
+                $stats['sin_modulacion']++;
+                continue;
+            }
+
             $evento->update([
+                'centro'          => $centro,
                 'doc_transporte' => $item->doc_tras ?? null,
-                'nombre'         => $colaboradores[$docLimpio] ?: ($persona['nombres'] ?? $persona['nombre'] ?? null),
+                'nombre'         => $colaborador['nombre'] ?: ($persona['nombres'] ?? $persona['nombre'] ?? null),
                 'cargo'          => $this->normalizarCargoPlaneacion($persona['cargo'] ?? null),
                 'total_eventos'  => $totalEventos,
             ]);
@@ -447,7 +498,7 @@ class EventosTripulacionController
             $mes  = (int) Carbon::parse($diaKey)->format('n');
             $now  = now()->toDateTimeString();
 
-            $stats      = ['nuevos' => 0, 'actualizados' => 0, 'omitidos' => 0, 'pendientes' => 0];
+            $stats      = ['nuevos' => 0, 'actualizados' => 0, 'omitidos' => 0, 'pendientes' => 0, 'no_operativos' => 0];
             $guardados  = [];   // cédula => nº de registros (nuevos + actualizados)
             $pendientes = ['doc_y_placa' => [], 'doc' => [], 'placa' => []];
             $nuevos     = [];
@@ -478,17 +529,28 @@ class EventosTripulacionController
                 // Un registro por colaborador; indicadores del Excel, identidad de la planeación
                 foreach ($tripulantes as $miembro) {
                     $cedula = $miembro['cedula'];
+                    $colaborador = $colaboradores[$cedula] ?? null;
+                    $key = "{$diaKey}|{$placa}|{$cedula}";
 
-                    $registro = $data + [];
+                    if (!$this->esAreaOperativa($colaborador['area'] ?? null)) {
+                        $stats['no_operativos']++;
+                        EventosTripulacion::where('fecha', $diaKey)
+                            ->where('placa', $placa)
+                            ->where('documento', $cedula)
+                            ->delete();
+                        unset($existentes[$key]);
+                        continue;
+                    }
+
+                    $registro = $data;
                     $registro['fecha']     = $diaKey;
+                    $registro['centro']    = $centroPlaneacion;
                     $registro['placa']     = $placa;
                     $registro['anio']      = $anio;
                     $registro['mes']       = $mes;
                     $registro['documento'] = $cedula;
-                    $registro['nombre']    = $colaboradores[$cedula] ?? ($miembro['nombres'] ?: null);
+                    $registro['nombre']    = $colaborador['nombre'];
                     $registro['cargo']     = $this->normalizarCargoPlaneacion($miembro['cargo'] ?? null);
-
-                    $key = "{$diaKey}|{$placa}|{$cedula}";
                     $guardados[$cedula] = ($guardados[$cedula] ?? 0) + 1;
 
                     if (isset($existentes[$key])) {
@@ -501,6 +563,8 @@ class EventosTripulacionController
                     }
 
                     $existentes[$key] = true;
+                    $registro = array_replace(array_fill_keys(self::INDICATOR_FIELDS, null), $registro);
+                    $registro['total_eventos'] = $registro['total_eventos'] ?? 0;
                     $nuevos[] = $registro + ['created_at' => $now, 'updated_at' => $now];
                     $stats['nuevos']++;
                 }
@@ -512,6 +576,7 @@ class EventosTripulacionController
 
             Log::info("[EventosTripulacion::store] Planeación {$diaKey} — "
                 . "nuevos={$stats['nuevos']} | actualizados={$stats['actualizados']} | "
+                . "tripulantes_no_operativos_omitidos=" . ($stats['no_operativos'] ?? 0) . ' | '
                 . "omitidos_sin_doc_placa={$stats['omitidos']} | pendientes_sin_cruce={$stats['pendientes']}");
 
             if (array_filter($pendientes)) {
@@ -627,9 +692,7 @@ class EventosTripulacionController
 
     private function normalizarCargoPlaneacion(mixed $cargo): ?string
     {
-        return $cargo !== null
-            ? mb_strtoupper(trim((string) $cargo), 'UTF-8')
-            : null;
+        return Cargo::nombreCanonico($cargo !== null ? (string) $cargo : null);
     }
 
     /** cédula => nombre completo oficial (tabla colaboradores). */
@@ -637,9 +700,17 @@ class EventosTripulacionController
     {
         return Colaborador::query()
             ->whereNotNull('cedula')
-            ->get(['cedula', 'nombres', 'apellidos'])
-            ->mapWithKeys(fn ($c) => [trim((string) $c->cedula) => trim("{$c->nombres} {$c->apellidos}")])
+            ->get(['cedula', 'nombres', 'apellidos', 'area'])
+            ->mapWithKeys(fn ($c) => [trim((string) $c->cedula) => [
+                'nombre' => trim("{$c->nombres} {$c->apellidos}"),
+                'area' => $c->area,
+            ]])
             ->toArray();
+    }
+
+    private function esAreaOperativa(mixed $area): bool
+    {
+        return mb_strtoupper(trim((string) $area), 'UTF-8') === 'OPERATIVA';
     }
 
     /** Claves "Y-m-d|PLACA|documento" ya guardadas para esa fecha. */
@@ -742,6 +813,9 @@ class EventosTripulacionController
         $msg = "Importación completada — planeación {$diaKey}.\nNuevos: {$stats['nuevos']}";
         $msg .= $stats['actualizados'] > 0 ? " · Actualizados: {$stats['actualizados']}" : '';
         $msg .= $stats['omitidos'] > 0 ? " · Sin doc/placa en Excel: {$stats['omitidos']}" : '';
+        $msg .= ($stats['no_operativos'] ?? 0) > 0
+            ? " · Tripulantes no operativos omitidos: {$stats['no_operativos']}"
+            : '';
 
         if ($guardados) {
             $msg .= "\n\nCédulas guardadas:\n";
@@ -796,7 +870,10 @@ class EventosTripulacionController
         $validated = $request->validate([
             'centro_plan' => ['required', 'string', 'in:UC,UD'],
         ]);
-        $query = EventosTripulacion::query()->orderByDesc('fecha')->orderBy('placa');
+        $query = EventosTripulacion::query();
+        $this->applyOperationalFilter($query);
+        $query->orderByDesc('eventos_tripulacion.fecha')
+            ->orderBy('eventos_tripulacion.placa');
         $this->applyFilters($query, $request, $validated['centro_plan']);
 
         $filename = 'eventos_tripulacion_' . date('Y-m-d_H-i') . '.csv';

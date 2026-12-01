@@ -430,7 +430,7 @@ class ModulacionDeletionTest extends TestCase
                 ->component('reparto/modulacion/index')
                 ->has('colaboradores', 2)
                 ->where('colaboradores.0.cargo', 'RESPONSABLE DE REPARTO')
-                ->where('colaboradores.0.area', 'Operativa'));
+                ->where('colaboradores.0.area', 'OPERATIVA'));
     }
 
     public function test_modulacion_carga_y_sincroniza_el_catalogo_de_cargos_de_geovictoria(): void

@@ -64,7 +64,7 @@ export default function UsersIndex({ users, filters }: { users: UsersPaginator; 
             <Head title="Gestión de Usuarios" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <HeadingSmall title="Gestión de Usuarios" description="Crea, edita y administra el acceso de los usuarios del sistema." />
+                    <HeadingSmall title="Gestión de Usuarios" description="Crea, edita y administra el acceso de los usuarios del sistema." pageTitle />
                     <Button asChild>
                         <Link href={route('admin.users.create')}>
                             <Plus className="size-4" />

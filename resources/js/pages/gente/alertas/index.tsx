@@ -14,7 +14,7 @@ export default function GenteAlertasIndex({ alertas, filters }: { alertas: Alert
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Alertas" />
-            <HeadingSmall title="Alertas" description="Contratos próximos a vencer y demás avisos del pilar Gente." />
+            <HeadingSmall title="Alertas" description="Contratos próximos a vencer y demás avisos del pilar Gente." pageTitle />
             <AlertasIndex
                 routeIndex="gente.alertas.index"
                 routeAtender="gente.alertas.atender"

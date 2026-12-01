@@ -146,7 +146,7 @@ export default function VehiculosDetenidosIndex({
                     <HeadingSmall
                         title="Vehículos Detenidos"
                         description="Ubicación en vivo (MyGeotab). A los 30+ minutos detenidos se avisa por correo a Reparto y Administrador, salvo en horario fuera de 6am-10pm, sin ruta hoy, o en el centro de distribución."
-                    />
+                     pageTitle />
                     <Button type="button" variant="outline" disabled={actualizando} onClick={actualizar}>
                         {actualizando ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
                         Actualizar ahora

@@ -141,16 +141,11 @@ class PlanPremiacionController extends Controller
         }
 
         if (\Illuminate\Support\Facades\Schema::hasTable('eventos_tripulacion')
-            && \Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
+            && \Illuminate\Support\Facades\Schema::hasColumn('eventos_tripulacion', 'centro')) {
             $eventosQuery = DB::table('eventos_tripulacion')
                 ->whereMonth('fecha', $mes)
                 ->whereYear('fecha', $anio)
-                ->whereExists(function ($query) use ($centro) {
-                    $query->select(DB::raw(1))
-                        ->from('modulaciones')
-                        ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
-                        ->where('modulaciones.centro', $centro);
-                });
+                ->where('centro', $centro);
             $this->limitarFechasHastaHoy($eventosQuery, 'fecha', $anio, [$mes]);
             $eventos = $eventosQuery->get(['documento']);
 
@@ -313,19 +308,23 @@ class PlanPremiacionController extends Controller
             });
         }
 
-        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
-        $evidenciaOtroCentro = $this->colaboradoresDelCentroReparto(
-            $mes,
-            $anio,
-            $centro === 'UC' ? 'UD' : 'UC'
+        $colaboradoresCandidatos = $queryColaboradores->get();
+        $requiereEvidenciaCentro = $colaboradoresCandidatos->contains(
+            fn ($colaborador) => trim((string) $colaborador->centro) === ''
         );
+        $evidenciaCentro = $requiereEvidenciaCentro
+            ? $this->colaboradoresDelCentroReparto($mes, $anio, $centro)
+            : ['ids' => [], 'cedulas' => []];
+        $evidenciaOtroCentro = $requiereEvidenciaCentro
+            ? $this->colaboradoresDelCentroReparto($mes, $anio, $centro === 'UC' ? 'UD' : 'UC')
+            : ['ids' => [], 'cedulas' => []];
 
         $idsCentro = array_fill_keys($evidenciaCentro['ids'], true);
         $cedulasCentro = array_fill_keys($evidenciaCentro['cedulas'], true);
         $idsOtroCentro = array_fill_keys($evidenciaOtroCentro['ids'], true);
         $cedulasOtroCentro = array_fill_keys($evidenciaOtroCentro['cedulas'], true);
 
-        $colaboradores = $queryColaboradores->get()->filter(function ($colaborador) use (
+        $colaboradores = $colaboradoresCandidatos->filter(function ($colaborador) use (
             $centro,
             $idsCentro,
             $cedulasCentro,
@@ -333,22 +332,17 @@ class PlanPremiacionController extends Controller
             $cedulasOtroCentro
         ) {
             $centroAsignado = strtoupper(trim((string) $colaborador->centro));
-            if ($centroAsignado !== '') {
+            if (in_array($centroAsignado, ['UC', 'UD'], true)) {
                 return $centroAsignado === $centro;
             }
-
-            $cedula = $this->normalizarDocumento($colaborador->cedula);
-            $enEsteCentro = isset($idsCentro[$colaborador->id]) || ($cedula !== '' && isset($cedulasCentro[$cedula]));
-            $enOtroCentro = isset($idsOtroCentro[$colaborador->id]) || ($cedula !== '' && isset($cedulasOtroCentro[$cedula]));
-
-            if ($enEsteCentro) {
-                return true;
-            }
-            if ($enOtroCentro) {
+            if ($centroAsignado !== '') {
                 return false;
             }
 
-            return $centro === 'UD';
+            $enEsteCentro = $this->evidenciaIncluyeColaborador($colaborador, $idsCentro, $cedulasCentro);
+            $enOtroCentro = $this->evidenciaIncluyeColaborador($colaborador, $idsOtroCentro, $cedulasOtroCentro);
+
+            return $enEsteCentro && ! $enOtroCentro;
         })->values();
 
         $monthExpr = $this->monthExpression();
@@ -1163,17 +1157,7 @@ class PlanPremiacionController extends Controller
         $centro = $this->centroRequerido($request);
         $monthExpr = $this->monthExpression();
 
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
-        $cedulaCentro = $this->normalizarDocumento($colaborador->cedula);
-        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
-            || ($cedulaCentro !== '' && in_array($cedulaCentro, $evidenciaCentro['cedulas'], true));
-
-        if (
-            ($centroColaborador !== '' && $centroColaborador !== $centro)
-            || ($centroColaborador === '' && $centro !== 'UD' && ! $pertenecePorReparto)
-            || ($centroColaborador === '' && $centro === 'UD' && $pertenecePorReparto === false && count($evidenciaCentro['ids']) > 0)
-        ) {
+        if (! $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, $centro)) {
             abort(404);
         }
 
@@ -1465,7 +1449,7 @@ class PlanPremiacionController extends Controller
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $centroSolicitado = $validated['centro'];
-        $this->asegurarCentroSolicitado($colaborador, $centroSolicitado);
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], $centroSolicitado);
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1510,7 +1494,7 @@ class PlanPremiacionController extends Controller
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
         $centroSolicitado = $validated['centro'];
-        $this->asegurarCentroSolicitado($colaborador, $centroSolicitado);
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], $centroSolicitado);
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1621,34 +1605,47 @@ class PlanPremiacionController extends Controller
 
     private function asegurarColaboradorDelCentro(Colaborador $colaborador, int $mes, int $anio, string $centro): void
     {
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-        $centroOtro = $centro === 'UC' ? 'UD' : 'UC';
-        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
-        $evidenciaOtroCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centroOtro);
-        $cedula = $this->normalizarDocumento($colaborador->cedula);
-        $pertenecePorReparto = in_array($colaborador->id, $evidenciaCentro['ids'], true)
-            || ($cedula !== '' && in_array($cedula, $evidenciaCentro['cedulas'], true));
-        $perteneceAlOtroCentro = in_array($colaborador->id, $evidenciaOtroCentro['ids'], true)
-            || ($cedula !== '' && in_array($cedula, $evidenciaOtroCentro['cedulas'], true));
-
-        if (
-            ($centroColaborador !== '' && $centroColaborador !== $centro)
-            || ($centroColaborador === '' && $centro === 'UC' && ! $pertenecePorReparto)
-            || ($centroColaborador === '' && $centro === 'UD' && $perteneceAlOtroCentro)
-        ) {
+        if (! $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, $centro)) {
             abort(403);
         }
     }
 
-    private function asegurarCentroSolicitado(Colaborador $colaborador, string $centro): void
+    private function colaboradorPerteneceCentro(Colaborador $colaborador, int $mes, int $anio, string $centro): bool
     {
-        $centroColaborador = strtoupper(trim((string) $colaborador->centro));
-
-        if (
-            ($centroColaborador !== '' && $centroColaborador !== $centro)
-            || ($centroColaborador === '' && $centro !== 'UD')
-        ) {
-            abort(403);
+        if (mb_strtoupper(trim((string) $colaborador->area), 'UTF-8') !== 'OPERATIVA') {
+            return false;
         }
+
+        $centroAsignado = strtoupper(trim((string) $colaborador->centro));
+        if (in_array($centroAsignado, ['UC', 'UD'], true)) {
+            return $centroAsignado === $centro;
+        }
+        if ($centroAsignado !== '') {
+            return false;
+        }
+
+        $evidenciaCentro = $this->colaboradoresDelCentroReparto($mes, $anio, $centro);
+        $evidenciaOtroCentro = $this->colaboradoresDelCentroReparto(
+            $mes,
+            $anio,
+            $centro === 'UC' ? 'UD' : 'UC'
+        );
+
+        return $this->evidenciaIncluyeColaborador(
+            $colaborador,
+            array_fill_keys($evidenciaCentro['ids'], true),
+            array_fill_keys($evidenciaCentro['cedulas'], true)
+        ) && ! $this->evidenciaIncluyeColaborador(
+            $colaborador,
+            array_fill_keys($evidenciaOtroCentro['ids'], true),
+            array_fill_keys($evidenciaOtroCentro['cedulas'], true)
+        );
+    }
+
+    private function evidenciaIncluyeColaborador(Colaborador $colaborador, array $ids, array $cedulas): bool
+    {
+        $cedula = $this->normalizarDocumento($colaborador->cedula);
+
+        return isset($ids[$colaborador->id]) || ($cedula !== '' && isset($cedulas[$cedula]));
     }
 }

@@ -49,7 +49,7 @@ export default function CondicionSaludHistorial({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Mi historial de condición de salud" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
-                <HeadingSmall title="Mi historial de condición de salud" description="Todos los registros que has diligenciado." />
+                <HeadingSmall title="Mi historial de condición de salud" description="Todos los registros que has diligenciado." pageTitle />
 
                 {jornadaAbierta && (
                     <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">

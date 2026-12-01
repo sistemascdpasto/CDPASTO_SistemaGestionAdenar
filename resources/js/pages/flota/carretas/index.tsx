@@ -107,7 +107,7 @@ export default function CarretasIndex({ carretas, filters }: { carretas: Carreta
             <Head title="Carretas" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <HeadingSmall title="Carretas" description="Registro de carretas y su disponibilidad." />
+                    <HeadingSmall title="Carretas" description="Registro de carretas y su disponibilidad." pageTitle />
                     <Button asChild>
                         <Link href={route('flota.carretas.create')}>
                             <Plus className="size-4" />

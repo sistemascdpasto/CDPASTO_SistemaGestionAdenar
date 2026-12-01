@@ -629,7 +629,7 @@ export default function CreatePrueba({
                                 ? 'Modifica los datos de la prueba y guarda los cambios.'
                                 : 'Selecciona al colaborador y completa los datos de la prueba.'
                         }
-                    />
+                     pageTitle />
                 </div>
 
                 {preselectedRutaAsignada && (

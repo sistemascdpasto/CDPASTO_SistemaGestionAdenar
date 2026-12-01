@@ -116,7 +116,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                 )}
 
                 {/* Título */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
                             Actas de Entrega a Taller
@@ -150,7 +150,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                 </div>
 
                 {/* Filtros */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 shared-card">
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Placa</Label>
@@ -191,7 +191,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                 </div>
 
                 {/* Tabla */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>

@@ -34,6 +34,11 @@ class ColaboradorContrato extends Model
         'fecha_fin'    => 'date:Y-m-d',
     ];
 
+    protected function setAreaAttribute(?string $value): void
+    {
+        $this->attributes['area'] = OpcionCatalogo::normalizarArea($value);
+    }
+
     protected static function booted(): void
     {
         static::created(function (ColaboradorContrato $contrato): void {

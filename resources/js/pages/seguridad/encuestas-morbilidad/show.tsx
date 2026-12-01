@@ -177,7 +177,7 @@ export default function EncuestaMorbilidadShowSST({
                     description={`${[colaborador.area, colaborador.cargo].filter(Boolean).join(' · ')} · Enviada el ${
                         encuesta.enviado_en ? new Date(encuesta.enviado_en).toLocaleString() : '—'
                     }`}
-                />
+                 pageTitle />
 
                 <SeccionPaso1Lectura paso1={paso1} />
 

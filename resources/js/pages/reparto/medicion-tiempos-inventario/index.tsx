@@ -173,7 +173,7 @@ function KpiCard({
     return (
         <div
             onClick={onClick}
-            className={`flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-sm transition-all dark:border-sidebar-border ${
+            className={`flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 shadow-sm transition-all dark:border-sidebar-border shared-card ${
                 onClick ? 'cursor-pointer hover:shadow-md hover:scale-[1.01]' : ''
             } ${
                 active ? 'border-rose-500 ring-2 ring-rose-500/30 bg-rose-50/20 dark:bg-rose-950/20' : 'border-sidebar-border/70'
@@ -199,7 +199,7 @@ function GraficaBarras({
 }) {
     if (labels.length === 0) {
         return (
-            <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+            <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                 <p className="text-xs font-bold text-muted-foreground">{titulo}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">{subtitulo}</p>
                 <div className="mt-4 flex h-36 items-center justify-center text-xs text-muted-foreground">Sin datos</div>
@@ -275,7 +275,7 @@ function GraficaBarras({
     };
 
     return (
-        <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+        <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
             <p className="text-xs font-bold text-foreground">{titulo}</p>
             <p className="mt-0.5 text-[10px] text-muted-foreground">{subtitulo}</p>
             <div className="mt-3" style={{ height: 200 }}>
@@ -355,7 +355,7 @@ export default function MedicionTiemposInventarioIndex({ registros, filters, ind
             <div className="space-y-4 px-2 sm:px-0">
 
                 {/* ── Cabecera ── */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-xl font-bold text-foreground sm:text-2xl">
                             Medición de Tiempos en Inventario
@@ -418,7 +418,7 @@ export default function MedicionTiemposInventarioIndex({ registros, filters, ind
                 </div>
 
                 {/* ── Filtros ── */}
-                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 dark:border-sidebar-border shared-card">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="space-y-1.5">
                             <Label className="text-xs">Fecha desde</Label>
@@ -542,7 +542,7 @@ export default function MedicionTiemposInventarioIndex({ registros, filters, ind
 
                 {/* ── Tabla (md+) / Cards (mobile) ── */}
                 {registros.data.length === 0 ? (
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card py-16 text-center dark:border-sidebar-border">
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card py-16 text-center dark:border-sidebar-border shared-card">
                         <Timer className="mx-auto mb-3 h-10 w-10 text-muted-foreground opacity-30" />
                         <p className="text-sm font-medium text-foreground">No se encontraron registros</p>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -635,7 +635,7 @@ export default function MedicionTiemposInventarioIndex({ registros, filters, ind
                         {/* Cards — visible en mobile (<md) */}
                         <div className="grid gap-3 md:hidden">
                             {registros.data.map((registro) => (
-                                <div key={registro.id} className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border">
+                                <div key={registro.id} className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
                                     {/* Cabecera de la card */}
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="flex items-center gap-2">
@@ -730,7 +730,7 @@ export default function MedicionTiemposInventarioIndex({ registros, filters, ind
 
                         {/* Paginación */}
                         {registros.last_page > 1 && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 dark:border-sidebar-border shared-card">
                                 <p className="text-xs text-muted-foreground">
                                     Mostrando {registros.from}–{registros.to} de {registros.total}
                                 </p>

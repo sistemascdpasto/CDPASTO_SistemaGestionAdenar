@@ -135,7 +135,7 @@ export default function VehiculosIndex({
             <Head title="Documentación de Flota" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <HeadingSmall title="Documentación de Flota" description="Ficha documental de cada camión: foto, datos y documentos habilitantes." />
+                    <HeadingSmall title="Documentación de Flota" description="Ficha documental de cada camión: foto, datos y documentos habilitantes." pageTitle />
                     <Button asChild>
                         <Link href={route('flota.vehiculos.create')}>
                             <Plus className="size-4" />

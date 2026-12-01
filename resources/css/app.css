@@ -14,13 +14,16 @@
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
 
-    /* Brand accents extracted from the ADENAR / Bavaria banner. Used sparingly
-       (borders, glows, gradients) — white/neutral surfaces stay dominant. */
+    /* Shared institutional green for primary actions and card accents. */
     --color-adenar-50: hsl(96, 45%, 95%);
     --color-adenar-100: hsl(96, 40%, 88%);
     --color-adenar-400: hsl(96, 38%, 52%);
     --color-adenar-500: hsl(98, 52%, 36%);
     --color-adenar-600: hsl(100, 55%, 28%);
+    --color-brand-green-dark: #064e3b;
+    --color-brand-green: #047857;
+    --color-brand-green-light: #059669;
+    --color-brand-green-hover: #064e3b;
     --color-bavaria-50: hsl(350, 85%, 96%);
     --color-bavaria-100: hsl(350, 80%, 90%);
     --color-bavaria-500: hsl(350, 96%, 45%);
@@ -101,6 +104,12 @@
 }
 
 :root {
+    --brand-green-gradient: linear-gradient(
+        135deg,
+        var(--color-brand-green-dark) 0%,
+        var(--color-brand-green) 60%,
+        var(--color-brand-green-light) 100%
+    );
     --background: hsl(0, 0%, 100%);
     --foreground: hsl(0, 0%, 3.9%);
     --card: hsl(0, 0%, 100%);
@@ -134,6 +143,128 @@
     --sidebar-accent-foreground: hsl(0, 0%, 30%);
     --sidebar-border: hsl(0, 0%, 91%);
     --sidebar-ring: hsl(217.2, 91.2%, 59.8%);
+}
+
+@layer components {
+    .brand-green-gradient {
+        background-image: var(--brand-green-gradient);
+    }
+}
+
+.shared-card {
+    border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-radius: 1rem;
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+}
+
+.page-title-card {
+    padding: 1.5rem 2rem;
+}
+
+.shared-table-card {
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--color-brand-green) 24%, var(--color-border));
+}
+
+.shared-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-brand-green) 22%, var(--color-border));
+    background-image: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--color-brand-green-light) 12%, var(--color-card)) 0%,
+        color-mix(in srgb, var(--color-brand-green) 18%, var(--color-card)) 100%
+    );
+}
+
+.shared-table-heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.shared-table-title-icon {
+    flex-shrink: 0;
+    color: var(--color-brand-green);
+}
+
+.shared-table-title {
+    color: var(--color-brand-green-dark);
+    font-size: 0.875rem;
+    font-weight: 800;
+    letter-spacing: 0.025em;
+}
+
+.dark .shared-table-title {
+    color: #ecfdf5;
+}
+
+.shared-table-page-size {
+    height: 1.75rem;
+    cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--color-brand-green) 35%, var(--color-border));
+    border-radius: 0.5rem;
+    background-color: color-mix(in srgb, var(--color-card) 90%, transparent);
+    padding-inline: 0.5rem;
+    color: var(--color-brand-green-dark);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.shared-table-page-size:focus-visible {
+    outline: 2px solid var(--color-brand-green);
+    outline-offset: 2px;
+}
+
+.dark .shared-table-page-size {
+    color: #d1fae5;
+}
+
+.shared-table-head-row {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-brand-green) 24%, var(--color-border));
+    background-image: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--color-brand-green-light) 16%, var(--color-card)) 0%,
+        color-mix(in srgb, var(--color-brand-green) 24%, var(--color-card)) 100%
+    );
+    backdrop-filter: blur(8px);
+}
+
+.shared-table-head-row:hover {
+    background-color: transparent;
+}
+
+.shared-table-head-cell {
+    border-right: 1px solid color-mix(in srgb, var(--color-brand-green) 20%, var(--color-border));
+    padding: 0.5rem 0.75rem;
+    color: var(--color-brand-green-dark);
+    font-weight: 700;
+}
+
+.shared-table-head-cell:last-child {
+    border-right: 0;
+}
+
+.dark .shared-table-head-cell {
+    color: #d1fae5;
+}
+
+.shared-table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-brand-green) 22%, var(--color-border));
+    padding: 0.625rem 1rem;
+    color: var(--color-muted-foreground);
+    font-size: 0.6875rem;
 }
 
 .dark {

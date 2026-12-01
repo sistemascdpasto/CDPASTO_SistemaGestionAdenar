@@ -46,7 +46,7 @@ export default function DisponibilidadHistorico({ filtros, dias }: { filtros: { 
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Histórico de Disponibilidad" />
             <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Histórico de Disponibilidad</h1>
                         <p className="mt-0.5 text-sm text-muted-foreground">
@@ -60,7 +60,7 @@ export default function DisponibilidadHistorico({ filtros, dias }: { filtros: { 
                     </Button>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border shared-card">
                     <div className="flex flex-wrap items-end gap-3">
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Desde</Label>
@@ -76,7 +76,7 @@ export default function DisponibilidadHistorico({ filtros, dias }: { filtros: { 
                     </div>
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
                     <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                         <TrendingUp className="size-4" /> Tendencia de % disponibilidad
                     </p>
@@ -97,7 +97,7 @@ export default function DisponibilidadHistorico({ filtros, dias }: { filtros: { 
                     )}
                 </div>
 
-                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden">
+                <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>

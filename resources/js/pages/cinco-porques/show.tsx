@@ -43,7 +43,7 @@ export default function CincoPorquesShow({ registro }: { registro: Registro }) {
             <Head title={`5 Por Qué #${registro.id}`} />
             <div className="mx-auto flex h-full w-full max-w-3xl flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <HeadingSmall title={`Análisis 5 Por Qué #${registro.id}`} description={registro.fecha ?? ''} />
+                    <HeadingSmall title={`Análisis 5 Por Qué #${registro.id}`} description={registro.fecha ?? ''} pageTitle />
                     <Button variant="outline" size="sm" asChild>
                         <Link href={route('cinco-porques.historial')}>
                             <ArrowLeft className="size-4" /> Volver al historial

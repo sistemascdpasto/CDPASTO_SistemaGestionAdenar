@@ -30,4 +30,13 @@ class OpcionCatalogo extends Model
             ->pluck('nombre')
             ->all();
     }
+
+    public static function normalizarArea(?string $area): ?string
+    {
+        if ($area === null || trim($area) === '') {
+            return null;
+        }
+
+        return mb_strtoupper(trim($area), 'UTF-8');
+    }
 }

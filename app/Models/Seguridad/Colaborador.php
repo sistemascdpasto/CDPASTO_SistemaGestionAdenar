@@ -4,6 +4,7 @@ namespace App\Models\Seguridad;
 
 use App\Models\Flota\CombustibleVoucher;
 use App\Models\Gente\ColaboradorContrato;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Gente\ColaboradorPadrinoCriterio;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Gente\Preaviso;
@@ -184,6 +185,11 @@ class Colaborador extends Model
         $this->attributes['cargo'] = $value !== null
             ? mb_strtoupper(trim($value), 'UTF-8')
             : null;
+    }
+
+    protected function setAreaAttribute(?string $value): void
+    {
+        $this->attributes['area'] = OpcionCatalogo::normalizarArea($value);
     }
 
     public function scopeCompletos(Builder $query): Builder

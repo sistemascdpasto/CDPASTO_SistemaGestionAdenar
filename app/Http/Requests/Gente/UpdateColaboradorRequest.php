@@ -6,6 +6,7 @@ use App\Http\Requests\Gente\Concerns\ValidatesCargoHistorial;
 use App\Http\Requests\Gente\Concerns\ValidatesCargoArea;
 use App\Http\Requests\Gente\Concerns\ValidatesColaboradorDocumentos;
 use App\Http\Requests\Seguridad\Concerns\ValidatesFutureDates;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Gente\TipoDocumento;
 use App\Models\Seguridad\Colaborador;
 use App\Support\Seguridad\ColaboradorDocumentoCampos;
@@ -23,6 +24,13 @@ class UpdateColaboradorRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('area'))) {
+            $this->merge(['area' => OpcionCatalogo::normalizarArea($this->input('area'))]);
+        }
     }
 
     public function withValidator(Validator $validator): void
@@ -126,11 +134,11 @@ class UpdateColaboradorRequest extends FormRequest
             'experiencia_terreno_montanoso' => ['nullable', Rule::in(['si', 'no'])],
 
             // Paso 3 (el historial de cargos lo gestiona CargoHistorialService)
-            'area' => ['nullable', Rule::in(['Administrativa', 'Operativa'])],
+            'area' => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('area'))],
             'cargo' => ['nullable', 'string', 'max:100'],
             'cargo_fecha_inicio' => ['nullable', 'date'],
-            'centro' => ['nullable', Rule::in(config('gente.colaboradores.centros'))],
-            'centro_trabajo' => ['nullable', Rule::in(config('gente.colaboradores.centros_trabajo'))],
+            'centro' => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('centro'))],
+            'centro_trabajo' => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('centro_trabajo'))],
             'fecha_ingreso_empresa' => ['nullable', 'date'],
             'fecha_retiro_empresa' => ['nullable', 'date'],
             'motivo_retiro' => ['nullable', Rule::in(config('gente.colaboradores.motivos_retiro'))],

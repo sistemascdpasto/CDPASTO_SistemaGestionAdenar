@@ -326,7 +326,7 @@ export default function ColaboradorShow({
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
 
                 {/* Banner CV */}
-                <div className="overflow-hidden rounded-2xl border border-emerald-200/60 shadow-sm dark:border-emerald-800/40">
+                <div className="overflow-hidden rounded-2xl border border-emerald-200/60 shadow-sm dark:border-emerald-800/40 shared-card page-title-card px-8 py-6">
                     <div className="flex items-end gap-6 px-8 py-6"
                         style={{
                             background: 'linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,150,105,0.18) 100%)',
