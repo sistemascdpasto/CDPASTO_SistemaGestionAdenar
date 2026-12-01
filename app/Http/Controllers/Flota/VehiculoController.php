@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Flota;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Flota\StoreVehiculoRequest;
 use App\Http\Requests\Flota\UpdateVehiculoRequest;
+use App\Models\Flota\ActaTaller;
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\CincoPorque;
 use App\Models\Reparto\MedicionTiempoInventario;
@@ -171,16 +172,15 @@ class VehiculoController extends Controller
 
     public function destroy(Vehiculo $vehiculo): RedirectResponse
     {
-        // Verificar si el vehículo tiene registros en tablas de historial
-        // operacional (relaciones externas con nullOnDelete). Si los tiene,
-        // no se puede eliminar para preservar la integridad del historial.
+        // Preservar historiales operativos y actas vinculadas por placa.
         $tieneRelaciones =
             CincoPorque::where('vehiculo_id', $vehiculo->id)->exists() ||
             RevisionAleatoria::where('vehiculo_id', $vehiculo->id)->exists() ||
-            MedicionTiempoInventario::where('vehiculo_id', $vehiculo->id)->exists();
+            MedicionTiempoInventario::where('vehiculo_id', $vehiculo->id)->exists() ||
+            ActaTaller::withTrashed()->where('placa', $vehiculo->placa)->exists();
 
         if ($tieneRelaciones) {
-            return back()->with('error', "El vehículo {$vehiculo->placa} tiene registros asociados (5 Porqués, revisiones aleatorias o mediciones) y no puede eliminarse.");
+            return back()->with('error', "El vehículo {$vehiculo->placa} tiene registros asociados (5 Porqués, revisiones aleatorias, mediciones o actas de taller) y no puede eliminarse.");
         }
 
         // Sin relaciones externas: borrar archivos y eliminar físicamente.

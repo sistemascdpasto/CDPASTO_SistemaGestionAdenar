@@ -4,6 +4,7 @@ namespace Tests\Feature\Flota;
 
 use App\Models\Flota\ActaTaller;
 use App\Models\Flota\ActaTallerEvidencia;
+use App\Models\Flota\Vehiculo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -24,12 +25,23 @@ class ActaTallerEvidenciaTest extends TestCase
         return $user;
     }
 
+    private function crearVehiculo(string $placa): Vehiculo
+    {
+        return Vehiculo::create([
+            'placa' => $placa,
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+    }
+
     public function test_store_guarda_la_foto_adjunta_a_una_novedad_puntual(): void
     {
         Storage::fake('public');
         $user = $this->actingAsFlota();
+        $this->crearVehiculo('ABC123');
 
         $response = $this->actingAs($user)->post(route('flota.actas-taller.store'), [
+            'centro' => 'UD',
             'placa' => 'ABC123',
             'fecha_entrega' => now()->format('Y-m-d H:i'),
             'novedades' => [
@@ -43,7 +55,7 @@ class ActaTallerEvidenciaTest extends TestCase
             ],
         ]);
 
-        $response->assertRedirect(route('flota.actas-taller.index'));
+        $response->assertRedirect(route('flota.actas-taller.index', ['centro' => 'UD']));
 
         $acta = ActaTaller::with('novedades.evidencias')->firstOrFail();
         $novedad = $acta->novedades->first();
@@ -60,6 +72,7 @@ class ActaTallerEvidenciaTest extends TestCase
     {
         Storage::fake('public');
         $user = $this->actingAsFlota();
+        $this->crearVehiculo('ABC123');
 
         $acta = ActaTaller::create([
             'numero_acta' => ActaTaller::generarNumero(),
@@ -91,8 +104,10 @@ class ActaTallerEvidenciaTest extends TestCase
     {
         Storage::fake('public');
         $user = $this->actingAsFlota();
+        $this->crearVehiculo('ABC123');
 
         $this->actingAs($user)->post(route('flota.actas-taller.store'), [
+            'centro' => 'UD',
             'placa' => 'ABC123',
             'fecha_entrega' => now()->format('Y-m-d H:i'),
             'novedades' => [

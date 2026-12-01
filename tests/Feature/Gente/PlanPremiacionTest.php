@@ -761,14 +761,6 @@ class PlanPremiacionTest extends TestCase
             );
 
         $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 9,
-                'anio' => 2026,
-            ]))
-            ->assertNotFound();
-
-        $this->actingAs($user)
             ->get(route('gente.plan-premiacion.exportar', ['mes' => 9, 'anio' => 2026]))
             ->assertNotFound();
 
@@ -779,6 +771,13 @@ class PlanPremiacionTest extends TestCase
                 'anio' => 2026,
             ])
             ->assertSessionHasErrors('centro');
+    }
+
+    public function test_admin_plan_premiacion_detail_route_is_removed(): void
+    {
+        $this->actingAs($this->genteUser())
+            ->get('/modules/gente/plan-premiacion/7?anio=2026&centro=UC&mes=12')
+            ->assertNotFound();
     }
 
     public function test_plan_premiacion_exportar_ud_incluye_las_metricas_de_seguridad_y_gente(): void
@@ -1066,21 +1065,6 @@ class PlanPremiacionTest extends TestCase
                 ->where('colaboradores.0.porcentaje_epp_label', '0%')
             );
 
-        $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 9,
-                'anio' => 2026,
-                'centro' => 'UD',
-            ]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('gente/plan-premiacion/show')
-                ->has('metricas.pausas_activas')
-                ->has('metricas.epp')
-                ->missing('metricas.aci')
-            );
-
         $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-seguridad'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
@@ -1138,23 +1122,6 @@ class PlanPremiacionTest extends TestCase
                 ->where('colaboradores.0.porcentaje_llegadas_tarde_label', '100%')
             );
 
-        $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 9,
-                'anio' => 2026,
-                'centro' => 'UD',
-            ]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('metricas.ausentismo')
-                ->has('metricas.llegadas_tarde')
-                ->missing('metricas.dpo')
-                ->missing('metricas.marcaciones')
-                ->where('metricas.ausentismo.peso', 7.5)
-                ->where('metricas.llegadas_tarde.peso', 7.5)
-            );
-
         $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
@@ -1210,22 +1177,6 @@ class PlanPremiacionTest extends TestCase
             'centro' => 'UC',
             'is_active' => true,
         ]);
-
-        $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 9,
-                'anio' => 2026,
-                'centro' => 'UC',
-            ]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('metricas.dpo')
-                ->has('metricas.ausentismo')
-                ->has('metricas.marcaciones')
-                ->missing('metricas.llegadas_tarde')
-                ->where('metricas.ausentismo.peso', 5)
-            );
 
         $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
             'colaborador_id' => $colab->id,
@@ -1384,20 +1335,6 @@ class PlanPremiacionTest extends TestCase
                 ->where('colaboradores.0.porcentaje_sac', 100)
             );
 
-        $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 11,
-                'anio' => 2026,
-                'centro' => 'UC',
-            ]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('colaborador.aci_realizadas', 1)
-                ->where('metricas.owd.valor', 100)
-                ->where('metricas.rechazos.valor', 100)
-                ->where('metricas.sac.valor', 100)
-            );
     }
 
     public function test_periodos_futuros_se_llevan_al_mes_actual_y_no_permiten_toggles(): void
@@ -1437,20 +1374,6 @@ class PlanPremiacionTest extends TestCase
                 ->where('filters.anio', 2026)
                 ->where('filters.meses_checklist', '11')
                 ->where('resumen.total_acis_mes', 1)
-            );
-
-        $this->actingAs($user)
-            ->get(route('gente.plan-premiacion.show', [
-                'colaborador' => $colab->id,
-                'mes' => 12,
-                'anio' => 2026,
-                'centro' => 'UC',
-            ]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('mes', 11)
-                ->where('anio', 2026)
-                ->where('colaborador.aci_realizadas', 1)
             );
 
         $this->actingAs($user)

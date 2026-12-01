@@ -41,6 +41,9 @@ class Modulacion extends Model
 
     public function novedades(): HasMany
     {
-        return $this->hasMany(ModulacionNovedad::class);
+        return $this->hasMany(ModulacionNovedad::class)
+            ->orderBy('orden')
+            ->orderBy('observaciones')
+            ->orderBy('id');
     }
 }

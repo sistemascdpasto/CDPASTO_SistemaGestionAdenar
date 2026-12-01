@@ -8,7 +8,6 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
-    Gem,
     ShieldCheck,
     Sparkles,
     Star,
@@ -65,6 +64,7 @@ interface Props {
     historial_aci: HistorialAci[];
     mes: number;
     anio: number;
+    disponible?: boolean;
 }
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -76,26 +76,26 @@ const MESES_NOMBRES = [
 const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
 const PILAR_CONFIG = {
-    Seguridad: { bgLight: 'bg-emerald-50 dark:bg-emerald-900/20', border: 'border-emerald-200 dark:border-emerald-800/50', text: 'text-emerald-700 dark:text-emerald-400', bar: 'bg-emerald-500', Icon: ShieldCheck, max: 35 },
-    Gente:     { bgLight: 'bg-amber-50 dark:bg-amber-900/20',   border: 'border-amber-200 dark:border-amber-800/50',   text: 'text-amber-700 dark:text-amber-400',   bar: 'bg-amber-400',   Icon: Users,       max: 15 },
-    Reparto:   { bgLight: 'bg-rose-50 dark:bg-rose-900/20',     border: 'border-rose-200 dark:border-rose-800/50',     text: 'text-rose-700 dark:text-rose-400',     bar: 'bg-rose-500',    Icon: Truck,       max: 35 },
-    Flota:     { bgLight: 'bg-blue-50 dark:bg-blue-900/20',     border: 'border-blue-200 dark:border-blue-800/50',     text: 'text-blue-700 dark:text-blue-400',     bar: 'bg-blue-500',    Icon: Wrench,      max: 15 },
+    Seguridad: { border: 'border-emerald-200 dark:border-emerald-800/50', surface: 'bg-emerald-50/70 dark:bg-emerald-950/20', row: 'border-emerald-100 bg-emerald-50/50 dark:border-emerald-900/30 dark:bg-emerald-950/15', track: 'bg-emerald-100 dark:bg-emerald-900/40', text: 'text-emerald-700 dark:text-emerald-400', bar: 'bg-emerald-300', Icon: ShieldCheck, max: 35 },
+    Gente:     { border: 'border-amber-200 dark:border-amber-800/50',     surface: 'bg-amber-50/70 dark:bg-amber-950/20',     row: 'border-amber-100 bg-amber-50/50 dark:border-amber-900/30 dark:bg-amber-950/15',     track: 'bg-amber-100 dark:bg-amber-900/40',     text: 'text-amber-700 dark:text-amber-400',     bar: 'bg-amber-300',   Icon: Users,       max: 15 },
+    Reparto:   { border: 'border-rose-200 dark:border-rose-800/50',       surface: 'bg-rose-50/70 dark:bg-rose-950/20',       row: 'border-rose-100 bg-rose-50/50 dark:border-rose-900/30 dark:bg-rose-950/15',       track: 'bg-rose-100 dark:bg-rose-900/40',       text: 'text-rose-700 dark:text-rose-400',       bar: 'bg-rose-300',    Icon: Truck,       max: 35 },
+    Flota:     { border: 'border-blue-200 dark:border-blue-800/50',       surface: 'bg-blue-50/70 dark:bg-blue-950/20',       row: 'border-blue-100 bg-blue-50/50 dark:border-blue-900/30 dark:bg-blue-950/15',       track: 'bg-blue-100 dark:bg-blue-900/40',       text: 'text-blue-700 dark:text-blue-400',       bar: 'bg-blue-300',    Icon: Wrench,      max: 15 },
 } as const;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function chipCls(valor: number | null): string {
     if (valor === null) return 'bg-muted text-muted-foreground dark:bg-muted dark:text-muted-foreground';
-    if (valor >= 95)   return 'bg-green-700 text-white';
+    if (valor >= 95)   return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300';
     if (valor >= 50)   return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
-    return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+    return 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300';
 }
 
 function barColor(valor: number | null): string {
     if (valor === null) return 'bg-muted';
-    if (valor >= 95)    return 'bg-green-600';
-    if (valor >= 50)    return 'bg-amber-400';
-    return 'bg-red-400';
+    if (valor >= 95)    return 'bg-emerald-300';
+    if (valor >= 50)    return 'bg-amber-300';
+    return 'bg-rose-300';
 }
 
 function estadoLabel(valor: number | null): string {
@@ -142,7 +142,8 @@ function Barra({ pct, color }: { pct: number; color: string }) {
 function FilaMetrica({ metrica }: { metrica: Metrica }) {
     const esRechazos = metrica.titulo === 'Rechazos';
     const cumple = metrica.valor !== null && metrica.valor >= 95;
-    const PilarIcon = PILAR_CONFIG[metrica.pilar].Icon;
+    const configPilar = PILAR_CONFIG[metrica.pilar];
+    const PilarIcon = configPilar.Icon;
     // Promedio real del mes (rechazos, adherencia, rmd) mostrado junto al resultado
     const promedioStr = metrica.promedio != null
         ? `Promedio: ${metrica.promedio.toFixed(2)}%${metrica.dias ? ` · ${metrica.dias} día${metrica.dias !== 1 ? 's' : ''}` : ''}`
@@ -151,8 +152,8 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
         ? estadoRechazos(metrica.promedio)
         : estadoLabel(metrica.valor);
     return (
-        <div className="flex items-start gap-3 py-3 border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border">
-            <div className={`flex size-8 shrink-0 items-center justify-center rounded-full ${cumple ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-muted text-muted-foreground'}`}>
+        <div className={`flex items-start gap-3 rounded-lg border px-3 py-3 ${configPilar.row}`}>
+            <div className={`flex size-8 shrink-0 items-center justify-center rounded-full ${cumple ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : `${configPilar.track} ${configPilar.text}`}`}>
                 <PilarIcon className="size-4" />
             </div>
             <div className="flex-1 min-w-0">
@@ -160,9 +161,10 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
                     <div>
                         <p className="text-xs font-semibold text-foreground leading-snug">
                             {metrica.titulo}
-                            <span className="ml-1 text-[10px] font-normal text-muted-foreground">({metrica.peso}%)</span>
                         </p>
-                        <p className="text-[10px] text-muted-foreground">{metrica.meta_desc}</p>
+                        {metrica.meta_desc && (
+                            <p className="text-[10px] text-muted-foreground">{metrica.meta_desc}</p>
+                        )}
                     </div>
                     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${chipCls(metrica.valor)}`}>
                         {estado}
@@ -178,19 +180,17 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
                     )}
                 </p>
             </div>
-            {cumple && <Star className="size-4 shrink-0 fill-amber-400 text-amber-400" />}
         </div>
     );
 }
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
-export default function MiPlanPremiacion({ colaborador, metricas, historial_aci, mes, anio }: Props) {
+export default function MiPlanPremiacion({ colaborador, metricas, historial_aci, mes, anio, disponible = true }: Props) {
 
     const metricasList = Object.values(metricas).filter((metrica) => metrica.aplica !== false);
     const cumplidas    = metricasList.filter(m => m.valor !== null && m.valor >= 95);
     const porMejorar   = metricasList.filter(m => m.valor !== null && m.valor < 95);
-    const sinDato      = metricasList.filter(m => m.valor === null);
     const estrellas    = cumplidas.length;
     const totalPesos   = metricasList.length;
 
@@ -198,9 +198,19 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
     const pilares = ['Seguridad', 'Gente', 'Reparto', 'Flota'] as const;
     const resultadoPilares = pilares.map(pilar => {
         const items  = metricasList.filter(m => m.pilar === pilar);
-        const puntos = items.reduce((acc, m) => acc + (m.valor !== null ? (Math.min(m.valor, 100) / 100) * m.peso : 0), 0);
+        const puntos = pilar === 'Flota'
+            ? items.length > 0 && items.every(m => m.valor !== null && m.valor >= 100)
+                ? PILAR_CONFIG.Flota.max
+                : 0
+            : items.reduce((acc, m) => acc + (m.valor !== null ? (Math.min(m.valor, 100) / 100) * m.peso : 0), 0);
         return { pilar, puntos: Math.min(puntos, PILAR_CONFIG[pilar].max), max: PILAR_CONFIG[pilar].max };
     }).filter(({ pilar }) => metricasList.some((metrica) => metrica.pilar === pilar));
+    const columnasPilarClass: Record<number, string> = {
+        1: 'sm:grid-cols-1',
+        2: 'sm:grid-cols-2',
+        3: 'sm:grid-cols-2 lg:grid-cols-3',
+        4: 'sm:grid-cols-2 lg:grid-cols-4',
+    };
     const calificacionTotal = resultadoPilares.reduce((acc, p) => acc + p.puntos, 0);
 
     // Selector de mes
@@ -234,35 +244,42 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
             <div className="flex flex-col gap-4 px-4 pb-10 sm:px-6">
 
                 <HeadingSmall
-                    title="Mi Plan Premiación"
+                    title="Plan Premiación"
                     pageTitle
                     icon={Award}
                     titleAside={
-                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:text-sm">
-                            {colaborador.nombre_completo}
+                        <span className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                            — {colaborador.nombre_completo}
                         </span>
                     }
                     underTitle={
-                        <div className="mt-1 flex flex-wrap items-center gap-0.5">
-                            {Array.from({ length: totalPesos }).map((_, i) => (
-                                <Star
-                                    key={i}
-                                    className={`size-3.5 transition-all duration-300 ${i < estrellas ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/25'}`}
-                                    style={{ transitionDelay: `${i * 40}ms` }}
-                                />
-                            ))}
-                            <span className="ml-2 text-xs font-bold text-muted-foreground">{estrellas}/{totalPesos}</span>
+                        <div className="mt-1 flex flex-col gap-1">
+                            <p className="text-xs text-muted-foreground">
+                                {colaborador.cargo} · Cédula: {colaborador.cedula}
+                            </p>
+                            {disponible && (
+                                <div className="flex flex-wrap items-center gap-0.5">
+                                    {Array.from({ length: totalPesos }).map((_, i) => (
+                                        <Star
+                                            key={i}
+                                            className={`size-3.5 transition-all duration-300 ${i < estrellas ? 'fill-amber-300 text-amber-300' : 'fill-amber-100 text-amber-200'}`}
+                                            style={{ transitionDelay: `${i * 40}ms` }}
+                                        />
+                                    ))}
+                                    <span className="ml-2 text-xs font-bold text-muted-foreground">{estrellas}/{totalPesos}</span>
+                                </div>
+                            )}
                         </div>
                     }
-                    topRight={
+                    topRight={disponible ? (
                         <div className="text-right">
                             <p className="text-[10px] font-medium text-muted-foreground">Calificación Total</p>
                             <p className="text-4xl font-black tabular-nums text-black dark:text-white">
                                 {calificacionTotal.toFixed(1)}%
                             </p>
                         </div>
-                    }
-                    footerRight={
+                    ) : undefined}
+                    footerRight={disponible ? (
                         <div className="relative flex items-center gap-2" ref={calRef}>
                             <label className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground sm:text-xs">
                                 <CalendarDays className="size-3.5 text-green-700 dark:text-green-400" />
@@ -340,23 +357,25 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                                 </div>
                             )}
                         </div>
-                    }
+                    ) : undefined}
                 />
 
+                {disponible ? (
+                    <>
                 {/* ══ TARJETAS POR PILAR ══ */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className={`grid grid-cols-1 gap-3 ${columnasPilarClass[resultadoPilares.length] ?? 'sm:grid-cols-1'}`}>
                     {resultadoPilares.map(({ pilar, puntos, max }) => {
                         const cfg = PILAR_CONFIG[pilar];
                         return (
-                            <div key={pilar} className={`rounded-xl border p-3 ${cfg.bgLight} ${cfg.border}`}>
+                            <div key={pilar} className={`rounded-xl border p-5 ${cfg.border} ${cfg.surface}`}>
                                 <div className="flex items-center justify-between mb-1">
                                     <cfg.Icon className={`size-4 ${cfg.text}`} />
-                                    <span className={`text-[10px] font-bold ${cfg.text}`}>{pilar}</span>
+                                    <span className="text-[10px] font-bold text-black dark:text-white">{pilar}</span>
                                 </div>
-                                <p className={`text-2xl font-black tabular-nums ${cfg.text}`}>
-                                    {puntos.toFixed(1)}<span className="text-sm font-medium">/{max}%</span>
+                                <p className="text-2xl font-black tabular-nums text-black dark:text-white">
+                                    {Number(puntos.toFixed(1))}%
                                 </p>
-                                <div className="mt-2 h-1.5 w-full rounded-full bg-foreground/10 overflow-hidden">
+                                <div className={`mt-2 h-1.5 w-full rounded-full overflow-hidden ${cfg.track}`}>
                                     <div className={`h-full rounded-full transition-all duration-700 ${cfg.bar}`}
                                         style={{ width: `${Math.min((puntos / max) * 100, 100)}%` }} />
                                 </div>
@@ -369,19 +388,19 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                 <div className="grid gap-4 md:grid-cols-2">
 
                     {/* Metas cumplidas */}
-                    <Card className="overflow-hidden">
-                        <div className="flex items-center justify-between border-b border-sidebar-border/70 bg-green-50 px-4 py-3 dark:border-sidebar-border dark:bg-green-900/10">
+                    <Card className="overflow-hidden border-emerald-200/80 bg-emerald-50/30 dark:border-emerald-800/30 dark:bg-emerald-950/10">
+                        <div className="flex items-center justify-between border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
                             <div className="flex items-center gap-2">
-                                <div className="flex size-7 items-center justify-center rounded-full bg-green-700">
-                                    <Star className="size-3.5 text-white" />
+                                <div className="flex size-7 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/30">
+                                    <Star className="size-3.5 text-emerald-700 dark:text-emerald-300" />
                                 </div>
-                                <p className="text-sm font-semibold text-foreground">Lo que estoy haciendo bien</p>
+                                <p className="text-sm font-semibold text-foreground">Buenas prácticas laborales</p>
                             </div>
-                            <span className="inline-flex items-center rounded-full bg-green-700 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="inline-flex items-center rounded-full border border-brand-green/40 px-2.5 py-0.5 text-[10px] font-semibold text-brand-green dark:text-brand-green-light">
                                 {cumplidas.length}/{totalPesos}
                             </span>
                         </div>
-                        <div className="divide-y divide-border px-4 dark:divide-border">
+                        <div className="flex flex-col gap-2 px-4 py-3">
                             {cumplidas.length > 0 ? cumplidas.map((m, i) => (
                                 <FilaMetrica key={i} metrica={m} />
                             )) : (
@@ -393,42 +412,24 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                     {/* Por mejorar + sin dato */}
                     <div className="flex flex-col gap-4">
                         {porMejorar.length > 0 && (
-                            <Card className="overflow-hidden">
-                                <div className="flex items-center justify-between border-b border-sidebar-border/70 bg-red-50 px-4 py-3 dark:border-sidebar-border dark:bg-red-900/10">
+                            <Card className="overflow-hidden border-rose-200/80 bg-rose-50/30 dark:border-rose-800/30 dark:bg-rose-950/10">
+                                <div className="flex items-center justify-between border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
                                     <div className="flex items-center gap-2">
-                                        <div className="flex size-7 items-center justify-center rounded-full bg-red-500">
-                                            <Award className="size-3.5 text-white" />
+                                        <div className="flex size-7 items-center justify-center rounded-full bg-rose-100 dark:bg-rose-900/30">
+                                            <Award className="size-3.5 text-rose-700 dark:text-rose-300" />
                                         </div>
-                                        <p className="text-sm font-semibold text-foreground">Lo que puedo mejorar</p>
+                                        <p className="text-sm font-semibold text-foreground">Oportunidades de mejora</p>
                                     </div>
-                                    <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">
+                                    <span className="inline-flex items-center rounded-full border border-red-500/30 px-2.5 py-0.5 text-[10px] font-semibold text-red-700 dark:text-red-300">
                                         {porMejorar.length}
                                     </span>
                                 </div>
-                                <div className="divide-y divide-border px-4 dark:divide-border">
+                                <div className="flex flex-col gap-2 px-4 py-3">
                                     {porMejorar.map((m, i) => <FilaMetrica key={i} metrica={m} />)}
                                 </div>
                             </Card>
                         )}
 
-                        {sinDato.length > 0 && (
-                            <Card className="overflow-hidden">
-                                <div className="flex items-center justify-between border-b border-sidebar-border/70 bg-muted px-4 py-3 dark:border-sidebar-border dark:bg-muted">
-                                    <div className="flex items-center gap-2">
-                                        <div className="flex size-7 items-center justify-center rounded-full bg-muted-foreground">
-                                            <Star className="size-3.5 text-white" />
-                                        </div>
-                                        <p className="text-sm font-semibold text-foreground">Datos pendientes</p>
-                                    </div>
-                                    <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground dark:bg-muted dark:text-muted-foreground">
-                                        {sinDato.length}
-                                    </span>
-                                </div>
-                                <div className="divide-y divide-border px-4 dark:divide-border">
-                                    {sinDato.map((m, i) => <FilaMetrica key={i} metrica={m} />)}
-                                </div>
-                            </Card>
-                        )}
                     </div>
                 </div>
 
@@ -441,7 +442,7 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                             </div>
                             <div>
                                 <p className="text-sm font-semibold text-foreground">Mi historial ACI — últimos 6 meses</p>
-                                <p className="text-[10px] text-muted-foreground">Meta: 32 ACI = 100%</p>
+                                <p className="text-[10px] text-muted-foreground">Cantidad de ACI realizadas por mes</p>
                             </div>
                         </div>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -457,7 +458,9 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                                     <p className={`mt-1 text-lg font-black tabular-nums ${h.cumple ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'}`}>
                                         {h.total}
                                     </p>
-                                    <p className="text-[9px] text-muted-foreground">{h.pct}%</p>
+                                    <p className="text-[9px] text-muted-foreground">
+                                        {h.total === 1 ? 'ACI' : 'ACIs'}
+                                    </p>
                                     {h.cumple && <Star className="size-3 fill-amber-400 text-amber-400" />}
                                 </div>
                             ))}
@@ -468,10 +471,12 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                 {/* ══ RECONOCIMIENTOS ══ */}
                 <Card className="p-5">
                     <div className="flex items-center gap-2 mb-4">
-                        <div className="flex size-7 items-center justify-center rounded-full bg-green-700">
-                            <Trophy className="size-3.5 text-white" />
+                        <div className="flex size-7 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 dark:border-emerald-800/50 dark:bg-emerald-900/20">
+                            <Trophy className="size-3.5 text-emerald-700 dark:text-emerald-300" />
                         </div>
-                        <p className="text-sm font-semibold text-foreground">Mis reconocimientos del período</p>
+                        <p className="text-sm font-semibold text-foreground">
+                            Mis reconocimientos — {MESES_NOMBRES[mes - 1]} {anio}
+                        </p>
                     </div>
 
                     {/* Grid de estrellas */}
@@ -479,40 +484,44 @@ export default function MiPlanPremiacion({ colaborador, metricas, historial_aci,
                         {Array.from({ length: totalPesos }).map((_, i) => (
                             <div key={i} className={`flex size-9 items-center justify-center rounded-xl border-2 transition-all duration-500 ${
                                 i < estrellas
-                                    ? 'border-amber-300 bg-amber-50 shadow dark:border-amber-600 dark:bg-amber-900/20'
-                                    : 'border-sidebar-border/70 bg-muted opacity-40 dark:border-sidebar-border dark:bg-muted'
+                                    ? 'border-amber-200 bg-amber-50/70 shadow-sm dark:border-amber-800/50 dark:bg-amber-900/15'
+                                    : 'border-sky-100 bg-sky-50/60 dark:border-sky-800/30 dark:bg-sky-900/10'
                             }`} style={{ transitionDelay: `${i * 40}ms` }}>
-                                <Star className={i < estrellas ? 'size-4 fill-amber-400 text-amber-400' : 'size-4 text-muted-foreground/40'} />
+                                <Star className={i < estrellas ? 'size-4 fill-amber-300 text-amber-300' : 'size-4 text-sky-300'} />
                             </div>
                         ))}
                     </div>
 
                     {/* Insignias */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {[
-                            { Icon: Sparkles, title: `${cumplidas.length} meta${cumplidas.length !== 1 ? 's' : ''} cumplida${cumplidas.length !== 1 ? 's' : ''}`, desc: 'Indicadores que alcanzaron el 100%', active: cumplidas.length > 0 },
-                            { Icon: Trophy, title: 'Calificación ≥ 70%', desc: 'Meta general del plan premiación', active: calificacionTotal >= 70 },
-                            { Icon: Gem, title: `${totalPesos} estrellas`, desc: '¡Perfecto! Todas las metas cumplidas', active: estrellas === totalPesos },
-                        ].map((b, i) => (
-                            <div key={i} className={`rounded-xl border p-3 transition-all ${
-                                b.active
-                                    ? 'border-amber-200 bg-amber-50 dark:border-amber-800/40 dark:bg-amber-900/10'
-                                    : 'border-sidebar-border/70 bg-muted opacity-50 dark:border-sidebar-border dark:bg-muted/40'
-                            }`}>
-                                <b.Icon className={`size-6 ${b.active ? 'text-amber-500' : 'text-muted-foreground'}`} />
-                                <p className="mt-1.5 text-xs font-bold text-foreground">{b.title}</p>
-                                <p className="text-[10px] text-muted-foreground">{b.desc}</p>
-                            </div>
-                        ))}
+                    <div className="grid grid-cols-1 gap-3">
+                        <div className={`rounded-xl border p-3 transition-all ${
+                            cumplidas.length > 0
+                                ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800/40 dark:bg-emerald-900/10'
+                                : 'border-emerald-100 bg-emerald-50/50 opacity-60 dark:border-emerald-900/30 dark:bg-emerald-900/5'
+                        }`}>
+                            <Sparkles className={`size-6 ${cumplidas.length > 0 ? 'text-emerald-500' : 'text-emerald-300'}`} />
+                            <p className="mt-1.5 text-xs font-bold text-foreground">
+                                {cumplidas.length} meta{cumplidas.length !== 1 ? 's' : ''} cumplida{cumplidas.length !== 1 ? 's' : ''}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">Indicadores que alcanzaron el 100%</p>
+                        </div>
                     </div>
 
                     {calificacionTotal >= 70 && (
-                        <div className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-green-700 py-3 text-center text-white">
+                        <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-center text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-900/20 dark:text-emerald-200">
                             <Trophy className="size-4" />
                             <p className="text-sm font-bold">¡Felicitaciones! Alcanzaste la meta del Plan Premiación</p>
                         </div>
                     )}
                 </Card>
+                    </>
+                ) : (
+                    <Card className="p-5">
+                        <p className="text-sm text-muted-foreground">
+                            El Plan Premiación está disponible para colaboradores del área Operativa asignados a UC o UD.
+                        </p>
+                    </Card>
+                )}
 
             </div>
         </AppLayout>

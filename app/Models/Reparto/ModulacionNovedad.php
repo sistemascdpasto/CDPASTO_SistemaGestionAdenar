@@ -17,6 +17,7 @@ class ModulacionNovedad extends Model
         'nombres',
         'cargo',
         'observaciones',
+        'orden',
         'fijo',
         'fecha_reintegro',
         'permiso',
@@ -28,6 +29,7 @@ class ModulacionNovedad extends Model
     protected function casts(): array
     {
         return [
+            'orden'       => 'integer',
             'fijo'        => 'boolean',
             'permiso'     => 'boolean',
             'no_asitio'   => 'boolean',
@@ -35,6 +37,10 @@ class ModulacionNovedad extends Model
             'vacaciones'  => 'boolean',
         ];
     }
+
+    protected $attributes = [
+        'orden' => 0,
+    ];
 
     public function modulacion(): BelongsTo
     {

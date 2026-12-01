@@ -51,7 +51,7 @@ class PortalAccessTest extends TestCase
         $user = User::factory()->create();
         $user->assignRole($role);
 
-        Colaborador::create([
+        $colaborador = Colaborador::create([
             'user_id' => $user->id,
             'cedula' => '1002003004',
             'nombres' => 'Laura',
@@ -157,24 +157,41 @@ class PortalAccessTest extends TestCase
         $user = User::factory()->create();
         $user->assignRole($role);
 
-        Colaborador::create([
+        $colaborador = Colaborador::create([
             'user_id' => $user->id,
             'cedula' => '1002003004',
             'nombres' => 'Laura',
             'apellidos' => 'Portal',
             'cargo' => 'Conductor',
             'turno' => 'manana',
-            'area' => 'Ruta Norte',
+            'area' => 'Operativa',
+            'centro' => 'UC',
             'is_active' => true,
         ]);
 
+        $periodo = now()->subMonthNoOverflow();
+        Aci::create([
+            'folio' => 'ACI-PORTAL-UC-0001',
+            'colaborador_id' => $colaborador->id,
+            'fecha_incidente' => $periodo->copy()->startOfMonth()->addDays(2)->toDateString(),
+        ]);
+
         $this->actingAs($user)
-            ->get(route('portal.mi-plan-premiacion'))
+            ->get(route('portal.mi-plan-premiacion', ['mes' => $periodo->month, 'anio' => $periodo->year]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('colaborador/mi-plan-premiacion/index')
+                ->where('disponible', true)
+                ->where('mes', $periodo->month)
+                ->where('anio', $periodo->year)
                 ->has('colaborador')
                 ->has('metricas')
+                ->where('metricas.aci.valor', 25)
+                ->where('metricas.aci.meta_desc', '')
+                ->where('metricas.dpo.meta_desc', '')
+                ->where('metricas.ausentismo.meta_desc', '')
+                ->where('metricas.marcaciones.meta_desc', '')
+                ->where('metricas.sac.meta_desc', '')
                 ->where('metricas.cl_pre.aplica', true)
                 ->where('metricas.cl_post.aplica', true)
                 ->has('historial_aci')
@@ -194,7 +211,8 @@ class PortalAccessTest extends TestCase
             'apellidos' => 'Portal',
             'cargo' => 'Auxiliar',
             'turno' => 'manana',
-            'area' => 'Ruta Norte',
+            'area' => 'Operativa',
+            'centro' => 'UC',
             'is_active' => true,
         ]);
 
@@ -204,6 +222,73 @@ class PortalAccessTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('metricas.cl_pre.aplica', false)
                 ->where('metricas.cl_post.aplica', false)
+            );
+    }
+
+    public function test_mi_plan_premiacion_hides_aci_history_for_ud_colaborators(): void
+    {
+        $role = Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        $colaborador = Colaborador::create([
+            'user_id' => $user->id,
+            'cedula' => '1002003006',
+            'nombres' => 'Laura',
+            'apellidos' => 'Portal',
+            'cargo' => 'Auxiliar',
+            'centro' => 'UD',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+
+        Aci::create([
+            'folio' => 'ACI-PORTAL-UD-0001',
+            'colaborador_id' => $colaborador->id,
+            'fecha_incidente' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('portal.mi-plan-premiacion'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('disponible', true)
+                ->where('centro', 'UD')
+                ->where('historial_aci', [])
+                ->missing('metricas.aci')
+                ->has('metricas.pausas_activas')
+                ->has('metricas.epp')
+                ->where('metricas.cl_pre.aplica', false)
+                ->where('metricas.ausentismo.meta_desc', '')
+                ->where('metricas.llegadas_tarde.meta_desc', '')
+            );
+    }
+
+    public function test_mi_plan_premiacion_is_unavailable_outside_operativa_uc_or_ud(): void
+    {
+        $role = Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        Colaborador::create([
+            'user_id' => $user->id,
+            'cedula' => '1002003007',
+            'nombres' => 'Laura',
+            'apellidos' => 'Portal',
+            'cargo' => 'Auxiliar',
+            'turno' => 'manana',
+            'area' => 'Administrativa',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('portal.mi-plan-premiacion'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('disponible', false)
+                ->where('metricas', [])
+                ->where('historial_aci', [])
             );
     }
 }

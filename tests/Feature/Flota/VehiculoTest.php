@@ -3,6 +3,7 @@
 namespace Tests\Feature\Flota;
 
 use App\Models\Flota\Vehiculo;
+use App\Models\Flota\ActaTaller;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -134,6 +135,24 @@ class VehiculoTest extends TestCase
         $this->actingAs($admin)->delete(route('flota.vehiculos.destroy', $vehiculo))
             ->assertRedirect(route('flota.vehiculos.index'));
         $this->assertModelMissing($vehiculo);
+    }
+
+    public function test_no_se_puede_eliminar_un_vehiculo_con_actas_de_taller(): void
+    {
+        $admin = $this->actingAsAdministrador();
+        $vehiculo = Vehiculo::create(['placa' => 'ACT123', 'centro' => 'UC', 'is_active' => true]);
+        ActaTaller::create([
+            'numero_acta' => ActaTaller::generarNumero(),
+            'placa' => $vehiculo->placa,
+            'fecha_entrega' => now(),
+            'estado_acta' => ActaTaller::ESTADO_EN_TALLER,
+        ]);
+
+        $this->actingAs($admin)->delete(route('flota.vehiculos.destroy', $vehiculo))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertModelExists($vehiculo);
     }
 
     public function test_it_stores_and_updates_the_document_expiry_dates(): void

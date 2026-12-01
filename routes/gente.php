@@ -293,8 +293,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
             ->name('plan-premiacion.index');
         Route::get('plan-premiacion/exportar', [PlanPremiacionController::class, 'exportar'])
             ->name('plan-premiacion.exportar');
-        Route::get('plan-premiacion/{colaborador}', [PlanPremiacionController::class, 'show'])
-            ->name('plan-premiacion.show');
 
         // Formulario Responsables de Ruta (lectura)
         Route::get('responsable-ruta', [ResponsableRutaController::class, 'index'])

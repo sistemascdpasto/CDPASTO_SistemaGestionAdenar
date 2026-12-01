@@ -19,6 +19,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const COLORS = ['#15803d', '#0891b2', '#d97706', '#dc2626', '#7c3aed', '#db2777'];
+type Centro = 'UD' | 'UC';
 
 function KpiCard({ label, value, sub, icon: Icon, color }: {
     label: string; value: string | number; sub?: string; icon: React.ElementType; color: string;
@@ -39,12 +40,17 @@ function KpiCard({ label, value, sub, icon: Icon, color }: {
 
 export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedades_por_tipo, vehiculos_mas_novedades, filters }: {
     kpis: Record<string, unknown>; novedades_por_mes: Record<string, unknown>[]; novedades_por_tipo: Record<string, unknown>[]; vehiculos_mas_novedades: Record<string, unknown>[];
-    filters: { desde: string; hasta: string };
+    filters: { desde: string; hasta: string; centro: Centro };
 }) {
     const [desde, setDesde] = useState(filters.desde);
     const [hasta, setHasta] = useState(filters.hasta);
 
-    const aplicar = () => router.get(route('flota.actas-taller.dashboard'), { desde, hasta }, { preserveState: true });
+    const aplicar = () => router.get(route('flota.actas-taller.dashboard'), { desde, hasta, centro: filters.centro }, { preserveState: true });
+    const cambiarCentro = (centro: Centro) => router.get(
+        route('flota.actas-taller.dashboard'),
+        { desde, hasta, centro },
+        { preserveState: true, replace: true },
+    );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -63,12 +69,12 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" size="sm" asChild className="gap-1.5">
-                            <Link href={route('flota.actas-taller.index')}>
+                            <Link href={route('flota.actas-taller.index', { centro: filters.centro })}>
                                 <ClipboardList className="size-4" /> Actas
                             </Link>
                         </Button>
                         <Button size="sm" asChild className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                            <Link href={route('flota.actas-taller.create')}>
+                            <Link href={route('flota.actas-taller.create', { centro: filters.centro })}>
                                 <Plus className="size-4" /> Nueva Acta
                             </Link>
                         </Button>
@@ -78,6 +84,25 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                 {/* Filtro de fechas */}
                 <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border px-4 py-3 shared-card">
                     <div className="flex flex-wrap items-end gap-3">
+                        <div className="grid gap-1">
+                            <Label className="text-[10px] font-semibold text-muted-foreground">Centro</Label>
+                            <div className="flex items-center gap-1 rounded-lg border border-sidebar-border/70 bg-muted p-1 dark:border-sidebar-border">
+                                {(['UD', 'UC'] as Centro[]).map((centro) => (
+                                    <button
+                                        key={centro}
+                                        type="button"
+                                        onClick={() => cambiarCentro(centro)}
+                                        className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                                            filters.centro === centro
+                                                ? 'bg-background text-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {centro}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
                         <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Desde</Label>
                             <Input type="date" value={desde} className="h-8 text-xs w-36" onChange={e => setDesde(e.target.value)} />

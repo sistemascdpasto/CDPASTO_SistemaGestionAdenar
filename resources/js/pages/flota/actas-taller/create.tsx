@@ -21,8 +21,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 interface Colaborador { id: number; nombre_completo: string; cargo: string; cedula: string; celular: string }
 
+type Centro = 'UD' | 'UC';
+
 interface Props {
     vehiculos: string[];
+    centro: Centro;
     colaboradores: Colaborador[];
     numero_acta: string;
     fecha_actual: string;
@@ -63,7 +66,7 @@ function Seccion({ titulo, children, defaultOpen = true }: {
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
-export default function ActasTallerCreate({ vehiculos, colaboradores, numero_acta, fecha_actual, usuario_nombre }: Props) {
+export default function ActasTallerCreate({ vehiculos, centro, colaboradores, numero_acta, fecha_actual, usuario_nombre }: Props) {
 
     // Flash
     const { props } = usePage<{ flash?: { status?: string }; status?: string }>();
@@ -74,6 +77,7 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
     }, [flashStatus]);
 
     // Campos del acta
+    const [centroActual, setCentroActual] = useState<Centro>(centro);
     const [placa,          setPlaca]          = useState('');
     const [fechaEntrega,   setFechaEntrega]   = useState(fecha_actual);
     const [fechaEstimada,  setFechaEstimada]  = useState('');
@@ -94,6 +98,21 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
     const [evidenciasGenerales, setEvidenciasGenerales] = useState<PickedFile[]>([]);
     const [processing, setProcessing] = useState(false);
     const [errors,     setErrors]     = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        setCentroActual(centro);
+        setPlaca('');
+    }, [centro]);
+
+    const cambiarCentro = (nuevoCentro: Centro) => {
+        if (nuevoCentro === centroActual) return;
+
+        router.get(route('flota.actas-taller.create'), { centro: nuevoCentro }, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
 
     const novVacia = (): NovedadLocal => ({
         titulo: '', descripcion: '', categoria: '', prioridad: 'media',
@@ -137,6 +156,7 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
         setErrors({});
 
         const fd = new FormData();
+        fd.append('centro',                 centroActual);
         fd.append('placa',                   placa);
         fd.append('fecha_entrega',           fechaEntrega);
         fd.append('fecha_estimada_solucion', fechaEstimada);
@@ -211,13 +231,33 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
                         </div>
                         <div className="flex gap-2">
                             <Button variant="outline" size="sm" asChild>
-                                <Link href={route('flota.actas-taller.index')}>Cancelar</Link>
+                                <Link href={route('flota.actas-taller.index', { centro: centroActual })}>Cancelar</Link>
                             </Button>
                             <Button type="submit" size="sm" disabled={processing}
                                 className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
                                 {processing && <LoaderCircle className="size-4 animate-spin" />}
                                 Guardar Acta
                             </Button>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border">
+                        <p className="text-xs font-semibold text-muted-foreground">Centro del vehículo</p>
+                        <div className="flex items-center gap-1 rounded-lg border border-sidebar-border/70 bg-muted p-1 dark:border-sidebar-border">
+                            {(['UD', 'UC'] as Centro[]).map((opcion) => (
+                                <button
+                                    key={opcion}
+                                    type="button"
+                                    onClick={() => cambiarCentro(opcion)}
+                                    className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                                        centroActual === opcion
+                                            ? 'bg-background text-foreground shadow-sm'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    {opcion}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
@@ -368,7 +408,7 @@ export default function ActasTallerCreate({ vehiculos, colaboradores, numero_act
                     {/* Botones */}
                     <div className="flex justify-end gap-3 pt-2">
                         <Button variant="outline" size="sm" asChild>
-                            <Link href={route('flota.actas-taller.index')}>Cancelar</Link>
+                            <Link href={route('flota.actas-taller.index', { centro: centroActual })}>Cancelar</Link>
                         </Button>
                         <Button type="submit" size="sm" disabled={processing}
                             className="gap-1.5 bg-green-700 hover:bg-green-800 text-white px-6">

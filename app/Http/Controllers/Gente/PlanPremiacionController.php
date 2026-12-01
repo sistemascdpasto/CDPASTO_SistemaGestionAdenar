@@ -1146,10 +1146,62 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Vista de detalle del plan premiación para un colaborador específico.
-     * GET /modules/gente/plan-premiacion/{colaborador}?mes=X&anio=Y
+     * Reutiliza el cálculo administrativo para el portal del colaborador.
+     *
+     * @return array<string, mixed>|null
      */
-    public function show(Request $request, Colaborador $colaborador): Response
+    public function resultadosParaPortal(Request $request, Colaborador $colaborador): ?array
+    {
+        $mes = $request->integer('mes') ?: (int) now()->month;
+        $anio = $request->integer('anio') ?: (int) now()->year;
+        [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
+
+        if (mb_strtoupper(trim((string) $colaborador->area), 'UTF-8') !== 'OPERATIVA') {
+            return null;
+        }
+
+        $centro = strtoupper(trim((string) $colaborador->centro));
+        if (! in_array($centro, ['UC', 'UD'], true)) {
+            if ($centro !== '') {
+                return null;
+            }
+
+            $perteneceUc = $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, 'UC');
+            $perteneceUd = $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, 'UD');
+            if ($perteneceUc === $perteneceUd) {
+                return null;
+            }
+
+            $centro = $perteneceUc ? 'UC' : 'UD';
+        }
+
+        $request->merge(['mes' => $mes, 'anio' => $anio, 'centro' => $centro]);
+        $datos = $this->datosColaborador($request, $colaborador);
+
+        $esConductor = str_contains(mb_strtoupper((string) $colaborador->cargo, 'UTF-8'), 'CONDUCTOR');
+        foreach (['cl_pre', 'cl_post'] as $checklist) {
+            $datos['metricas'][$checklist]['aplica'] = $esConductor;
+        }
+
+        foreach (['aci', 'dpo', 'ausentismo', 'llegadas_tarde', 'marcaciones', 'sac'] as $metrica) {
+            if (isset($datos['metricas'][$metrica])) {
+                $datos['metricas'][$metrica]['meta_desc'] = '';
+            }
+        }
+
+        if ($centro === 'UD') {
+            $datos['historial_aci'] = [];
+        }
+
+        $datos['disponible'] = true;
+
+        return $datos;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function datosColaborador(Request $request, Colaborador $colaborador): array
     {
         $mes  = $request->integer('mes')  ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
@@ -1408,7 +1460,7 @@ class PlanPremiacionController extends Controller
             ];
         }
 
-        return Inertia::render('gente/plan-premiacion/show', [
+        return [
             'colaborador' => [
                 'id'             => $colaborador->id,
                 'nombre_completo'=> $colaborador->nombre_completo,
@@ -1427,7 +1479,7 @@ class PlanPremiacionController extends Controller
             'umbral_checklist'   => self::UMBRAL_CHECKLIST,
             'centro'             => $centro,
             'puede_editar'       => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
-        ]);
+        ];
     }
 
     /**

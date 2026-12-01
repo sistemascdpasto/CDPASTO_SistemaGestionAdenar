@@ -266,6 +266,17 @@ class CargoAreaRelationTest extends TestCase
     public function test_changing_catalog_area_updates_active_assignments_but_preserves_history(): void
     {
         $user = $this->genteUser();
+        OpcionCatalogo::query()
+            ->where('categoria', 'area')
+            ->where('nombre', 'ADMINISTRATIVA')
+            ->update(['nombre' => 'Administrativa']);
+        OpcionCatalogo::query()
+            ->where('categoria', 'area')
+            ->where('nombre', 'OPERATIVA')
+            ->update(['nombre' => 'Operativa']);
+
+        $this->assertSame(['ADMINISTRATIVA', 'OPERATIVA'], OpcionCatalogo::opcionesDe('area'));
+
         $cargo = Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'Operativa']);
         $colaborador = Colaborador::create([
             'cedula' => '900100302',

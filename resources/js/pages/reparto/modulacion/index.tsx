@@ -114,6 +114,7 @@ interface ModulacionItemData {
 interface ModulacionNovedadData {
     id: number;
     modulacion_id: number;
+    orden?: number;
     colaborador_id?: number;
     cedula?: string;
     nombres?: string;
@@ -137,6 +138,7 @@ interface ModulacionData {
 }
 
 interface FijoInicial {
+    orden?: number;
     colaborador_id?: number;
     cedula?: string;
     nombres?: string;
@@ -2383,7 +2385,7 @@ export default function ModulacionIndex({
                     peso: viaje.peso,
                 })),
             })),
-            novedades: novedadesConExcluidos.map((novedad) => ({
+            novedades: novedadesConExcluidos.map((novedad, orden) => ({
                 id: 'id' in novedad && typeof novedad.id === 'number' ? novedad.id : undefined,
                 modulacion_id: 'modulacion_id' in novedad && typeof novedad.modulacion_id === 'number'
                     ? novedad.modulacion_id
@@ -2398,6 +2400,7 @@ export default function ModulacionIndex({
                 no_asitio: novedad.no_asitio,
                 incapacidad: novedad.incapacidad,
                 vacaciones: novedad.vacaciones,
+                orden,
             })),
             read_only: readOnlyMode,
         };
@@ -2824,7 +2827,7 @@ export default function ModulacionIndex({
         }
         exportarPlaneacionExcel({
             rutas: filteredRutasTable,
-            novedades: novedadesVisibles,
+            novedades: ordenarNovedadesPorObservaciones(novedadesVisibles),
             fechaTexto,
             centro: filterCentro,
             udProgramadoPor,

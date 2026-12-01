@@ -157,7 +157,10 @@ class ModulacionController extends Controller
 
         return ! $ultima ? [] : ModulacionNovedad::whereHas('modulacion', fn ($q) => $q->whereDate('fecha', $ultima)->where('centro', $centro))
             ->where('fijo', true)
-            ->get(['colaborador_id', 'cedula', 'nombres', 'cargo', 'observaciones', 'fijo', 'permiso', 'no_asitio', 'incapacidad', 'vacaciones'])
+            ->orderBy('orden')
+            ->orderBy('observaciones')
+            ->orderBy('id')
+            ->get(['colaborador_id', 'cedula', 'nombres', 'cargo', 'observaciones', 'orden', 'fijo', 'permiso', 'no_asitio', 'incapacidad', 'vacaciones'])
             ->toArray();
     }
 
@@ -492,6 +495,7 @@ class ModulacionController extends Controller
             'novedades.*.nombres'                      => 'nullable|string|max:255',
             'novedades.*.cargo'                        => 'nullable|string|max:100',
             'novedades.*.observaciones'                => 'nullable|string',
+            'novedades.*.orden'                        => 'nullable|integer|min:0',
             'novedades.*.fijo'                         => 'nullable|boolean',
             'novedades.*.permiso'                      => 'nullable|boolean',
             'novedades.*.no_asitio'                    => 'nullable|boolean',
@@ -780,6 +784,7 @@ class ModulacionController extends Controller
             'permiso'        => ! empty($validated['permiso']),
             'incapacidad'    => ! empty($validated['incapacidad']),
             'vacaciones'     => ! empty($validated['vacaciones']),
+            'orden'          => ($modulacion->novedades()->max('orden') ?? -1) + 1,
         ]);
 
         return redirect()->back()->with('success', 'Novedad agregada exitosamente.');
@@ -833,8 +838,25 @@ class ModulacionController extends Controller
         ]);
 
         $novedad->update($validated);
+        if (array_key_exists('observaciones', $validated) && $novedad->modulacion) {
+            $this->ordenarNovedadesEnBaseDeDatos($novedad->modulacion);
+        }
 
         return redirect()->back()->with('success', 'Novedad de colaborador actualizada.');
+    }
+
+    private function ordenarNovedadesEnBaseDeDatos(Modulacion $modulacion): void
+    {
+        $idsOrdenados = ModulacionNovedad::query()
+            ->where('modulacion_id', $modulacion->id)
+            ->orderByRaw("CASE WHEN observaciones IS NULL OR TRIM(observaciones) = '' THEN 1 ELSE 0 END")
+            ->orderBy('observaciones')
+            ->orderBy('id')
+            ->pluck('id');
+
+        foreach ($idsOrdenados as $orden => $id) {
+            ModulacionNovedad::whereKey($id)->update(['orden' => $orden]);
+        }
     }
 
     /* ======================================================================

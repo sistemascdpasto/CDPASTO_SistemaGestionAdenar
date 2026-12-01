@@ -40,10 +40,12 @@ interface Paginator {
     per_page: number;
 }
 
+type Centro = 'UD' | 'UC';
+
 interface Props {
     actas: Paginator;
     vehiculos: string[];
-    filters: { placa?: string; estado?: string; desde?: string; hasta?: string };
+    filters: { placa?: string; estado?: string; desde?: string; hasta?: string; centro: Centro };
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -85,18 +87,29 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
             estado: overrides.estado ?? estado,
             desde:  overrides.desde  ?? desde,
             hasta:  overrides.hasta  ?? hasta,
+            centro: filters.centro,
         }, { preserveState: true, preserveScroll: true, replace: true });
     };
 
     const limpiar = () => {
         setPlaca(''); setEstado(''); setDesde(''); setHasta('');
-        router.get(route('flota.actas-taller.index'), {}, { preserveState: false });
+        router.get(route('flota.actas-taller.index'), { centro: filters.centro }, { preserveState: false });
     };
 
     const hayFiltros = placa || estado || desde || hasta;
 
     const exportUrl = (ruta: string) =>
-        route(ruta, { placa, estado, desde, hasta });
+        route(ruta, { placa, estado, desde, hasta, centro: filters.centro });
+
+    const cambiarCentro = (centro: Centro) => {
+        setPlaca('');
+        router.get(route('flota.actas-taller.index'), {
+            estado,
+            desde,
+            hasta,
+            centro,
+        }, { preserveState: true, preserveScroll: true, replace: true });
+    };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -127,7 +140,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Button variant="outline" size="sm" asChild className="gap-1.5">
-                            <Link href={route('flota.actas-taller.dashboard')}>
+                            <Link href={route('flota.actas-taller.dashboard', { centro: filters.centro })}>
                                 <BarChart3 className="size-4" /> Dashboard
                             </Link>
                         </Button>
@@ -142,11 +155,28 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                             </a>
                         </Button>
                         <Button size="sm" asChild className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                            <Link href={route('flota.actas-taller.create')}>
+                            <Link href={route('flota.actas-taller.create', { centro: filters.centro })}>
                                 <Plus className="size-4" /> Nueva Acta
                             </Link>
                         </Button>
                     </div>
+                </div>
+
+                <div className="flex items-center gap-1 self-start rounded-lg border border-sidebar-border/70 bg-muted p-1 dark:border-sidebar-border">
+                    {(['UD', 'UC'] as Centro[]).map((centro) => (
+                        <button
+                            key={centro}
+                            type="button"
+                            onClick={() => cambiarCentro(centro)}
+                            className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                                filters.centro === centro
+                                    ? 'bg-background text-foreground shadow-sm'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            {centro}
+                        </button>
+                    ))}
                 </div>
 
                 {/* Filtros */}

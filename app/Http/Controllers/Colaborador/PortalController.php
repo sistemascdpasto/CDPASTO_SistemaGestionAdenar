@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Colaborador;
 
 use App\Http\Controllers\Controller;
-use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Http\Controllers\Gente\PlanPremiacionController;
 use App\Models\Reparto\EventosTripulacion;
 use App\Models\Reparto\ModulacionItem;
-use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
 use App\Services\Colaborador\ColaboradorResumenService;
 use App\Services\Seguridad\EvaluacionCalculator;
@@ -348,207 +347,14 @@ class PortalController extends Controller
         ]);
     }
 
-    public function miPlanPremiacion(Request $request): Response
+    public function miPlanPremiacion(Request $request, PlanPremiacionController $planPremiacion): Response
     {
         $colaborador = $this->colaboradorDeOFallar($request);
+        $datos = $planPremiacion->resultadosParaPortal($request, $colaborador);
 
-        $mes = $request->integer('mes') ?: (int) now()->month;
-        $anio = $request->integer('anio') ?: (int) now()->year;
-
-        $normStr = function ($txt): string {
-            $str = mb_strtoupper(trim((string) $txt), 'UTF-8');
-            $str = str_replace(['Á', 'É', 'Í', 'Ó', 'Ú', 'Ü', 'Ñ'], ['A', 'E', 'I', 'O', 'U', 'U', 'N'], $str);
-
-            return preg_replace('/[^A-Z0-9]/', '', $str) ?? $str;
-        };
-
-        // ── ACIs del mes ─────────────────────────────────────────────────────
-        $metaBase = 4;
-        $aciRealizadas = Aci::whereMonth('fecha_incidente', $mes)
-            ->whereYear('fecha_incidente', $anio)
-            ->where('colaborador_id', $colaborador->id)
-            ->count();
-        $porcentajeAci = min(100.0, round(($aciRealizadas / $metaBase) * 100, 1));
-
-        // ── Historial ACI últimos 6 meses ─────────────────────────────────
-        $historialAci = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $f = Carbon::create($anio, $mes, 1)->subMonths($i);
-            $count = Aci::whereMonth('fecha_incidente', $f->month)
-                ->whereYear('fecha_incidente', $f->year)
-                ->where('colaborador_id', $colaborador->id)
-                ->count();
-            $historialAci[] = [
-                'mes' => $f->translatedFormat('M Y'),
-                'total' => $count,
-                'pct' => round(($count / $metaBase) * 100, 1),
-                'cumple' => $count >= $metaBase,
-            ];
+        if ($datos !== null) {
+            return Inertia::render('colaborador/mi-plan-premiacion/index', $datos);
         }
-
-        // ── OWD Ruta ──────────────────────────────────────────────────────
-        $preguntasRuta = DB::table('evaluacion_owd_preguntas')
-            ->join('evaluaciones_owd', 'evaluacion_owd_preguntas.evaluacion_owd_id', '=', 'evaluaciones_owd.id')
-            ->whereMonth('evaluaciones_owd.fecha_evaluacion', $mes)
-            ->whereYear('evaluaciones_owd.fecha_evaluacion', $anio)
-            ->where(function ($q) {
-                $q->whereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = 'ruta'")
-                    ->orWhereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = '\"ruta\"'")
-                    ->orWhereRaw("LOWER(TRIM(evaluacion_owd_preguntas.actividad)) = '[\"ruta\"]'");
-            })
-            ->where(function ($q) use ($colaborador) {
-                $q->where('evaluaciones_owd.colaborador_id', $colaborador->id)
-                    ->orWhere('evaluaciones_owd.qr_safety', $colaborador->codigo_qr_skap);
-            })
-            ->get(['evaluacion_owd_preguntas.puntuacion']);
-
-        $noOk = $preguntasRuta->filter(fn ($p) => str_contains(strtolower((string) $p->puntuacion), 'no ok'))->count();
-        $ok = $preguntasRuta->filter(fn ($p) => str_contains(strtolower((string) $p->puntuacion), 'ok') && ! str_contains(strtolower((string) $p->puntuacion), 'no ok'))->count();
-        $owdRuta = ($ok + $noOk) > 0 ? ($noOk > 0 ? 0.0 : 100.0) : null;
-
-        // ── Calificaciones ────────────────────────────────────────────────
-        $promedioCalif = DB::table('colaborador_calificaciones')
-            ->where('identificacion', $colaborador->cedula)
-            ->whereNotNull('nota_modulo')
-            ->avg('nota_modulo');
-        $promedioCalif = $promedioCalif !== null ? round((float) $promedioCalif, 1) : null;
-
-        // ── Checklist Plan Premiación (manual) ─────────────────────────────
-        $manualCheck = ChecklistPlanPremiacion::where('colaborador_id', $colaborador->id)
-            ->where('mes', $mes)
-            ->where('anio', $anio)
-            ->first();
-
-        // ── DPO Academy ───────────────────────────────────────────────────
-        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-        $monthExpr = fn (string $col) => $isSqlite ? DB::raw("cast(strftime('%m', {$col}) as integer)") : DB::raw("MONTH({$col})");
-
-        $estaEnDpo = DB::table('dpo_academy')
-            ->where(function ($q) use ($mes, $anio, $monthExpr) {
-                $q->where(function ($q2) use ($mes, $anio) {
-                    $q2->where('mes', $mes)
-                       ->where('anio', $anio);
-                })->orWhere(function ($q2) use ($mes, $anio, $monthExpr) {
-                    $q2->whereNull('mes')
-                       ->whereIn($monthExpr('created_at'), [$mes])
-                       ->whereYear('created_at', $anio);
-                });
-            })
-            ->get(['colaborador_id', 'qr_safety', 'nombre'])
-            ->contains(function ($r) use ($colaborador, $normStr) {
-                if ($r->colaborador_id && $r->colaborador_id == $colaborador->id) return true;
-                if (!empty($r->qr_safety) && !empty($colaborador->codigo_qr_skap) && $normStr($r->qr_safety) === $normStr($colaborador->codigo_qr_skap)) return true;
-                if (!empty($r->nombre) && !empty($colaborador->nombre_completo) && $normStr($r->nombre) === $normStr($colaborador->nombre_completo)) return true;
-                return false;
-            });
-
-        // ── Ausentismo — manual: default 100% (toggle ausentismo_ok) ─────
-        $ausentismoAprobado   = $manualCheck ? (bool) $manualCheck->ausentismo_ok : true;
-        $porcentajeAusentismo = $ausentismoAprobado ? 100.0 : 0.0;
-
-        // ── Malas Marcaciones ─────────────────────────────────────────────
-        $tieneMalasMarcaciones = DB::table('correcciones_marcaciones')
-            ->get(['identificacion', 'nombre_completo'])
-            ->contains(function ($r) use ($colaborador, $normStr) {
-                if (!empty($r->identificacion) && !empty($colaborador->cedula) && $normStr($r->identificacion) === $normStr($colaborador->cedula)) return true;
-                if (!empty($r->nombre_completo) && !empty($colaborador->nombre_completo) && $normStr($r->nombre_completo) === $normStr($colaborador->nombre_completo)) return true;
-                return false;
-            });
-
-        // ── Eventos Tripulación ───────────────────────────────────────────
-        // Se traen TODOS los registros del mes para calcular el promedio correctamente
-        $eventosColaborador = DB::table('eventos_tripulacion')
-            ->whereMonth('fecha', $mes)->whereYear('fecha', $anio)
-            ->get(['documento', 'nombre', 'rechazos', 'adherencia_tiempo', 'rmd', 'adherencia_checklist_pre', 'adherencia_checklist_post'])
-            ->filter(function ($r) use ($colaborador, $normStr) {
-                if (!empty($r->documento) && !empty($colaborador->cedula) && $normStr($r->documento) === $normStr($colaborador->cedula)) return true;
-                if (!empty($r->nombre) && !empty($colaborador->nombre_completo) && $normStr($r->nombre) === $normStr($colaborador->nombre_completo)) return true;
-                return false;
-            });
-
-        // ── Promedios mensuales desde todos los registros diarios del colaborador ──
-        // Se usa el promedio aritmético de los N días con registro, igual que la
-        // fórmula de compensacion-variable-diaria:
-        //   Promedio = Σ rechazo_diario_i / N
-        $diasConRechazos    = $eventosColaborador->filter(fn ($r) => $r->rechazos !== null);
-        $diasConAdherencia  = $eventosColaborador->filter(fn ($r) => $r->adherencia_tiempo !== null);
-        $diasConRmd         = $eventosColaborador->filter(fn ($r) => $r->rmd !== null && is_numeric($r->rmd));
-
-        $promedioRechazos   = $diasConRechazos->count() > 0
-            ? round($diasConRechazos->sum('rechazos') / $diasConRechazos->count(), 4)
-            : null;
-        $promedioAdherencia = $diasConAdherencia->count() > 0
-            ? round($diasConAdherencia->sum('adherencia_tiempo') / $diasConAdherencia->count(), 2)
-            : null;
-        $promedioRmd        = $diasConRmd->count() > 0
-            ? round($diasConRmd->sum('rmd') / $diasConRmd->count(), 2)
-            : null;
-
-        // Solo aplica checklist para conductores (Default 100% / Aprobado)
-        $esConductorPortal = str_contains(strtoupper((string)($colaborador->cargo ?? '')), 'CONDUCTOR');
-
-        $clPreAprobado  = $manualCheck ? (bool)$manualCheck->cl_pre : true;
-        $clPostAprobado = $manualCheck ? (bool)$manualCheck->cl_post : true;
-
-        $umbralCl = \App\Http\Controllers\Gente\PlanPremiacionController::UMBRAL_CHECKLIST;
-
-        // ── SAC ───────────────────────────────────────────────────────────
-        $casosSac = DB::table('sac')
-            ->whereMonth('fecha', $mes)->whereYear('fecha', $anio)
-            ->where('colaborador_id', $colaborador->id)
-            ->count();
-
-        // ── Armar métricas ────────────────────────────────────────────────
-        $metricas = [
-            'aci' => ['valor' => $porcentajeAci, 'label' => "{$porcentajeAci}%", 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🛡️', 'titulo' => 'ACI', 'meta_desc' => '(Realizadas ÷ 4) × 100'],
-            'owd' => ['valor' => $owdRuta,              'label' => $owdRuta !== null ? "{$owdRuta}%" : 'N/A',        'pilar' => 'Seguridad', 'peso' => 15,  'emoji' => '✅', 'titulo' => 'OWD Ruta',           'meta_desc' => 'Sin NO OK = 100% | Con NO OK = 0%'],
-            'calificaciones' => ['valor' => $promedioCalif,        'label' => $promedioCalif !== null ? "{$promedioCalif}%" : 'N/A', 'pilar' => 'Seguridad', 'peso' => 10, 'emoji' => '🎓', 'titulo' => 'Calificaciones',     'meta_desc' => 'Promedio de notas por módulo'],
-            'dpo' => ['valor' => $estaEnDpo ? 0.0 : 100.0, 'label' => $estaEnDpo ? '0%' : '100%',                        'pilar' => 'Gente',     'peso' => 5,   'emoji' => '📚', 'titulo' => 'DPO Academy',        'meta_desc' => 'Sin registro = 100% | En listado = 0%'],
-            'ausentismo' => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
-            'marcaciones' => ['valor' => $tieneMalasMarcaciones ? 0.0 : 100.0, 'label' => $tieneMalasMarcaciones ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones', 'meta_desc' => 'Sin corrección = 100%'],
-            'rechazos' => [
-                'valor'     => $promedioRechazos !== null
-                    ? ($promedioRechazos < 2.0 ? 100.0 : ($promedioRechazos < 2.4 ? 80.0 : 0.0))
-                    : null,
-                'label'     => $promedioRechazos !== null
-                    ? ($promedioRechazos < 2.0 ? '100%' : ($promedioRechazos < 2.4 ? '80%' : '0%'))
-                    : 'N/A',
-                'promedio'  => $promedioRechazos,
-                'dias'      => $diasConRechazos->count(),
-                'pilar' => 'Reparto', 'peso' => 11, 'emoji' => '🔄', 'titulo' => 'Rechazos',
-                'meta_desc' => 'Promedio < 2.0% = 100% · 2.0%–2.39% = 80% · ≥ 2.4% = 0%',
-            ],
-            'sac' => ['valor' => $casosSac === 0 ? 100.0 : 0.0, 'label' => $casosSac === 0 ? '100%' : '0%', 'pilar' => 'Reparto', 'peso' => 8, 'emoji' => '🎧', 'titulo' => 'SAC', 'meta_desc' => 'Sin casos = 100%'],
-            'adherencia' => [
-                'valor'    => $promedioAdherencia !== null ? ($promedioAdherencia >= 83 ? 100.0 : 0.0) : null,
-                'label'    => $promedioAdherencia !== null ? ($promedioAdherencia >= 83 ? '100%' : '0%') : 'N/A',
-                'promedio' => $promedioAdherencia,
-                'pilar' => 'Reparto', 'peso' => 8, 'emoji' => '⏰', 'titulo' => 'Adherencia Tiempo',
-                'meta_desc' => 'Promedio mensual ≥ 83% = 100%',
-            ],
-            'rmd' => [
-                'valor'    => $promedioRmd !== null ? ($promedioRmd >= 4 ? 100.0 : 0.0) : null,
-                'label'    => $promedioRmd !== null ? ($promedioRmd >= 4 ? '100%' : '0%') : 'N/A',
-                'promedio' => $promedioRmd,
-                'pilar' => 'Reparto', 'peso' => 8, 'emoji' => '🏆', 'titulo' => 'RMD',
-                'meta_desc' => 'Promedio mensual ≥ 4 = 100%',
-            ],
-            // FLOTA — solo conductores, binario Aprobado/No Aprobado (default Aprobado)
-            'cl_pre' => [
-                'valor'    => $esConductorPortal ? ($clPreAprobado ? 100.0 : 0.0) : null,
-                'label'    => $esConductorPortal ? ($clPreAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
-                'aplica'   => $esConductorPortal,
-                'pilar' => 'Flota', 'peso' => 7.5, 'emoji' => '🔍', 'titulo' => 'Checklist Pre',
-                'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
-            ],
-            'cl_post' => [
-                'valor'    => $esConductorPortal ? ($clPostAprobado ? 100.0 : 0.0) : null,
-                'label'    => $esConductorPortal ? ($clPostAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
-                'aplica'   => $esConductorPortal,
-                'pilar' => 'Flota', 'peso' => 7.5, 'emoji' => '🏁', 'titulo' => 'Checklist Post',
-                'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
-            ],
-        ];
 
         return Inertia::render('colaborador/mi-plan-premiacion/index', [
             'colaborador' => [
@@ -557,14 +363,15 @@ class PortalController extends Controller
                 'cedula' => $colaborador->cedula,
                 'cargo' => $colaborador->cargo ?? 'Sin cargo',
                 'area' => $colaborador->area ?? 'General',
-                'imagen' => $colaborador->imagen ?? null,
-                'aci_realizadas' => $aciRealizadas,
+                'centro' => $colaborador->centro,
+                'imagen' => $colaborador->imagen,
+                'aci_realizadas' => 0,
             ],
-            'metricas' => $metricas,
-            'historial_aci' => $historialAci,
-            'mes' => $mes,
-            'anio' => $anio,
-            'umbral_checklist' => $umbralCl,
+            'metricas' => [],
+            'historial_aci' => [],
+            'mes' => max(1, min(12, $request->integer('mes') ?: (int) now()->month)),
+            'anio' => $request->integer('anio') ?: (int) now()->year,
+            'disponible' => false,
         ]);
     }
 

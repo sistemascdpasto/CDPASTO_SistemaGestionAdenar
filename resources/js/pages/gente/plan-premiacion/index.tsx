@@ -6,7 +6,6 @@ import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
-    DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -931,14 +930,9 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         </TableRow>
                                     ) : (
                                         paginatedColabs.map((colab) => (
-                                            <TableRow key={colab.id} className="cursor-pointer hover:bg-amber-50/50 dark:hover:bg-amber-950/10 transition-colors">
+                                            <TableRow key={colab.id} className="hover:bg-amber-50/50 dark:hover:bg-amber-950/10 transition-colors">
                                                 <TableCell className="font-semibold text-foreground">
-                                                    <a
-                                                        href={`/modules/gente/plan-premiacion/${colab.id}?mes=${mes}&anio=${anio}&centro=${centro}`}
-                                                        className="flex items-center gap-1 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                                                    >
-                                                        {colab.nombre_completo}
-                                                    </a>
+                                                    {colab.nombre_completo}
                                                 </TableCell>
 
                                                 <TableCell className="text-foreground">

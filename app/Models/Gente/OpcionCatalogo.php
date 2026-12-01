@@ -24,11 +24,22 @@ class OpcionCatalogo extends Model
      */
     public static function opcionesDe(string $categoria): array
     {
-        return static::where('categoria', $categoria)
+        $opciones = static::where('categoria', $categoria)
             ->orderBy('es_personalizado')
             ->orderBy('nombre')
             ->pluck('nombre')
             ->all();
+
+        if ($categoria !== 'area') {
+            return $opciones;
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(
+                static fn (string $area): ?string => self::normalizarArea($area),
+                $opciones,
+            ),
+        )));
     }
 
     public static function normalizarArea(?string $area): ?string

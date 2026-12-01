@@ -100,6 +100,7 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 interface Props { 
+    centro: 'UD' | 'UC';
     acta: {
         id: number;
         numero_acta: string;
@@ -134,7 +135,7 @@ interface Props {
     colaboradores: Record<string, unknown>[]; 
 }
 
-export default function ActasTallerShow({ acta, vehiculos }: Props) {
+export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
 
     const [editando,        setEditando]        = useState(false);
     const [confirmEliminar, setConfirmEliminar] = useState(false);
@@ -298,11 +299,11 @@ export default function ActasTallerShow({ acta, vehiculos }: Props) {
                                     {estadoActa === 'cerrada' ? 'Cerrada' : estadoActa === 'en_taller' ? 'En taller' : 'Cancelada'}
                                 </span>
                             </div>
-                            <p className="mt-0.5 text-sm text-muted-foreground">Gestión de mantenimiento · Vehículo {acta.placa}</p>
+                            <p className="mt-0.5 text-sm text-muted-foreground">Gestión de mantenimiento · Centro {centro} · Vehículo {acta.placa}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             <Button variant="outline" size="sm" asChild>
-                                <Link href={route('flota.actas-taller.index')}>← Volver</Link>
+                                <Link href={route('flota.actas-taller.index', { centro })}>← Volver</Link>
                             </Button>
                             <Button variant="outline" size="sm" asChild className="gap-1.5">
                                 <a href={route('flota.actas-taller.exportar-acta-pdf', acta.id)}>

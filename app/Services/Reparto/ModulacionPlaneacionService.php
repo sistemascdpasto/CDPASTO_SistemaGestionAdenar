@@ -301,7 +301,7 @@ class ModulacionPlaneacionService
             $modulacion->novedades()->delete();
         }
 
-        collect($novedades)->each(function (array $novedad) use ($modulacion) {
+        collect($novedades)->each(function (array $novedad, int $index) use ($modulacion) {
             $colaboradorId = $novedad['colaborador_id'] ?? null;
             $cedula = filled($novedad['cedula'] ?? null)
                 ? trim((string) $novedad['cedula'])
@@ -328,6 +328,7 @@ class ModulacionPlaneacionService
                 'nombres' => $novedad['nombres'] ?? null,
                 'cargo' => $novedad['cargo'] ?? null,
                 'fijo' => !empty($novedad['fijo']),
+                'orden' => $novedad['orden'] ?? $index,
                 'permiso' => !empty($novedad['permiso']),
                 'no_asitio' => !empty($novedad['no_asitio']),
                 'incapacidad' => !empty($novedad['incapacidad']),

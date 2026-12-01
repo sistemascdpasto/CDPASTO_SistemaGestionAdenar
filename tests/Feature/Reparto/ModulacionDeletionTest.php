@@ -78,6 +78,49 @@ class ModulacionDeletionTest extends TestCase
         ]);
     }
 
+    public function test_guardado_persiste_el_orden_alfabetico_de_novedades(): void
+    {
+        $response = $this->actingAs($this->usuarioReparto())
+            ->postJson(route('reparto.modulacion.storeBatchApi'), [
+                'fecha'  => '2026-12-01',
+                'centro' => 'UC',
+                'rutas'  => [[
+                    'placa'       => 'ORD123',
+                    'tripulacion' => [],
+                    'viajes'      => [],
+                ]],
+                'novedades' => [
+                    [
+                        'cedula'        => '900000002',
+                        'nombres'       => 'Zorro',
+                        'observaciones' => 'Zorro en permiso',
+                        'orden'         => 1,
+                    ],
+                    [
+                        'cedula'        => '900000001',
+                        'nombres'       => 'Arbol',
+                        'observaciones' => 'Árbol en permiso',
+                        'orden'         => 0,
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('modulacion.novedades.0.observaciones', 'Árbol en permiso')
+            ->assertJsonPath('modulacion.novedades.1.observaciones', 'Zorro en permiso');
+
+        $modulacionId = $response->json('modulacion_id');
+        $this->assertDatabaseHas('modulacion_novedades', [
+            'modulacion_id' => $modulacionId,
+            'cedula' => '900000001',
+            'orden' => 0,
+        ]);
+        $this->assertDatabaseHas('modulacion_novedades', [
+            'modulacion_id' => $modulacionId,
+            'cedula' => '900000002',
+            'orden' => 1,
+        ]);
+    }
+
     public function test_creacion_inicia_manana_segun_la_zona_horaria_de_bogota(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-01 04:00:00', 'UTC'));

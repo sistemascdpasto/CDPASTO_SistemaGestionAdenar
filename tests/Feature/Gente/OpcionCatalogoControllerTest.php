@@ -144,6 +144,7 @@ class OpcionCatalogoControllerTest extends TestCase
     {
         $user = $this->genteUser();
         $area = OpcionCatalogo::where('categoria', 'area')->where('nombre', 'OPERATIVA')->firstOrFail();
+        $area->update(['nombre' => 'Operativa']);
         $colaborador = Colaborador::create([
             'cedula' => '900100401',
             'nombres' => 'Colaborador',

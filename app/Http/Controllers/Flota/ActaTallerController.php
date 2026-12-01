@@ -6,35 +6,63 @@ use App\Exports\Flota\ActaTallerExport;
 use App\Http\Controllers\Controller;
 use App\Models\Flota\ActaTaller;
 use App\Models\Flota\ActaTallerNovedad;
-use App\Models\Flota\Carreta;
 use App\Models\Flota\Vehiculo;
 use App\Models\Seguridad\Colaborador;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ActaTallerController extends Controller
 {
+    private const CENTROS = ['UC', 'UD'];
+
     // ── Helpers privados ──────────────────────────────────────────────────────
 
-    /**
-     * Placas disponibles para abrir/filtrar un acta de taller: incluye tanto
-     * camiones como carretas, ya que "placa" en actas_taller es un campo
-     * libre sin FK — sirve indistintamente para ambos.
-     */
-    private function vehiculos(): array
+    private function centroSeleccionado(Request $request): string
     {
-        return Vehiculo::where('is_active', true)->pluck('placa')
-            ->merge(Carreta::where('is_active', true)->pluck('identificacion'))
-            ->unique()
-            ->sort()
-            ->values()
-            ->toArray();
+        return in_array($request->input('centro'), self::CENTROS, true)
+            ? $request->input('centro')
+            : 'UD';
+    }
+
+    private function placasPorCentro(string $centro): array
+    {
+        return Vehiculo::withTrashed()
+            ->where('centro', $centro)
+            ->orderBy('placa')
+            ->pluck('placa')
+            ->all();
+    }
+
+    private function vehiculosDisponibles(string $centro): array
+    {
+        return Vehiculo::query()
+            ->where('centro', $centro)
+            ->where('is_active', true)
+            ->orderBy('placa')
+            ->pluck('placa')
+            ->all();
+    }
+
+    private function actasPorCentro(string $centro): Builder
+    {
+        return ActaTaller::query()->whereIn('placa', $this->placasPorCentro($centro));
+    }
+
+    private function centroDelActa(ActaTaller $acta): string
+    {
+        $centro = Vehiculo::withTrashed()->where('placa', $acta->placa)->value('centro');
+
+        abort_unless(is_string($centro) && in_array($centro, self::CENTROS, true), 404);
+
+        return $centro;
     }
 
     private function colaboradores(): array
@@ -152,7 +180,9 @@ class ActaTallerController extends Controller
 
     public function index(Request $request): Response
     {
-        $actas = ActaTaller::with(['novedades', 'evidencias'])
+        $centro = $this->centroSeleccionado($request);
+        $actas = $this->actasPorCentro($centro)
+            ->with(['novedades', 'evidencias'])
             ->when($request->input('placa'), fn ($q, $v) => $q->where('placa', $v))
             ->when($request->input('estado'), fn ($q, $v) => $q->where('estado_acta', $v))
             ->when($request->input('desde'), fn ($q, $v) => $q->whereDate('fecha_entrega', '>=', $v))
@@ -177,19 +207,21 @@ class ActaTallerController extends Controller
 
         return Inertia::render('flota/actas-taller/index', [
             'actas' => $actas,
-            'vehiculos' => $this->vehiculos(),
-            'filters' => $request->only(['placa', 'estado', 'desde', 'hasta']),
+            'vehiculos' => $this->placasPorCentro($centro),
+            'filters' => [...$request->only(['placa', 'estado', 'desde', 'hasta']), 'centro' => $centro],
         ]);
     }
 
     // ── create ────────────────────────────────────────────────────────────────
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $user = auth()->user();
+        $centro = $this->centroSeleccionado($request);
 
         return Inertia::render('flota/actas-taller/create', [
-            'vehiculos' => $this->vehiculos(),
+            'vehiculos' => $this->vehiculosDisponibles($centro),
+            'centro' => $centro,
             'colaboradores' => $this->colaboradores(),
             'numero_acta' => ActaTaller::generarNumero(),
             'fecha_actual' => now()->format('Y-m-d\TH:i'),
@@ -202,7 +234,16 @@ class ActaTallerController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'placa' => ['required', 'string', 'max:50'],
+            'centro' => ['required', Rule::in(self::CENTROS)],
+            'placa' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::exists((new Vehiculo)->getTable(), 'placa')->where(fn ($query) => $query
+                    ->where('centro', $request->input('centro'))
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')),
+            ],
             'fecha_entrega' => ['required', 'date'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
             'kilometraje_entrada' => ['nullable', 'integer', 'min:0'],
@@ -318,7 +359,7 @@ class ActaTallerController extends Controller
             return $acta;
         });
 
-        return to_route('flota.actas-taller.index')
+        return to_route('flota.actas-taller.index', ['centro' => $data['centro']])
             ->with('status', "Acta {$acta->numero_acta} creada correctamente.");
     }
 
@@ -326,12 +367,14 @@ class ActaTallerController extends Controller
 
     public function show(ActaTaller $actasTaller): Response
     {
+        $centro = $this->centroDelActa($actasTaller);
         $actasTaller->load(['novedades.evidencias', 'evidencias', 'colaborador']);
 
         return Inertia::render('flota/actas-taller/show', [
             'acta' => $this->formatActa($actasTaller),
             'colaboradores' => $this->colaboradores(),
-            'vehiculos' => $this->vehiculos(),
+            'vehiculos' => $this->placasPorCentro($centro),
+            'centro' => $centro,
         ]);
     }
 
@@ -339,8 +382,14 @@ class ActaTallerController extends Controller
 
     public function update(Request $request, ActaTaller $actasTaller): RedirectResponse
     {
+        $centro = $this->centroDelActa($actasTaller);
         $data = $request->validate([
-            'placa' => ['sometimes', 'string', 'max:50'],
+            'placa' => [
+                'sometimes',
+                'string',
+                'max:50',
+                Rule::exists((new Vehiculo)->getTable(), 'placa')->where('centro', $centro),
+            ],
             'fecha_entrega' => ['sometimes', 'date'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
             'fecha_cierre' => ['nullable', 'date'],
@@ -450,11 +499,12 @@ class ActaTallerController extends Controller
 
     public function exportarExcel(Request $request)
     {
-        $actas = $this->queryExport($request)->get();
+        $centro = $this->centroSeleccionado($request);
+        $actas = $this->queryExport($request, $centro)->get();
 
         return Excel::download(
             new ActaTallerExport($actas),
-            'actas-taller-'.now()->format('Y-m-d').'.xlsx'
+            "actas-taller-{$centro}-".now()->format('Y-m-d').'.xlsx'
         );
     }
 
@@ -462,17 +512,19 @@ class ActaTallerController extends Controller
 
     public function exportarPdf(Request $request)
     {
-        $actas = $this->queryExport($request)->get();
+        $centro = $this->centroSeleccionado($request);
+        $actas = $this->queryExport($request, $centro)->get();
 
         return Pdf::loadView('flota.actas-taller-pdf', ['actas' => $actas])
             ->setPaper('a4', 'landscape')
-            ->download('actas-taller-'.now()->format('Y-m-d').'.pdf');
+            ->download("actas-taller-{$centro}-".now()->format('Y-m-d').'.pdf');
     }
 
     // ── exportarActaPdf (una sola acta por número) ────────────────────────────
 
     public function exportarActaPdf(ActaTaller $actasTaller)
     {
+        $this->centroDelActa($actasTaller);
         $actasTaller->load(['novedades']);
 
         return Pdf::loadView('flota.acta-taller-pdf', ['acta' => $actasTaller])
@@ -482,9 +534,10 @@ class ActaTallerController extends Controller
 
     // ── Query compartida para exports ─────────────────────────────────────────
 
-    private function queryExport(Request $request)
+    private function queryExport(Request $request, string $centro)
     {
-        return ActaTaller::with(['novedades'])
+        return $this->actasPorCentro($centro)
+            ->with(['novedades'])
             ->when($request->input('placa'), fn ($q, $v) => $q->where('placa', $v))
             ->when($request->input('estado'), fn ($q, $v) => $q->where('estado_acta', $v))
             ->when($request->input('desde'), fn ($q, $v) => $q->whereDate('fecha_entrega', '>=', $v))
@@ -496,9 +549,10 @@ class ActaTallerController extends Controller
 
     public function destroy(ActaTaller $actasTaller): RedirectResponse
     {
+        $centro = $this->centroDelActa($actasTaller);
         $actasTaller->delete();
 
-        return to_route('flota.actas-taller.index')
+        return to_route('flota.actas-taller.index', ['centro' => $centro])
             ->with('status', 'Acta eliminada.');
     }
 
@@ -506,10 +560,12 @@ class ActaTallerController extends Controller
 
     public function dashboard(Request $request): Response
     {
+        $centro = $this->centroSeleccionado($request);
         $desde = $request->input('desde', now()->startOfMonth()->toDateString());
         $hasta = $request->input('hasta', now()->toDateString());
 
-        $actas = ActaTaller::with('novedades')
+        $actas = $this->actasPorCentro($centro)
+            ->with('novedades')
             ->whereDate('fecha_entrega', '>=', $desde)
             ->whereDate('fecha_entrega', '<=', $hasta)
             ->get();
@@ -528,10 +584,17 @@ class ActaTallerController extends Controller
             $a->fecha_estimada_solucion?->isPast()
         )->count();
 
-        $novedadesPorMes = ActaTallerNovedad::selectRaw("DATE_FORMAT(fecha_reporte,'%Y-%m') as mes, COUNT(*) as total")
-            ->whereDate('fecha_reporte', '>=', now()->subMonths(5)->startOfMonth())
-            ->groupBy('mes')->orderBy('mes')->get()
-            ->map(fn ($r) => ['mes' => $r->mes, 'total' => $r->total]);
+        $inicioMeses = now()->subMonths(5)->startOfMonth();
+        $novedadesPorMes = $this->actasPorCentro($centro)
+            ->whereHas('novedades', fn ($query) => $query->whereDate('fecha_reporte', '>=', $inicioMeses))
+            ->with(['novedades' => fn ($query) => $query->whereDate('fecha_reporte', '>=', $inicioMeses)])
+            ->get()
+            ->flatMap->novedades
+            ->filter(fn ($novedad) => $novedad->fecha_reporte !== null)
+            ->groupBy(fn ($novedad) => $novedad->fecha_reporte->format('Y-m'))
+            ->sortKeys()
+            ->map(fn ($grupo, $mes) => ['mes' => $mes, 'total' => $grupo->count()])
+            ->values();
 
         $novedadesPorTipo = $novedades
             ->groupBy(fn ($n) => $n->categoria ?: 'Sin categoría')
@@ -543,7 +606,8 @@ class ActaTallerController extends Controller
             ->map(fn ($g, $placa) => ['placa' => $placa, 'total' => $g->flatMap->novedades->count()])
             ->sortByDesc('total')->take(5)->values();
 
-        $tallerMejorTiempo = ActaTaller::with('novedades')
+        $tallerMejorTiempo = $this->actasPorCentro($centro)
+            ->with('novedades')
             ->whereNotNull('taller')
             ->whereDate('fecha_entrega', '>=', $desde)->get()
             ->groupBy('taller')
@@ -572,7 +636,7 @@ class ActaTallerController extends Controller
             'novedades_por_mes' => $novedadesPorMes,
             'novedades_por_tipo' => $novedadesPorTipo,
             'vehiculos_mas_novedades' => $vehiculosMasNovedades,
-            'filters' => compact('desde', 'hasta'),
+            'filters' => compact('desde', 'hasta', 'centro'),
         ]);
     }
 

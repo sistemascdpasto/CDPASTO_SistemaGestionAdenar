@@ -116,9 +116,10 @@ class OpcionCatalogoController extends Controller
 
         $nuevoNombre = $this->normalizarNombre($opcionCatalogo->categoria, $validated['nombre']);
         $nombreAnterior = $opcionCatalogo->nombre;
+        $nombreAnteriorNormalizado = $this->normalizarNombre($opcionCatalogo->categoria, $nombreAnterior);
 
         if (
-            $nombreAnterior !== $nuevoNombre
+            $nombreAnteriorNormalizado !== $nuevoNombre
             && $this->esValorReservadoEnUso($opcionCatalogo)
         ) {
             return back()
