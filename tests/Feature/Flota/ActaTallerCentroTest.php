@@ -546,7 +546,21 @@ class ActaTallerCentroTest extends TestCase
         $this->assertSame(ActaTaller::ESTADO_EN_TALLER, $acta->fresh()->estado_acta);
     }
 
-    public function test_actas_finalizadas_no_se_pueden_editar_y_se_eliminan_desde_el_listado(): void
+    public function test_acta_pendiente_se_abre_en_modo_edicion_desde_la_lista(): void
+    {
+        $user = $this->actingAsFlota();
+        $this->crearVehiculo('UC123', 'UC');
+        $acta = $this->crearActa('UC123');
+
+        $this->actingAs($user)->get(route('flota.actas-taller.show', [
+            'actasTaller' => $acta->id,
+            'editar' => true,
+        ]))->assertInertia(fn ($page) => $page
+            ->where('editar', true)
+            ->where('acta.estado_acta', ActaTaller::ESTADO_EN_TALLER));
+    }
+
+    public function test_actas_finalizadas_se_pueden_editar_y_se_eliminan_desde_el_listado(): void
     {
         $user = $this->actingAsFlota();
         $this->crearVehiculo('UC123', 'UC');
@@ -558,9 +572,14 @@ class ActaTallerCentroTest extends TestCase
 
         $this->actingAs($user)->put(route('flota.actas-taller.update', $acta), [
             'motivo_ingreso' => 'Motivo modificado',
-        ])->assertForbidden();
+        ])->assertRedirect();
 
-        $this->assertSame('Motivo original', $acta->fresh()->motivo_ingreso);
+        $this->assertSame('Motivo modificado', $acta->fresh()->motivo_ingreso);
+
+        $this->actingAs($user)->get(route('flota.actas-taller.show', [
+            'actasTaller' => $acta->id,
+            'editar' => true,
+        ]))->assertInertia(fn ($page) => $page->where('editar', true));
 
         $this->actingAs($user)->delete(route('flota.actas-taller.destroy', $acta))
             ->assertRedirect(route('flota.actas-taller.index', ['centro' => 'UC']));

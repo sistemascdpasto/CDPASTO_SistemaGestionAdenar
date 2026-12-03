@@ -1,4 +1,5 @@
 import { EvidenciaUploader, type PickedFile } from '@/components/evidencia-uploader';
+import { ImageLightbox } from '@/components/image-lightbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -110,6 +111,7 @@ export default function ActasTallerCreate({
     const [evidenciasGenerales, setEvidenciasGenerales] = useState<PickedFile[]>([]);
     const [processing, setProcessing] = useState(false);
     const [errors,     setErrors]     = useState<Record<string, string>>({});
+    const [imagenAmpliada, setImagenAmpliada] = useState<string | null>(null);
 
     useEffect(() => {
         setCentroActual(centro);
@@ -326,6 +328,7 @@ export default function ActasTallerCreate({
                                 <EvidenciaUploader
                                 files={evidenciasGenerales}
                                 onChange={setEvidenciasGenerales}
+                                onPreview={setImagenAmpliada}
                                 label="Fotos generales del acta (no asociadas a una novedad puntual)"
                                 />
                             }
@@ -347,6 +350,7 @@ export default function ActasTallerCreate({
 
                 </div>
             </form>
+            <ImageLightbox src={imagenAmpliada} onClose={() => setImagenAmpliada(null)} />
         </AppLayout>
     );
 }

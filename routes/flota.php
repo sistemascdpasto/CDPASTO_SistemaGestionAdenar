@@ -102,6 +102,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Flota', 'submodule.acce
             ->name('actas-taller.update');
         Route::delete('actas-taller/{actasTaller}', [ActaTallerController::class, 'destroy'])
             ->name('actas-taller.destroy');
+        Route::delete('actas-taller/{actasTaller}/evidencias/{evidencia}', [ActaTallerController::class, 'destroyEvidencia'])
+            ->name('actas-taller.evidencias.destroy');
 
         // ── Extintores ─────────────────────────────────────────────────────────
         // Rutas estáticas ANTES del wildcard {extintor} para evitar colisiones

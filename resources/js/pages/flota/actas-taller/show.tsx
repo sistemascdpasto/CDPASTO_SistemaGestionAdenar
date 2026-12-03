@@ -7,10 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
+import { Download, LoaderCircle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import NovedadesEditor, { type CampoNovedadBooleano, type CampoNovedadTexto, type NovedadLocal } from './components/NovedadesEditor';
-import NovedadesTabla from './components/NovedadesTabla';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -20,9 +19,9 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const ESTADO_BADGE: Record<string, string> = {
-    en_taller: 'bg-amber-100 text-amber-700',
-    cerrada:   'bg-green-700 text-white',
-    cancelada: 'bg-muted text-muted-foreground',
+    en_taller: 'text-red-600',
+    cerrada:   'text-green-600',
+    cancelada: 'text-muted-foreground',
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -114,6 +113,7 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
 interface Props { 
     centro: 'UD' | 'UC';
     acta_creada?: boolean;
+    editar?: boolean;
     acta: {
         id: number;
         numero_acta: string;
@@ -142,23 +142,21 @@ interface Props {
     colaboradores: Record<string, unknown>[]; 
 }
 
-export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada = false }: Props) {
+export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada = false, editar = false }: Props) {
 
     const esFinalizada = acta.estado_acta === 'cerrada';
     const [editando,        setEditando]        = useState(false);
-    const [confirmEliminar, setConfirmEliminar] = useState(false);
     const [processing,      setProcessing]      = useState(false);
     const [errors,          setErrors]          = useState<Record<string, string>>({});
 
     useEffect(() => {
-        if (esFinalizada) {
-            setEditando(false);
-            setConfirmEliminar(false);
-        } else if (acta_creada) {
+        if (acta_creada || editar) {
             setEditando(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+            setEditando(false);
         }
-    }, [acta_creada, esFinalizada]);
+    }, [acta_creada, editar]);
 
     // Campos editables
     const [placa,         setPlaca]         = useState(acta.placa ?? '');
@@ -273,7 +271,7 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h1 className="text-2xl font-bold text-foreground">Acta {acta.numero_acta}</h1>
-                                    <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${ESTADO_BADGE[estadoActa] ?? 'bg-muted text-muted-foreground'}`}>
+                                    <span className={`text-xs font-bold ${ESTADO_BADGE[estadoActa] ?? 'text-muted-foreground'}`}>
                                         {estadoActa === 'cerrada' ? 'Finalizada' : estadoActa === 'en_taller' ? 'Pendiente' : 'Cancelada'}
                                     </span>
                                 </div>
@@ -290,36 +288,22 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                                         <Download className="size-3.5" /> Descargar Excel
                                     </a>
                                 </Button>
-                                {!esFinalizada && (
-                                    <>
-                                        {!editando ? (
-                                            <Button type="button" size="sm" onClick={() => setEditando(true)}
-                                                className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                                                <Pencil className="size-3.5" /> Editar
-                                            </Button>
-                                        ) : (
-                                        <div className="grid gap-1">
-                                            <Label className="text-[10px] font-semibold text-muted-foreground">Estado del acta</Label>
-                                            <Select value={estadoActa} onValueChange={setEstadoActa}>
-                                                <SelectTrigger className="h-8 w-36 text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="en_taller">Pendiente</SelectItem>
-                                                    <SelectItem value="cerrada">Finalizada</SelectItem>
-                                                    {estadoActa === 'cancelada' && (
-                                                        <SelectItem value="cancelada" disabled>Cancelada (histórica)</SelectItem>
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        )}
-                                        <Button type="button" variant="outline" size="sm"
-                                            className="gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                            onClick={() => setConfirmEliminar(true)}>
-                                            <Trash2 className="size-3.5" /> Eliminar
-                                        </Button>
-                                    </>
+                                {!esFinalizada && editando && (
+                                    <div className="grid gap-1">
+                                        <Label className="text-[10px] font-semibold text-muted-foreground">Estado del acta</Label>
+                                        <Select value={estadoActa} onValueChange={setEstadoActa}>
+                                            <SelectTrigger className="h-8 w-36 text-xs">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="en_taller">Pendiente</SelectItem>
+                                                <SelectItem value="cerrada">Finalizada</SelectItem>
+                                                {estadoActa === 'cancelada' && (
+                                                    <SelectItem value="cancelada" disabled>Cancelada (histórica)</SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
                                 )}
                             </div>
                         </div>
@@ -395,44 +379,72 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
 
                     {/* Novedades */}
                     <SeccionCard title="Novedades Reportadas">
-                        {editando || esFinalizada ? (
-                            <NovedadesEditor
-                                novedades={novedades}
-                                readOnly={!editando}
-                                onActualizar={actualizarNovedad}
-                                onActualizarBooleano={actualizarBooleanoNovedad}
-                                onActualizarObservacion={actualizarObservacion}
-                                onAgregarEvidencia={agregarEvidencia}
-                                onQuitarEvidencia={quitarEvidencia}
-                                onVerEvidencia={setImagenAmpliada}
-                                evidenciaGeneral={editando ? (
+                        <NovedadesEditor
+                            novedades={novedades}
+                            readOnly={!editando}
+                            onActualizar={actualizarNovedad}
+                            onActualizarBooleano={actualizarBooleanoNovedad}
+                            onActualizarObservacion={actualizarObservacion}
+                            onAgregarEvidencia={agregarEvidencia}
+                            onQuitarEvidencia={quitarEvidencia}
+                            onVerEvidencia={setImagenAmpliada}
+                            evidenciaGeneral={editando ? (
+                                <div className="grid gap-2">
+                                    {(acta.evidencias?.length ?? 0) > 0 && (
+                                        <>
+                                            <p className="text-xs font-semibold text-foreground">Fotos guardadas</p>
+                                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                                                {acta.evidencias!.map(ev => (
+                                                    <div key={ev.id} className="relative group">
+                                                        <img
+                                                            src={ev.url}
+                                                            alt={ev.etiqueta ?? 'Evidencia'}
+                                                            className="h-28 w-full cursor-pointer rounded-xl border border-sidebar-border/70 object-cover shadow-sm"
+                                                            onClick={() => setImagenAmpliada(ev.url)}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (window.confirm('¿Desea eliminar esta fotografía? Esta acción no se puede deshacer.')) {
+                                                                    router.delete(route('flota.actas-taller.evidencias.destroy', { actasTaller: acta.id, evidencia: ev.id }), {
+                                                                        preserveScroll: true,
+                                                                    });
+                                                                }
+                                                            }}
+                                                            className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow hover:bg-red-600"
+                                                            aria-label="Eliminar foto"
+                                                        >
+                                                            <X className="h-3 w-3" />
+                                                        </button>
+                                                        {ev.etiqueta && <p className="mt-1 text-center text-[10px] text-muted-foreground">{ev.etiqueta}</p>}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
                                     <EvidenciaUploader
                                         files={evidenciasGenerales}
                                         onChange={setEvidenciasGenerales}
+                                        onPreview={setImagenAmpliada}
                                         label="Agregar más fotos generales"
                                     />
-                                ) : (acta.evidencias?.length ?? 0) > 0 ? (
-                                    <div className="grid gap-2">
-                                        <p className="text-xs font-semibold text-foreground">Fotos generales del acta</p>
-                                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                                            {acta.evidencias!.map(ev => (
-                                                <button key={ev.id} type="button" onClick={() => setImagenAmpliada(ev.url)}>
-                                                    <img src={ev.url} alt={ev.etiqueta ?? 'Evidencia'}
-                                                        className="h-28 w-full rounded-xl border border-sidebar-border/70 object-cover shadow-sm" />
-                                                    {ev.etiqueta && <p className="mt-1 text-center text-[10px] text-muted-foreground">{ev.etiqueta}</p>}
-                                                </button>
-                                            ))}
-                                        </div>
+                                </div>
+                            ) : (acta.evidencias?.length ?? 0) > 0 ? (
+                                <div className="grid gap-2">
+                                    <p className="text-xs font-semibold text-foreground">Fotos generales del acta</p>
+                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                                        {acta.evidencias!.map(ev => (
+                                            <button key={ev.id} type="button" onClick={() => setImagenAmpliada(ev.url)}>
+                                                <img src={ev.url} alt={ev.etiqueta ?? 'Evidencia'}
+                                                    className="h-28 w-full cursor-pointer rounded-xl border border-sidebar-border/70 object-cover shadow-sm" />
+                                                {ev.etiqueta && <p className="mt-1 text-center text-[10px] text-muted-foreground">{ev.etiqueta}</p>}
+                                            </button>
+                                        ))}
                                     </div>
-                                ) : undefined}
-                                errors={errors}
-                            />
-                        ) : (
-                            <NovedadesTabla
-                                novedades={novedades.map((n) => ({ ...n, evidencias: n.evidenciasGuardadas }))}
-                                onVerEvidencia={setImagenAmpliada}
-                            />
-                        )}
+                                </div>
+                            ) : undefined}
+                            errors={errors}
+                        />
                     </SeccionCard>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -457,22 +469,6 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
             </form>
             <ImageLightbox src={imagenAmpliada} onClose={() => setImagenAmpliada(null)} />
 
-            {/* Modal eliminar */}
-            {confirmEliminar && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-                    <div className="w-full max-w-sm rounded-xl border border-sidebar-border/70 bg-popover p-6 shadow-md dark:border-sidebar-border">
-                        <p className="text-sm font-semibold text-foreground">¿Eliminar el acta {acta.numero_acta}?</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Esta acción no se puede deshacer.</p>
-                        <div className="mt-4 flex justify-end gap-2">
-                            <Button variant="outline" size="sm" onClick={() => setConfirmEliminar(false)}>Cancelar</Button>
-                            <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white"
-                                onClick={() => router.delete(route('flota.actas-taller.destroy', acta.id))}>
-                                Eliminar
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </AppLayout>
     );
 }

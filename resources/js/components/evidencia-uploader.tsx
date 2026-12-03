@@ -20,11 +20,13 @@ export function EvidenciaUploader({
     onChange,
     error,
     label = 'Evidencia fotográfica',
+    onPreview,
 }: {
     files: PickedFile[];
     onChange: (files: PickedFile[]) => void;
     error?: string;
     label?: string;
+    onPreview?: (src: string) => void;
 }) {
     const inputId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -41,6 +43,7 @@ export function EvidenciaUploader({
     };
 
     const removeFile = (index: number) => {
+        if (!window.confirm('¿Desea quitar esta fotografía?')) return;
         onChange(files.filter((_, i) => i !== index));
     };
 
@@ -52,7 +55,12 @@ export function EvidenciaUploader({
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
                 {files.map((item, index) => (
                     <div key={index} className="group relative">
-                        <img src={item.preview} alt={`Evidencia ${index + 1}`} className="h-20 w-full rounded-lg border border-sky-300 object-cover dark:border-sky-500/40" />
+                        <img
+                            src={item.preview}
+                            alt={`Evidencia ${index + 1}`}
+                            className="h-20 w-full cursor-pointer rounded-lg border border-sky-300 object-cover dark:border-sky-500/40"
+                            onClick={() => onPreview?.(item.preview)}
+                        />
                         <button
                             type="button"
                             onClick={() => removeFile(index)}

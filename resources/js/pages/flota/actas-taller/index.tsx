@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { BarChart3, CheckCircle2, ClipboardList, Eye, FileSpreadsheet, FileText, Plus, Trash2, X, XCircle } from 'lucide-react';
+import { BarChart3, CheckCircle2, ClipboardList, Eye, FileSpreadsheet, FileText, Pencil, Plus, Trash2, X, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -46,15 +46,15 @@ interface Props {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const ESTADO_BADGE: Record<string, string> = {
-    en_taller:  'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-    cerrada:    'bg-green-700 text-white',
-    cancelada:  'bg-muted text-muted-foreground',
+const ESTADO_COLOR: Record<string, string> = {
+    en_taller: 'text-red-600 font-semibold',
+    cerrada:   'text-green-600 font-semibold',
+    cancelada: 'text-muted-foreground',
 };
 
 function BadgeEstado({ estado, label }: { estado: string; label: string }) {
     return (
-        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${ESTADO_BADGE[estado] ?? 'bg-muted text-muted-foreground'}`}>
+        <span className={`text-[11px] ${ESTADO_COLOR[estado] ?? 'text-muted-foreground'}`}>
             {label}
         </span>
     );
@@ -241,19 +241,19 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                 )}
                                 {actas.data.map(acta => (
                                     <TableRow key={acta.id} className="hover:bg-muted/50 transition-colors">
-                                        <TableCell className="text-xs font-mono font-bold text-green-700 dark:text-green-400">
+                                        <TableCell className="text-xs font-mono font-bold text-foreground">
                                             {acta.numero_acta}
                                         </TableCell>
                                         <TableCell className="text-xs font-mono font-semibold text-foreground">
                                             {acta.placa}
                                         </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">
+                                        <TableCell className="text-xs text-foreground max-w-[120px] truncate">
                                             {acta.taller ?? '—'}
                                         </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                                        <TableCell className="text-xs text-foreground whitespace-nowrap">
                                             {acta.fecha_entrega ?? '—'}
                                         </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                                        <TableCell className="text-xs text-foreground whitespace-nowrap">
                                             {acta.fecha_cierre ?? '—'}
                                         </TableCell>
                                         <TableCell>
@@ -261,9 +261,16 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
+                                                {['en_taller', 'cerrada'].includes(acta.estado_acta) && (
+                                                    <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
+                                                        <Link href={route('flota.actas-taller.show', { actasTaller: acta.id, editar: true })}>
+                                                            <Pencil className="size-4 text-green-600 hover:text-green-700 transition-colors" />
+                                                        </Link>
+                                                    </Button>
+                                                )}
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
                                                     <Link href={route('flota.actas-taller.show', acta.id)}>
-                                                        <Eye className="size-4 text-muted-foreground hover:text-green-700" />
+                                                        <Eye className="size-4 text-blue-500 hover:text-blue-600" />
                                                     </Link>
                                                 </Button>
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
@@ -273,7 +280,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                                 </Button>
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
                                                     <a href={route('flota.actas-taller.exportar-acta-excel', acta.id)} aria-label={`Descargar Excel ${acta.numero_acta}`}>
-                                                        <FileSpreadsheet className="size-4 text-muted-foreground hover:text-green-700" />
+                                                        <FileSpreadsheet className="size-4 text-green-600 hover:text-green-700" />
                                                     </a>
                                                 </Button>
                                                 {confirmId === acta.id ? (
@@ -294,7 +301,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                                 ) : (
                                                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0"
                                                         onClick={() => setConfirmId(acta.id)}>
-                                                        <Trash2 className="size-4 text-muted-foreground/60 hover:text-red-500 transition-colors" />
+                                                        <Trash2 className="size-4 text-red-500 hover:text-red-600 transition-colors" />
                                                     </Button>
                                                 )}
                                             </div>

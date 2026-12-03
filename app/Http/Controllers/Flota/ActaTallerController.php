@@ -437,7 +437,7 @@ class ActaTallerController extends Controller
 
     // ── show ──────────────────────────────────────────────────────────────────
 
-    public function show(ActaTaller $actasTaller): Response
+    public function show(Request $request, ActaTaller $actasTaller): Response
     {
         $centro = $this->centroDelActa($actasTaller);
         $actasTaller->load(['novedades.evidencias', 'evidencias', 'colaborador']);
@@ -448,6 +448,11 @@ class ActaTallerController extends Controller
             'vehiculos' => $this->placasPorCentro($centro),
             'centro' => $centro,
             'acta_creada' => (bool) session('acta_creada', false),
+            'editar' => $request->boolean('editar')
+                && in_array($actasTaller->estado_acta, [
+                    ActaTaller::ESTADO_EN_TALLER,
+                    ActaTaller::ESTADO_CERRADA,
+                ], true),
         ]);
     }
 
@@ -456,11 +461,6 @@ class ActaTallerController extends Controller
     public function update(Request $request, ActaTaller $actasTaller): RedirectResponse
     {
         $centro = $this->centroDelActa($actasTaller);
-        abort_if(
-            $actasTaller->estado_acta === ActaTaller::ESTADO_CERRADA,
-            403,
-            'No se pueden editar actas finalizadas.'
-        );
 
         $this->generarTitulosNovedades($request);
         $data = $request->validate([
@@ -714,6 +714,17 @@ class ActaTallerController extends Controller
 
         return to_route('flota.actas-taller.index', ['centro' => $centro])
             ->with('status', 'Acta eliminada.');
+    }
+
+    // ── destroyEvidencia ──────────────────────────────────────────────────────
+
+    public function destroyEvidencia(ActaTaller $actasTaller, int $evidencia): RedirectResponse
+    {
+        $ev = $actasTaller->evidencias()->findOrFail($evidencia);
+        Storage::disk('public')->delete($ev->path);
+        $ev->delete();
+
+        return back()->with('status', 'Fotografía eliminada.');
     }
 
     // ── dashboard ─────────────────────────────────────────────────────────────
