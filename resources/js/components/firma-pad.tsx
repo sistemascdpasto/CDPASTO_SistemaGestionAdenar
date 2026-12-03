@@ -13,10 +13,11 @@ interface FirmaPadProps {
     label?: string;
     fileName?: string;
     helpText?: string;
+    canvasClassName?: string;
 }
 
 export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function FirmaPad(
-    { label = 'Firma (opcional)', fileName = 'firma.png', helpText = 'Dibuja tu firma aquí.' },
+    { label = 'Firma (opcional)', fileName = 'firma.png', helpText = 'Dibuja tu firma aquí.', canvasClassName = '' },
     ref,
 ) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -101,25 +102,27 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
 
     return (
         <div className="grid gap-2">
-            <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-foreground">{label}</Label>
-                {hasSignature && (
-                    <Button type="button" variant="ghost" size="sm" onClick={limpiar}>
-                        Limpiar
-                    </Button>
-                )}
-            </div>
+            {(label || hasSignature) && (
+                <div className="flex items-center justify-between">
+                    {label && <Label className="text-xs font-medium text-foreground">{label}</Label>}
+                    {hasSignature && (
+                        <Button type="button" variant="ghost" size="sm" onClick={limpiar}>
+                            Limpiar
+                        </Button>
+                    )}
+                </div>
+            )}
             <canvas
                 ref={canvasRef}
                 width={400}
                 height={150}
-                className="touch-none rounded-md border border-input bg-white"
+                className={`touch-none rounded-md border border-input bg-white ${canvasClassName}`}
                 onPointerDown={start}
                 onPointerMove={move}
                 onPointerUp={end}
                 onPointerLeave={end}
             />
-            <p className="text-muted-foreground text-xs">{helpText}</p>
+            {helpText && <p className="text-muted-foreground text-xs">{helpText}</p>}
         </div>
     );
 });

@@ -105,8 +105,8 @@ class ActaTaller extends Model
     public function getEstadoLabelAttribute(): string
     {
         return match ($this->estado_acta) {
-            self::ESTADO_EN_TALLER => 'En taller',
-            self::ESTADO_CERRADA   => 'Cerrada',
+            self::ESTADO_EN_TALLER => 'Pendiente',
+            self::ESTADO_CERRADA   => 'Finalizada',
             self::ESTADO_CANCELADA => 'Cancelada',
             default                => $this->estado_acta,
         };

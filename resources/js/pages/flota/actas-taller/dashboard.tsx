@@ -5,8 +5,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import {
-    AlertTriangle, BarChart3, CalendarDays, CheckCircle2, Clock,
-    ClipboardList, Plus, Timer, Truck, Trophy, Wrench, XCircle,
+    CalendarDays, ClipboardList, Timer, Trophy, Truck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -20,6 +19,33 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const COLORS = ['#15803d', '#0891b2', '#d97706', '#dc2626', '#7c3aed', '#db2777'];
 type Centro = 'UD' | 'UC';
+
+function formatoMes(mes: string): string {
+    const [anio, numeroMes] = mes.split('-').map(Number);
+    return new Intl.DateTimeFormat('es-CO', { month: 'short', year: 'numeric' })
+        .format(new Date(anio, numeroMes - 1, 1));
+}
+
+interface DashboardKpis {
+    vehiculos_en_taller: number;
+    actas_creadas: number;
+    actas_finalizadas: number;
+    pct_cumplimiento: number;
+    tiempo_promedio: number;
+    taller_mejor: { taller: string; promedio: number } | null;
+}
+
+interface VehiculoActas {
+    placa: string;
+    total: number;
+    actas: {
+        id: number;
+        numero_acta: string;
+        fecha_entrega: string | null;
+        motivo_ingreso: string | null;
+    }[];
+    conductores: string[];
+}
 
 function KpiCard({ label, value, sub, icon: Icon, color }: {
     label: string; value: string | number; sub?: string; icon: React.ElementType; color: string;
@@ -38,19 +64,41 @@ function KpiCard({ label, value, sub, icon: Icon, color }: {
     );
 }
 
-export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedades_por_tipo, vehiculos_mas_novedades, filters }: {
-    kpis: Record<string, unknown>; novedades_por_mes: Record<string, unknown>[]; novedades_por_tipo: Record<string, unknown>[]; vehiculos_mas_novedades: Record<string, unknown>[];
-    filters: { desde: string; hasta: string; centro: Centro };
+export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_estado, vehiculos_mas_actas, vehiculos, filters }: {
+    kpis: DashboardKpis;
+    actas_por_mes: { mes: string; total: number }[];
+    actas_por_estado: { estado: string; total: number }[];
+    vehiculos_mas_actas: VehiculoActas[];
+    vehiculos: string[];
+    filters: { desde: string; hasta: string; centro: Centro; placa?: string };
 }) {
     const [desde, setDesde] = useState(filters.desde);
     const [hasta, setHasta] = useState(filters.hasta);
+    const [placa, setPlaca] = useState(filters.placa ?? '');
+    const mismoMes = desde.slice(0, 7) === hasta.slice(0, 7);
+    const periodo = mismoMes
+        ? new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric' }).format(new Date(`${desde}T12:00:00`))
+        : `${desde} — ${hasta}`;
 
-    const aplicar = () => router.get(route('flota.actas-taller.dashboard'), { desde, hasta, centro: filters.centro }, { preserveState: true });
-    const cambiarCentro = (centro: Centro) => router.get(
+    const aplicar = () => router.get(
         route('flota.actas-taller.dashboard'),
-        { desde, hasta, centro },
-        { preserveState: true, replace: true },
+        { desde, hasta, placa, centro: filters.centro },
+        { preserveState: true },
     );
+    const cambiarCentro = (centro: Centro) => {
+        setPlaca('');
+        router.get(
+            route('flota.actas-taller.dashboard'),
+            { desde, hasta, placa: '', centro },
+            { preserveState: true, replace: true },
+        );
+    };
+    const indicadores = [
+        { label: 'Vehículos a taller', value: kpis.vehiculos_en_taller, color: '#15803d' },
+        { label: 'Actas creadas', value: kpis.actas_creadas, color: '#0891b2' },
+        { label: 'Actas finalizadas', value: kpis.actas_finalizadas, color: '#15803d' },
+        { label: '% Cumplimiento', value: `${kpis.pct_cumplimiento}%`, color: kpis.pct_cumplimiento >= 80 ? '#15803d' : '#d97706' },
+    ];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -61,7 +109,7 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                 <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
-                            Dashboard — Novedades a Taller
+                            Dashboard — Actas de Taller
                         </h1>
                         <p className="mt-0.5 text-sm text-muted-foreground">
                             Resumen e indicadores de gestión
@@ -73,11 +121,16 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                                 <ClipboardList className="size-4" /> Actas
                             </Link>
                         </Button>
-                        <Button size="sm" asChild className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                            <Link href={route('flota.actas-taller.create', { centro: filters.centro })}>
-                                <Plus className="size-4" /> Nueva Acta
-                            </Link>
-                        </Button>
+                    </div>
+                    <div className="mt-5 grid w-full grid-cols-2 gap-x-4 gap-y-3 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border sm:grid-cols-4">
+                        {indicadores.map(indicador => (
+                            <div key={indicador.label} className="flex min-w-0 flex-col gap-1">
+                                <p className="truncate text-[10px] font-semibold text-muted-foreground">{indicador.label}</p>
+                                <p className="text-xl font-extrabold tabular-nums leading-none" style={{ color: indicador.color }}>
+                                    {indicador.value}
+                                </p>
+                            </div>
+                        ))}
                     </div>
                 </div>
 
@@ -104,6 +157,17 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                             </div>
                         </div>
                         <div className="grid gap-1">
+                            <Label className="text-[10px] font-semibold text-muted-foreground">Placa</Label>
+                            <select
+                                value={placa}
+                                onChange={event => setPlaca(event.target.value)}
+                                className="h-8 w-36 rounded-lg border border-sidebar-border/70 bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring dark:border-sidebar-border"
+                            >
+                                <option value="">Todas las placas</option>
+                                {vehiculos.map(vehiculo => <option key={vehiculo} value={vehiculo}>{vehiculo}</option>)}
+                            </select>
+                        </div>
+                        <div className="grid gap-1">
                             <Label className="text-[10px] font-semibold text-muted-foreground">Desde</Label>
                             <Input type="date" value={desde} className="h-8 text-xs w-36" onChange={e => setDesde(e.target.value)} />
                         </div>
@@ -117,75 +181,73 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                     </div>
                 </div>
 
-                {/* KPI cards — 2 cols móvil / 3 tablet / 6 desktop */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                    <KpiCard label="Vehículos a taller" value={kpis.vehiculos_enviados} sub="Este período" icon={Truck} color="#15803d" />
-                    <KpiCard label="Actas creadas"      value={kpis.actas_creadas}      sub="Este período" icon={ClipboardList} color="#0891b2" />
-                    <KpiCard label="Novedades"           value={kpis.total_novedades}    sub="Reportadas"   icon={AlertTriangle} color="#d97706" />
-                    <KpiCard label="Solucionadas"        value={kpis.solucionadas}       sub="Este período" icon={CheckCircle2} color="#15803d" />
-                    <KpiCard label="Pendientes"          value={kpis.pendientes}         sub="Sin resolver" icon={XCircle}      color={kpis.pendientes > 0 ? '#dc2626' : '#15803d'} />
-                    <KpiCard label="% Cumplimiento"      value={`${kpis.pct_cumplimiento}%`} sub={`${kpis.solucionadas} de ${kpis.total_novedades} solucionadas`} icon={BarChart3} color={kpis.pct_cumplimiento >= 80 ? '#15803d' : '#d97706'} />
-                </div>
-
-                {/* Segunda fila de KPIs */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <KpiCard label="Tiempo prom. solución" value={`${kpis.tiempo_promedio} días`} sub="Rápido: 0–2 días"     icon={Timer}  color="#15803d" />
-                    <KpiCard label="Actas cerradas"        value={kpis.actas_cerradas}             sub={`${kpis.actas_creadas} creadas`} icon={CheckCircle2} color="#0891b2" />
-                    <KpiCard label="Novedades vencidas"    value={kpis.vencidas}                   sub="Requieren atención"  icon={Clock}  color={kpis.vencidas > 0 ? '#dc2626' : '#15803d'} />
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-4 shared-card">
-                        <p className="text-[10px] font-semibold text-muted-foreground mb-1">Taller con mejor tiempo</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <KpiCard label="Tiempo promedio de solución" value={`${kpis.tiempo_promedio} días`} sub="Según actas finalizadas" icon={Timer} color="#15803d" />
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-4 shadow-sm dark:border-sidebar-border shared-card">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-[10px] font-semibold text-muted-foreground">
+                                {kpis.taller_mejor?.taller ?? 'Taller con menor tiempo'}
+                            </p>
+                            <Trophy className="size-4 shrink-0 text-amber-500" />
+                        </div>
                         {kpis.taller_mejor ? (
                             <>
-                                <div className="flex items-center gap-1.5">
-                                    <Trophy className="size-4 text-amber-500" />
-                                    <p className="text-sm font-bold text-foreground truncate">{kpis.taller_mejor.taller}</p>
-                                </div>
-                                <p className="text-[10px] text-muted-foreground mt-0.5">{kpis.taller_mejor.promedio} días promedio</p>
+                                <p className="mt-1 text-xl font-extrabold tabular-nums leading-none text-foreground">
+                                    {kpis.taller_mejor.promedio} días
+                                </p>
+                                <p className="mt-1 text-[10px] text-muted-foreground">Menor tiempo promedio de finalización</p>
                             </>
                         ) : (
-                            <p className="text-sm text-muted-foreground">Sin datos</p>
+                            <p className="mt-1 text-sm text-muted-foreground">Sin datos de actas finalizadas</p>
                         )}
                     </div>
                 </div>
 
-                {/* Gráficas */}
                 <div className="grid gap-5 lg:grid-cols-2">
-
-                    {/* Novedades por mes */}
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5 shared-card">
-                        <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground"><CalendarDays className="size-4" /> Novedades por mes</p>
-                        {novedades_por_mes.length > 0 ? (
-                            <ResponsiveContainer width="100%" height={200}>
-                                <BarChart data={novedades_por_mes} margin={{ top: 0, right: 0, bottom: 0, left: -20 }}>
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
+                        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                    <CalendarDays className="size-4" /> Actas creadas por mes
+                                </p>
+                                <p className="mt-0.5 text-[11px] capitalize text-muted-foreground">
+                                    {periodo}{placa ? ` · Placa ${placa}` : ''}
+                                </p>
+                            </div>
+                            <span className="text-xs text-muted-foreground">{kpis.actas_creadas} actas</span>
+                        </div>
+                        {actas_por_mes.length > 0 ? (
+                            <ResponsiveContainer width="100%" height={220}>
+                                <BarChart data={actas_por_mes} margin={{ top: 0, right: 8, bottom: 0, left: -20 }}>
                                     <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                                    <XAxis dataKey="mes" tick={{ fontSize: 10, fill: '#9ca3af' }} />
-                                    <YAxis tick={{ fontSize: 10, fill: '#9ca3af' }} />
+                                    <XAxis dataKey="mes" tickFormatter={formatoMes} tick={{ fontSize: 10, fill: '#9ca3af' }} />
+                                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} />
                                     <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
-                                    <Bar dataKey="total" fill="#15803d" radius={[4, 4, 0, 0]} name="Novedades" />
+                                    <Bar dataKey="total" fill="#15803d" radius={[4, 4, 0, 0]} name="Actas" />
                                 </BarChart>
                             </ResponsiveContainer>
-                        ) : <p className="text-sm text-center text-muted-foreground py-8">Sin datos</p>}
+                        ) : <p className="py-8 text-center text-sm text-muted-foreground">Sin datos</p>}
                     </div>
 
-                    {/* Novedades por tipo */}
-                    <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border p-5 shared-card">
-                        <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground"><Wrench className="size-4" /> Novedades por tipo</p>
-                        {novedades_por_tipo.length > 0 ? (
+                    {/* Actas por estado */}
+                    <div className="rounded-xl border border-sidebar-border/70 bg-card p-5 shadow-sm dark:border-sidebar-border shared-card">
+                        <p className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-foreground"><ClipboardList className="size-4" /> Actas por estado</p>
+                        {actas_por_estado.length > 0 ? (
                             <div className="flex items-center gap-4">
                                 <ResponsiveContainer width="50%" height={200}>
                                     <PieChart>
-                                        <Pie data={novedades_por_tipo} dataKey="total" nameKey="categoria" cx="50%" cy="50%" outerRadius={80}>
-                                            {novedades_por_tipo.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                                        <Pie data={actas_por_estado} dataKey="total" nameKey="estado" cx="50%" cy="50%" outerRadius={80}>
+                                            {actas_por_estado.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                                         </Pie>
                                         <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} formatter={(v: unknown, n: unknown) => [`${v}`, n]} />
                                     </PieChart>
                                 </ResponsiveContainer>
                                 <div className="flex-1 space-y-1.5">
-                                    {novedades_por_tipo.slice(0, 6).map((item, i) => (
+                                    {actas_por_estado.map((item, i) => (
                                         <div key={i} className="flex items-center justify-between gap-2">
                                             <div className="flex items-center gap-1.5">
                                                 <div className="size-2.5 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />
-                                                <p className="text-[11px] text-muted-foreground truncate max-w-[100px]">{item.categoria}</p>
+                                                <p className="text-[11px] text-muted-foreground truncate max-w-[100px]">{item.estado}</p>
                                             </div>
                                             <p className="text-[11px] font-bold text-foreground">{item.total}</p>
                                         </div>
@@ -196,27 +258,52 @@ export default function ActasTallerDashboard({ kpis, novedades_por_mes, novedade
                     </div>
                 </div>
 
-                {/* Vehículos con más novedades */}
-                {vehiculos_mas_novedades.length > 0 && (
+                {/* Vehículos con más actas */}
+                {vehiculos_mas_actas.length > 0 && (
                     <div className="rounded-xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
                         <div className="border-b border-sidebar-border/70 px-5 py-3 dark:border-sidebar-border">
-                            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Truck className="size-4" /> Vehículos con más novedades</p>
+                            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Truck className="size-4" /> Vehículos con más actas</p>
                         </div>
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-sidebar-border/70 bg-muted dark:border-sidebar-border dark:bg-muted">
-                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">#</th>
                                         <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Placa</th>
-                                        <th className="px-5 py-2.5 text-right text-[11px] font-semibold text-green-700 dark:text-green-400">Novedades</th>
+                                        <th className="px-5 py-2.5 text-right text-[11px] font-semibold text-green-700 dark:text-green-400">Actas</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Fechas de ingreso</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Motivos</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Conductores del período</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
-                                    {vehiculos_mas_novedades.map((v, i) => (
-                                        <tr key={i} className="hover:bg-muted/60/30">
-                                            <td className="px-5 py-2 text-xs text-muted-foreground">{i + 1}</td>
-                                            <td className="px-5 py-2 font-mono font-bold text-green-700 dark:text-green-400">{v.placa}</td>
-                                            <td className="px-5 py-2 text-right tabular-nums font-semibold text-foreground">{v.total}</td>
+                                    {vehiculos_mas_actas.map(v => (
+                                        <tr key={v.placa} className="align-top hover:bg-muted/30">
+                                            <td className="px-5 py-3 font-mono font-bold text-green-700 dark:text-green-400">{v.placa}</td>
+                                            <td className="px-5 py-3 text-right tabular-nums font-semibold text-foreground">{v.total}</td>
+                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                                <div className="space-y-2">
+                                                    {v.actas.map(acta => (
+                                                        <div key={acta.id}>
+                                                            <p>{acta.fecha_entrega ?? '—'}</p>
+                                                            <p className="text-[10px]">{acta.numero_acta}</p>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                                <div className="space-y-2">
+                                                    {v.actas.map(acta => (
+                                                        <p key={acta.id}>{acta.motivo_ingreso || '—'}</p>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                                {v.conductores.length > 0
+                                                    ? <div className="flex flex-wrap gap-1.5">{v.conductores.map(conductor => (
+                                                        <span key={conductor} className="rounded-full bg-muted px-2 py-1">{conductor}</span>
+                                                    ))}</div>
+                                                    : 'Sin conductores registrados para este período.'}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

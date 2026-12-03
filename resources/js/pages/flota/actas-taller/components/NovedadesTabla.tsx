@@ -1,21 +1,13 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, FileSpreadsheet, FileText } from 'lucide-react';
+
+function esImagenEvidencia(url: string): boolean {
+    return /\.(jpe?g|png|gif|webp|bmp)(?:[?#].*)?$/i.test(url);
+}
 
 const BADGE_PRIORIDAD: Record<string, string> = {
     alta:  'bg-red-500 text-white',
     media: 'bg-amber-500 text-white',
     baja:  'bg-blue-500 text-white',
-};
-
-const BADGE_ESTADO: Record<string, string> = {
-    pendiente:   'bg-amber-100 text-amber-700',
-    en_revision: 'bg-blue-100 text-blue-700',
-    solucionado: 'bg-green-700 text-white',
-};
-
-const ESTADO_LABEL: Record<string, string> = {
-    pendiente:   'Pendiente',
-    en_revision: 'En revisión',
-    solucionado: 'Solucionado',
 };
 
 export interface NovedadRow {
@@ -25,19 +17,19 @@ export interface NovedadRow {
     lugar_intervencion?: string | null;
     sistemas_requieren_intervencion?: string | null;
     prioridad: string;
-    estado: string;
     fecha_reporte?: string | null;
     fecha_solucion?: string | null;
     observacion_solucion?: string | null;
     sustitucion_componentes?: boolean | null;
+    sustitucion_componentes_detalle?: string | null;
     ajustes_calibraciones?: boolean | null;
+    ajustes_calibraciones_detalle?: string | null;
     prueba_funcionamiento?: boolean | null;
-    evidencias?: { id: number; url: string; etiqueta?: string }[];
+    prueba_funcionamiento_detalle?: string | null;
+    evidencias?: { id: number; url: string; etiqueta?: string; nombre?: string }[];
 }
 
 export default function NovedadesTabla({ novedades, onVerEvidencia }: { novedades: NovedadRow[]; onVerEvidencia?: (url: string) => void }) {
-    if (!novedades.length) return null;
-
     return (
         <div className="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border">
             <table className="w-full border-collapse text-sm">
@@ -46,12 +38,17 @@ export default function NovedadesTabla({ novedades, onVerEvidencia }: { novedade
                         <th className="w-10 border-b border-r border-sidebar-border/70 px-3 py-2.5 text-center text-[11px] font-semibold text-green-700 dark:border-sidebar-border dark:text-green-400">#</th>
                         <th className="border-b border-r border-sidebar-border/70 px-3 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:border-sidebar-border dark:text-green-400">Novedad</th>
                         <th className="w-28 border-b border-r border-sidebar-border/70 px-3 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:border-sidebar-border dark:text-green-400">Prioridad</th>
-                        <th className="w-32 border-b border-r border-sidebar-border/70 px-3 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:border-sidebar-border dark:text-green-400">Estado</th>
                         <th className="w-32 border-b border-sidebar-border/70 px-3 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:border-sidebar-border dark:text-green-400">Reporte</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {novedades.map((nov, i) => (
+                    {novedades.length === 0 ? (
+                        <tr>
+                            <td colSpan={4} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                                Sin novedades registradas.
+                            </td>
+                        </tr>
+                    ) : novedades.map((nov, i) => (
                         <tr key={i} className="align-top [&:not(:last-child)]:border-b [&:not(:last-child)]:border-sidebar-border/70 dark:[&:not(:last-child)]:border-sidebar-border">
 
                             <td className="border-r border-sidebar-border/70 px-3 py-3 text-center align-middle dark:border-sidebar-border">
@@ -86,27 +83,41 @@ export default function NovedadesTabla({ novedades, onVerEvidencia }: { novedade
                                         {nov.sustitucion_componentes !== null && nov.sustitucion_componentes !== undefined && (
                                             <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
                                                 Sustitución: {nov.sustitucion_componentes ? 'Sí' : 'No'}
+                                                {nov.sustitucion_componentes && nov.sustitucion_componentes_detalle && ` — ${nov.sustitucion_componentes_detalle}`}
                                             </span>
                                         )}
                                         {nov.ajustes_calibraciones !== null && nov.ajustes_calibraciones !== undefined && (
                                             <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
                                                 Ajustes/calibración: {nov.ajustes_calibraciones ? 'Sí' : 'No'}
+                                                {nov.ajustes_calibraciones && nov.ajustes_calibraciones_detalle && ` — ${nov.ajustes_calibraciones_detalle}`}
                                             </span>
                                         )}
                                         {nov.prueba_funcionamiento !== null && nov.prueba_funcionamiento !== undefined && (
                                             <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
                                                 Prueba: {nov.prueba_funcionamiento ? 'Sí' : 'No'}
+                                                {nov.prueba_funcionamiento && nov.prueba_funcionamiento_detalle && ` — ${nov.prueba_funcionamiento_detalle}`}
                                             </span>
                                         )}
                                     </div>
                                 )}
                                 {nov.evidencias && nov.evidencias.length > 0 && (
                                     <div className="mt-1.5 flex flex-wrap gap-1">
-                                        {nov.evidencias.map((ev) => (
-                                            <button key={ev.id} type="button" onClick={() => onVerEvidencia?.(ev.url)}>
-                                                <img src={ev.url} alt={ev.etiqueta || 'Evidencia'} className="h-10 w-10 rounded object-cover" />
-                                            </button>
-                                        ))}
+                                        {nov.evidencias.map((ev) => {
+                                            const nombre = ev.nombre ?? ev.url.split('/').pop() ?? 'Archivo';
+                                            return esImagenEvidencia(ev.url) ? (
+                                                <button key={ev.id} type="button" onClick={() => onVerEvidencia?.(ev.url)}>
+                                                    <img src={ev.url} alt={ev.etiqueta || nombre} className="h-10 w-10 rounded object-cover" />
+                                                </button>
+                                            ) : (
+                                                <a key={ev.id} href={ev.url} target="_blank" rel="noopener noreferrer"
+                                                    className="inline-flex max-w-full items-center gap-1 rounded border border-sidebar-border/70 px-2 py-1 text-[10px] text-foreground hover:bg-muted">
+                                                    {nombre.toLowerCase().endsWith('.pdf')
+                                                        ? <FileText className="size-3.5 shrink-0 text-red-500" />
+                                                        : <FileSpreadsheet className="size-3.5 shrink-0 text-emerald-600" />}
+                                                    <span className="max-w-40 truncate" title={nombre}>{nombre}</span>
+                                                </a>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </td>
@@ -114,13 +125,6 @@ export default function NovedadesTabla({ novedades, onVerEvidencia }: { novedade
                             <td className="border-r border-sidebar-border/70 px-3 py-3 align-middle dark:border-sidebar-border">
                                 <span className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${BADGE_PRIORIDAD[nov.prioridad] ?? 'bg-muted text-muted-foreground'}`}>
                                     {nov.prioridad?.toUpperCase()}
-                                </span>
-                            </td>
-
-                            <td className="border-r border-sidebar-border/70 px-3 py-3 align-middle dark:border-sidebar-border">
-                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold ${BADGE_ESTADO[nov.estado] ?? 'bg-muted text-muted-foreground'}`}>
-                                    {nov.estado === 'solucionado' && <CheckCircle2 className="size-2.5" />}
-                                    {ESTADO_LABEL[nov.estado] ?? nov.estado}
                                 </span>
                             </td>
 

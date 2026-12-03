@@ -410,12 +410,7 @@ class ModulacionController extends Controller
 
     private function responsableDeRuta(ModulacionItem $item): string
     {
-        $responsable = collect(is_array($item->tripulacion) ? $item->tripulacion : [])->first(
-            fn ($miembro) => is_array($miembro)
-                && str_contains(mb_strtoupper(trim((string) ($miembro['cargo'] ?? ''))), 'RESPONSABLE DE REPARTO')
-        );
-
-        return trim((string) ($responsable['nombres'] ?? ''));
+        return trim((string) ($item->responsableDeReparto()['nombres'] ?? ''));
     }
 
     /** Valores únicos y no vacíos de un campo de los viajes, separados por coma. */

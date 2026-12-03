@@ -6,17 +6,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CheckCircle2, Download, LoaderCircle, Pencil, Trash2, X, XCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import NovedadesEditor, {
-    type CampoNovedadBooleano,
-    type CampoNovedadTexto,
-    type NovedadLocal,
-} from './components/NovedadesEditor';
+import { Head, Link, router } from '@inertiajs/react';
+import { Download, LoaderCircle, Pencil, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import NovedadesEditor, { type CampoNovedadBooleano, type CampoNovedadTexto, type NovedadLocal } from './components/NovedadesEditor';
 import NovedadesTabla from './components/NovedadesTabla';
-import SeccionFirmas from './components/SeccionFirmas';
-import { type FirmaPadHandle } from '@/components/firma-pad';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -33,15 +27,6 @@ const ESTADO_BADGE: Record<string, string> = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function Fila({ label, value }: { label: string; value: React.ReactNode }) {
-    return (
-        <div className="grid gap-0.5">
-            <p className="text-[10px] font-medium text-muted-foreground">{label}</p>
-            <p className="text-sm font-medium text-foreground">{value ?? '—'}</p>
-        </div>
-    );
-}
-
 function Campo({ label, required, error, children }: {
     label: string; required?: boolean; error?: string; children: React.ReactNode;
 }) {
@@ -53,6 +38,14 @@ function Campo({ label, required, error, children }: {
             {children}
             {error && <p className="text-[11px] text-red-500">{error}</p>}
         </div>
+    );
+}
+
+function CampoLectura({ label, value }: { label: string; value: string | number | null | undefined }) {
+    return (
+        <Campo label={label}>
+            <Input value={value == null || value === '' ? '—' : String(value)} readOnly className="h-9 text-sm" />
+        </Campo>
     );
 }
 
@@ -83,16 +76,19 @@ interface BackendNovedad {
     fecha_solucion?: string;
     observacion_solucion?: string;
     sustitucion_componentes?: boolean | null;
+    sustitucion_componentes_detalle?: string | null;
     ajustes_calibraciones?: boolean | null;
+    ajustes_calibraciones_detalle?: string | null;
     prueba_funcionamiento?: boolean | null;
-    evidencias?: { id: number; url: string; etiqueta?: string }[];
+    prueba_funcionamiento_detalle?: string | null;
+    evidencias?: { id: number; url: string; etiqueta?: string; nombre?: string }[];
 }
 
 function toLocal(nov: BackendNovedad): NovedadLocal {
     return {
         id:                   nov.id ?? null,
         titulo:               nov.titulo ?? '',
-        descripcion:          nov.descripcion ?? '',
+        descripcion:          nov.descripcion ?? nov.titulo ?? '',
         categoria:            nov.categoria ?? '',
         lugar_intervencion:   nov.lugar_intervencion ?? '',
         sistemas_requieren_intervencion: nov.sistemas_requieren_intervencion ?? '',
@@ -101,11 +97,13 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
         responsable:          nov.responsable ?? '',
         fecha_reporte:        nov.fecha_reporte ?? '',
         fecha_solucion:       nov.fecha_solucion ?? '',
-        realizada:            nov.estado === 'solucionado',
         observacion_solucion: nov.observacion_solucion ?? '',
         sustitucion_componentes: nov.sustitucion_componentes ?? null,
+        sustitucion_componentes_detalle: nov.sustitucion_componentes_detalle ?? '',
         ajustes_calibraciones: nov.ajustes_calibraciones ?? null,
+        ajustes_calibraciones_detalle: nov.ajustes_calibraciones_detalle ?? '',
         prueba_funcionamiento: nov.prueba_funcionamiento ?? null,
+        prueba_funcionamiento_detalle: nov.prueba_funcionamiento_detalle ?? '',
         evidencias:           [],
         evidenciasGuardadas:  nov.evidencias ?? [],
     };
@@ -115,58 +113,52 @@ function toLocal(nov: BackendNovedad): NovedadLocal {
 
 interface Props { 
     centro: 'UD' | 'UC';
+    acta_creada?: boolean;
     acta: {
         id: number;
         numero_acta: string;
         placa?: string;
         fecha_entrega_raw?: string;
         fecha_entrega?: string;
+        hora_entrega?: string;
         fecha_estimada_solucion_raw?: string;
         fecha_estimada_solucion?: string;
         kilometraje_entrada?: string | number;
         combustible?: string | number;
         motivo_ingreso?: string;
         quien_reporta?: string;
+        colaborador?: { nombre_completo: string; cargo: string } | null;
         estado_acta?: string;
         nombre_entrega?: string;
-        cargo_entrega?: string;
         identificacion_entrega?: string;
+        cargo_entrega?: string;
         telefono_entrega?: string;
-        nombre_recibe?: string;
-        cargo_recibe?: string;
         novedades?: BackendNovedad[];
         taller?: string;
         fecha_cierre?: string;
-        kilometraje_salida?: string | number;
-        diagnostico_taller?: string;
-        solucion_realizada?: string;
-        observaciones?: string;
         evidencias?: { id: number; url: string; etiqueta?: string }[];
-        firma_entrega?: string;
-        firma_recibe?: string;
     }; 
     vehiculos: string[]; 
     colaboradores: Record<string, unknown>[]; 
 }
 
-export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
+export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada = false }: Props) {
 
+    const esFinalizada = acta.estado_acta === 'cerrada';
     const [editando,        setEditando]        = useState(false);
     const [confirmEliminar, setConfirmEliminar] = useState(false);
     const [processing,      setProcessing]      = useState(false);
     const [errors,          setErrors]          = useState<Record<string, string>>({});
 
-    // Flash
-    const { props } = usePage<{ flash?: { status?: string }; status?: string }>();
-    const flashStatus = props.flash?.status ?? props.status ?? null;
-    const [successMsg, setSuccessMsg] = useState<string | null>(null);
     useEffect(() => {
-        if (flashStatus) {
-            setSuccessMsg(flashStatus);
+        if (esFinalizada) {
             setEditando(false);
+            setConfirmEliminar(false);
+        } else if (acta_creada) {
+            setEditando(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
-    }, [flashStatus]);
+    }, [acta_creada, esFinalizada]);
 
     // Campos editables
     const [placa,         setPlaca]         = useState(acta.placa ?? '');
@@ -178,29 +170,15 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
     const [quienReporta,  setQuienReporta]  = useState(acta.quien_reporta ?? '');
     const [estadoActa,    setEstadoActa]    = useState(acta.estado_acta ?? 'en_taller');
     const [nombreEntrega, setNombreEntrega] = useState(acta.nombre_entrega ?? '');
-    const [nombreRecibe,  setNombreRecibe]  = useState(acta.nombre_recibe ?? '');
     const [novedades,     setNovedades]     = useState<NovedadLocal[]>((acta.novedades ?? []).map(toLocal));
     const [evidenciasGenerales, setEvidenciasGenerales] = useState<PickedFile[]>([]);
     const [imagenAmpliada, setImagenAmpliada] = useState<string | null>(null);
 
     // Novedades helpers
-    const novVacia = (): NovedadLocal => ({
-        id: null, titulo: '', descripcion: '', categoria: '', prioridad: 'media',
-        lugar_intervencion: 'Taller Interno', sistemas_requieren_intervencion: '',
-        estado: 'pendiente', responsable: '',
-        fecha_reporte: new Date().toISOString().split('T')[0],
-        fecha_solucion: '', realizada: false, observacion_solucion: '',
-        sustitucion_componentes: false, ajustes_calibraciones: false, prueba_funcionamiento: false,
-        evidencias: [], evidenciasGuardadas: [],
-    });
-    const agregarNovedad       = () => setNovedades(p => [...p, novVacia()]);
-    const quitarNovedad        = (i: number) => setNovedades(p => p.filter((_, idx) => idx !== i));
     const actualizarNovedad    = (i: number, campo: CampoNovedadTexto, valor: string) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], [campo]: valor }; return c; });
     const actualizarBooleanoNovedad = (i: number, campo: CampoNovedadBooleano, valor: boolean) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], [campo]: valor }; return c; });
-    const toggleRealizada      = (i: number) =>
-        setNovedades(p => { const c = [...p]; c[i] = { ...c[i], realizada: !c[i].realizada }; return c; });
     const actualizarObservacion = (i: number, valor: string) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], observacion_solucion: valor }; return c; });
     const agregarEvidencia     = (i: number, file: File) => {
@@ -209,20 +187,6 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
     };
     const quitarEvidencia      = (i: number, ei: number) =>
         setNovedades(p => { const c = [...p]; c[i] = { ...c[i], evidencias: c[i].evidencias.filter((_, idx) => idx !== ei) }; return c; });
-
-    // Refs firmas
-    const firmaEntregaRef = useRef<FirmaPadHandle>(null);
-    const firmaRecibeRef  = useRef<FirmaPadHandle>(null);
-
-    const canvasToBase64 = async (ref: React.RefObject<FirmaPadHandle | null>): Promise<string | null> => {
-        const file = await ref.current?.getFile();
-        if (!file) return null;
-        return new Promise(resolve => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.readAsDataURL(file);
-        });
-    };
 
     const cancelarEdicion = () => {
         // Restaura valores originales
@@ -235,7 +199,6 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
         setQuienReporta(acta.quien_reporta ?? '');
         setEstadoActa(acta.estado_acta ?? 'en_taller');
         setNombreEntrega(acta.nombre_entrega ?? '');
-        setNombreRecibe(acta.nombre_recibe ?? '');
         setNovedades((acta.novedades ?? []).map(toLocal));
         setEvidenciasGenerales([]);
         setErrors({});
@@ -258,8 +221,6 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
         fd.append('quien_reporta',           quienReporta);
         fd.append('estado_acta',             estadoActa);
         fd.append('nombre_entrega',          nombreEntrega);
-        fd.append('nombre_recibe',           nombreRecibe);
-
         novedades.forEach((nov, i) => {
             if (nov.id) fd.append(`novedades[${i}][id]`, String(nov.id));
             ([
@@ -272,9 +233,12 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
                 'responsable',
                 'fecha_reporte',
                 'fecha_solucion',
+                'sustitucion_componentes_detalle',
+                'ajustes_calibraciones_detalle',
+                'prueba_funcionamiento_detalle',
             ] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] ?? ''));
-            fd.append(`novedades[${i}][estado]`,               nov.realizada ? 'solucionado' : 'pendiente');
+            fd.append(`novedades[${i}][estado]`,               nov.estado);
             fd.append(`novedades[${i}][observacion_solucion]`, nov.observacion_solucion ?? '');
             (['sustitucion_componentes', 'ajustes_calibraciones', 'prueba_funcionamiento'] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] === null ? '' : nov[k] ? '1' : '0'));
@@ -287,11 +251,6 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
         evidenciasGenerales.forEach((ev, i) => {
             fd.append(`evidencias_nuevas[${i}]`, ev.file);
         });
-
-        const b64Entrega = await canvasToBase64(firmaEntregaRef);
-        const b64Recibe  = await canvasToBase64(firmaRecibeRef);
-        if (b64Entrega) fd.append('firma_entrega', b64Entrega);
-        if (b64Recibe)  fd.append('firma_recibe',  b64Recibe);
 
         router.post(route('flota.actas-taller.update', acta.id), fd, {
             forceFormData: true,
@@ -308,66 +267,75 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
             <form onSubmit={submit}>
                 <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
 
-                    {/* Banner éxito */}
-                    {successMsg && (
-                        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-5 py-4 dark:border-green-800/40 dark:bg-green-900/10">
-                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-green-700">
-                                <CheckCircle2 className="size-4 text-white" />
-                            </div>
-                            <p className="flex-1 text-sm font-semibold text-green-800 dark:text-green-300">{successMsg}</p>
-                            <button type="button" onClick={() => setSuccessMsg(null)} className="text-green-400 hover:text-green-600">
-                                <XCircle className="size-4" />
-                            </button>
-                        </div>
-                    )}
-
                     {/* Cabecera */}
-                    <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-2xl font-bold text-foreground">Acta {acta.numero_acta}</h1>
-                                <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${ESTADO_BADGE[estadoActa] ?? 'bg-muted text-muted-foreground'}`}>
-                                    {estadoActa === 'cerrada' ? 'Cerrada' : estadoActa === 'en_taller' ? 'En taller' : 'Cancelada'}
-                                </span>
+                    <div className="shared-card page-title-card px-8 py-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <h1 className="text-2xl font-bold text-foreground">Acta {acta.numero_acta}</h1>
+                                    <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${ESTADO_BADGE[estadoActa] ?? 'bg-muted text-muted-foreground'}`}>
+                                        {estadoActa === 'cerrada' ? 'Finalizada' : estadoActa === 'en_taller' ? 'Pendiente' : 'Cancelada'}
+                                    </span>
+                                </div>
+                                <p className="mt-0.5 text-sm text-muted-foreground">Gestión de mantenimiento · Centro {centro} · Vehículo {acta.placa}</p>
                             </div>
-                            <p className="mt-0.5 text-sm text-muted-foreground">Gestión de mantenimiento · Centro {centro} · Vehículo {acta.placa}</p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={route('flota.actas-taller.index', { centro })}>← Volver</Link>
-                            </Button>
-                            <Button variant="outline" size="sm" asChild className="gap-1.5">
-                                <a href={route('flota.actas-taller.exportar-acta-pdf', acta.id)}>
-                                    <Download className="size-3.5" /> PDF
-                                </a>
-                            </Button>
-                            {!editando ? (
-                                <Button type="button" size="sm" onClick={() => setEditando(true)}
-                                    className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                                    <Pencil className="size-3.5" /> Editar
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button variant="outline" size="sm" asChild className="gap-1.5">
+                                    <a href={route('flota.actas-taller.exportar-acta-pdf', acta.id)}>
+                                        <Download className="size-3.5" /> Descargar PDF
+                                    </a>
                                 </Button>
-                            ) : (
-                                <>
-                                    <Button type="button" variant="outline" size="sm" onClick={cancelarEdicion} className="gap-1.5">
-                                        <X className="size-3.5" /> Cancelar
-                                    </Button>
-                                    <Button type="submit" size="sm" disabled={processing}
-                                        className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                                        {processing && <LoaderCircle className="size-4 animate-spin" />}
-                                        Guardar cambios
-                                    </Button>
-                                </>
-                            )}
-                            <Button type="button" variant="outline" size="sm"
-                                className="gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => setConfirmEliminar(true)}>
-                                <Trash2 className="size-3.5" /> Eliminar
-                            </Button>
+                                <Button variant="outline" size="sm" asChild className="gap-1.5">
+                                    <a href={route('flota.actas-taller.exportar-acta-excel', acta.id)}>
+                                        <Download className="size-3.5" /> Descargar Excel
+                                    </a>
+                                </Button>
+                                {!esFinalizada && (
+                                    <>
+                                        {!editando ? (
+                                            <Button type="button" size="sm" onClick={() => setEditando(true)}
+                                                className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
+                                                <Pencil className="size-3.5" /> Editar
+                                            </Button>
+                                        ) : (
+                                        <div className="grid gap-1">
+                                            <Label className="text-[10px] font-semibold text-muted-foreground">Estado del acta</Label>
+                                            <Select value={estadoActa} onValueChange={setEstadoActa}>
+                                                <SelectTrigger className="h-8 w-36 text-xs">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="en_taller">Pendiente</SelectItem>
+                                                    <SelectItem value="cerrada">Finalizada</SelectItem>
+                                                    {estadoActa === 'cancelada' && (
+                                                        <SelectItem value="cancelada" disabled>Cancelada (histórica)</SelectItem>
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        )}
+                                        <Button type="button" variant="outline" size="sm"
+                                            className="gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                            onClick={() => setConfirmEliminar(true)}>
+                                            <Trash2 className="size-3.5" /> Eliminar
+                                        </Button>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
 
+                    <SeccionCard title="Encargado">
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <CampoLectura label="Usuario que ingresa" value={acta.nombre_entrega} />
+                            <CampoLectura label="Identificación" value={acta.identificacion_entrega} />
+                            <CampoLectura label="Cargo" value={acta.cargo_entrega} />
+                            <CampoLectura label="Teléfono / Celular" value={acta.telefono_entrega} />
+                        </div>
+                    </SeccionCard>
+
                     {/* Información del vehículo */}
-                    <SeccionCard title="Información del Vehículo">
+                    <SeccionCard title="Información del acta">
                         {editando ? (
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                                 <Campo label="Placa" required error={errors['placa']}>
@@ -404,157 +372,86 @@ export default function ActasTallerShow({ acta, vehiculos, centro }: Props) {
                             </div>
                         ) : (
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                <Fila label="Placa" value={<span className="font-mono font-bold text-green-700">{acta.placa}</span>} />
-                                <Fila label="Fecha de entrega"        value={acta.fecha_entrega} />
-                                <Fila label="Kilometraje entrada"     value={acta.kilometraje_entrada ? `${Number(acta.kilometraje_entrada).toLocaleString()} km` : '—'} />
-                                <Fila label="Combustible"             value={acta.combustible !== null ? `${acta.combustible}%` : '—'} />
-                                <Fila label="Taller"                  value={acta.taller} />
-                                <Fila label="Motivo de ingreso"       value={acta.motivo_ingreso} />
-                                <Fila label="Quien reporta"           value={acta.quien_reporta} />
-                                <Fila label="Fecha estimada solución" value={acta.fecha_estimada_solucion} />
-                                {acta.fecha_cierre       && <Fila label="Fecha de cierre"     value={acta.fecha_cierre} />}
-                                {acta.kilometraje_salida && <Fila label="Kilometraje salida"  value={`${Number(acta.kilometraje_salida).toLocaleString()} km`} />}
+                                <CampoLectura label="Placa" value={acta.placa} />
+                                <CampoLectura label="Fecha de ingreso" value={acta.fecha_entrega_raw?.slice(0, 10) ?? acta.fecha_entrega?.slice(0, 10)} />
+                                <CampoLectura label="Hora de ingreso" value={acta.hora_entrega ?? acta.fecha_entrega?.slice(11, 16)} />
+                                <CampoLectura
+                                    label="Kilometraje entrada"
+                                    value={acta.kilometraje_entrada == null ? null : `${Number(acta.kilometraje_entrada).toLocaleString()} km`}
+                                />
+                                <CampoLectura
+                                    label="Combustible"
+                                    value={acta.combustible == null ? null : `${acta.combustible}%`}
+                                />
+                                <CampoLectura label="Taller" value={acta.taller} />
+                                <CampoLectura label="Motivo de ingreso" value={acta.motivo_ingreso} />
+                                <CampoLectura label="Quien reporta" value={acta.colaborador?.nombre_completo ?? acta.quien_reporta} />
+                                <CampoLectura label="Cargo del colaborador" value={acta.colaborador?.cargo} />
+                                <CampoLectura label="Fecha estimada solución" value={acta.fecha_estimada_solucion} />
+                                {acta.fecha_cierre && <CampoLectura label="Fecha de cierre" value={acta.fecha_cierre} />}
                             </div>
                         )}
                     </SeccionCard>
 
                     {/* Novedades */}
-                    <SeccionCard title={`Novedades Reportadas (${novedades.length})`}>
-                        {editando ? (
+                    <SeccionCard title="Novedades Reportadas">
+                        {editando || esFinalizada ? (
                             <NovedadesEditor
                                 novedades={novedades}
-                                onAgregar={agregarNovedad}
-                                onQuitar={quitarNovedad}
+                                readOnly={!editando}
                                 onActualizar={actualizarNovedad}
                                 onActualizarBooleano={actualizarBooleanoNovedad}
-                                onToggleRealizada={toggleRealizada}
                                 onActualizarObservacion={actualizarObservacion}
                                 onAgregarEvidencia={agregarEvidencia}
                                 onQuitarEvidencia={quitarEvidencia}
                                 onVerEvidencia={setImagenAmpliada}
-                                errors={errors}
-                            />
-                        ) : (
-                            novedades.length > 0
-                                ? (
-                                    <NovedadesTabla
-                                        novedades={novedades.map((n) => ({ ...n, evidencias: n.evidenciasGuardadas }))}
-                                        onVerEvidencia={setImagenAmpliada}
-                                    />
-                                )
-                                : <p className="text-sm text-muted-foreground">Sin novedades registradas.</p>
-                        )}
-                    </SeccionCard>
-
-                    {/* Estado del acta (solo edición) */}
-                    {editando && (
-                        <div className={`flex items-center gap-3 rounded-xl border px-5 py-3 ${
-                            estadoActa === 'cerrada'
-                                ? 'border-green-200 bg-green-50 dark:border-green-800/40 dark:bg-green-900/10'
-                                : 'border-amber-200 bg-amber-50 dark:border-amber-800/40 dark:bg-amber-900/10'
-                        }`}>
-                            <div className={`flex size-8 shrink-0 items-center justify-center rounded-full ${estadoActa === 'cerrada' ? 'bg-green-700' : 'bg-amber-500'}`}>
-                                <svg className="size-4 text-white" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                                    {estadoActa === 'cerrada'
-                                        ? <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                        : <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />}
-                                </svg>
-                            </div>
-                            <div className="flex-1">
-                                <p className="mb-1 text-xs font-semibold text-foreground">Estado del acta</p>
-                                <Select value={estadoActa} onValueChange={setEstadoActa}>
-                                    <SelectTrigger className="h-8 w-44 text-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="en_taller">En taller</SelectItem>
-                                        <SelectItem value="cerrada">Cerrada</SelectItem>
-                                        <SelectItem value="cancelada">Cancelada</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Firmas */}
-                    <SeccionCard title="Firmas">
-                        {editando ? (
-                            <SeccionFirmas
-                                mode="edit"
-                                nombreEntrega={nombreEntrega}
-                                onNombreEntrega={setNombreEntrega}
-                                nombreRecibe={nombreRecibe}
-                                onNombreRecibe={setNombreRecibe}
-                                firmaEntregaRef={firmaEntregaRef}
-                                firmaRecibeRef={firmaRecibeRef}
-                                errors={errors}
-                            />
-                        ) : (
-                            <SeccionFirmas
-                                mode="read"
-                                nombreEntrega={acta.nombre_entrega}
-                                cargoEntrega={acta.cargo_entrega}
-                                idEntrega={acta.identificacion_entrega}
-                                telefonoEntrega={acta.telefono_entrega}
-                                firmaEntrega={acta.firma_entrega}
-                                nombreRecibe={acta.nombre_recibe}
-                                cargoRecibe={acta.cargo_recibe}
-                                firmaRecibe={acta.firma_recibe}
-                            />
-                        )}
-                    </SeccionCard>
-
-                    {/* Diagnóstico y solución (solo lectura) */}
-                    {!editando && (acta.diagnostico_taller || acta.solucion_realizada) && (
-                        <SeccionCard title="Diagnóstico y Solución">
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                {acta.diagnostico_taller && (
-                                    <div>
-                                        <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Diagnóstico del taller</p>
-                                        <p className="whitespace-pre-line text-sm text-foreground">{acta.diagnostico_taller}</p>
-                                    </div>
-                                )}
-                                {acta.solucion_realizada && (
-                                    <div>
-                                        <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Solución realizada</p>
-                                        <p className="whitespace-pre-line text-sm text-foreground">{acta.solucion_realizada}</p>
-                                    </div>
-                                )}
-                            </div>
-                            {acta.observaciones && (
-                                <div className="mt-4 border-t border-sidebar-border/70 pt-3 dark:border-sidebar-border">
-                                    <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Observaciones</p>
-                                    <p className="text-sm text-foreground">{acta.observaciones}</p>
-                                </div>
-                            )}
-                        </SeccionCard>
-                    )}
-
-                    {/* Evidencias generales del acta */}
-                    {(editando || (acta.evidencias?.length ?? 0) > 0) && (
-                        <SeccionCard title={`Evidencia Fotográfica${acta.evidencias?.length ? ` (${acta.evidencias.length})` : ''}`}>
-                            {(acta.evidencias?.length ?? 0) > 0 && (
-                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                                    {acta.evidencias!.map((ev: { id: number; url: string; etiqueta?: string }) => (
-                                        <button key={ev.id} type="button" onClick={() => setImagenAmpliada(ev.url)}>
-                                            <img src={ev.url} alt={ev.etiqueta ?? 'Evidencia'}
-                                                className="h-28 w-full rounded-xl object-cover border border-sidebar-border/70 shadow-sm" />
-                                            {ev.etiqueta && <p className="mt-1 text-center text-[10px] text-muted-foreground">{ev.etiqueta}</p>}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {editando && (
-                                <div className={(acta.evidencias?.length ?? 0) > 0 ? 'mt-4 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border' : ''}>
+                                evidenciaGeneral={editando ? (
                                     <EvidenciaUploader
                                         files={evidenciasGenerales}
                                         onChange={setEvidenciasGenerales}
                                         label="Agregar más fotos generales"
                                     />
-                                </div>
-                            )}
-                        </SeccionCard>
-                    )}
+                                ) : (acta.evidencias?.length ?? 0) > 0 ? (
+                                    <div className="grid gap-2">
+                                        <p className="text-xs font-semibold text-foreground">Fotos generales del acta</p>
+                                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                                            {acta.evidencias!.map(ev => (
+                                                <button key={ev.id} type="button" onClick={() => setImagenAmpliada(ev.url)}>
+                                                    <img src={ev.url} alt={ev.etiqueta ?? 'Evidencia'}
+                                                        className="h-28 w-full rounded-xl border border-sidebar-border/70 object-cover shadow-sm" />
+                                                    {ev.etiqueta && <p className="mt-1 text-center text-[10px] text-muted-foreground">{ev.etiqueta}</p>}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : undefined}
+                                errors={errors}
+                            />
+                        ) : (
+                            <NovedadesTabla
+                                novedades={novedades.map((n) => ({ ...n, evidencias: n.evidenciasGuardadas }))}
+                                onVerEvidencia={setImagenAmpliada}
+                            />
+                        )}
+                    </SeccionCard>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href={route('flota.actas-taller.index', { centro })}>← Volver</Link>
+                        </Button>
+                        {editando && (
+                            <div className="flex justify-end gap-3">
+                                <Button type="button" variant="outline" size="sm" onClick={cancelarEdicion} className="gap-1.5">
+                                    <X className="size-4" /> Cancelar
+                                </Button>
+                                <Button type="submit" size="sm" disabled={processing}
+                                    className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
+                                    {processing && <LoaderCircle className="size-4 animate-spin" />}
+                                    Guardar cambios
+                                </Button>
+                            </div>
+                        )}
+                    </div>
 
                 </div>
             </form>

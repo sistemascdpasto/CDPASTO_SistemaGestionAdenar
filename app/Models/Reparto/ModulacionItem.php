@@ -42,4 +42,18 @@ class ModulacionItem extends Model
     {
         return $this->belongsTo(Colaborador::class);
     }
+
+    public function responsableDeReparto(): ?array
+    {
+        foreach ($this->tripulacion ?? [] as $miembro) {
+            if (
+                is_array($miembro)
+                && str_contains(mb_strtoupper(trim((string) ($miembro['cargo'] ?? ''))), 'RESPONSABLE DE REPARTO')
+            ) {
+                return $miembro;
+            }
+        }
+
+        return null;
+    }
 }

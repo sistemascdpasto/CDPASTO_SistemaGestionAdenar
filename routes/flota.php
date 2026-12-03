@@ -86,6 +86,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Flota', 'submodule.acce
             ->name('actas-taller.exportar-excel');
         Route::get('actas-taller/exportar/pdf', [ActaTallerController::class, 'exportarPdf'])
             ->name('actas-taller.exportar-pdf');
+        Route::get('actas-taller/{actasTaller}/exportar-excel', [ActaTallerController::class, 'exportarActaExcel'])
+            ->name('actas-taller.exportar-acta-excel');
         Route::get('actas-taller', [ActaTallerController::class, 'index'])
             ->name('actas-taller.index');
         Route::get('actas-taller/create', [ActaTallerController::class, 'create'])

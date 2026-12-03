@@ -1,17 +1,13 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Phone } from 'lucide-react';
 import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
 
 // ─── Modo edición (create / show editable) ────────────────────────────────────
 
 interface EditProps {
     mode: 'edit';
-    nombreEntrega: string;
-    onNombreEntrega: (v: string) => void;
     nombreRecibe: string;
     onNombreRecibe: (v: string) => void;
-    firmaEntregaRef: React.RefObject<FirmaPadHandle | null>;
     firmaRecibeRef:  React.RefObject<FirmaPadHandle | null>;
     errors?: Record<string, string>;
 }
@@ -20,13 +16,7 @@ interface EditProps {
 
 interface ReadProps {
     mode: 'read';
-    nombreEntrega?:   string | null;
-    cargoEntrega?:    string | null;
-    idEntrega?:       string | null;
-    telefonoEntrega?: string | null;
-    firmaEntrega?:    string | null;
     nombreRecibe?:    string | null;
-    cargoRecibe?:     string | null;
     firmaRecibe?:     string | null;
 }
 
@@ -52,18 +42,14 @@ function CampoFirma({ label, children }: { label: string; children: React.ReactN
     );
 }
 
-function FirmaImagen({ src, nombre, cargo, identificacion, telefono }: {
-    src?: string | null; nombre?: string | null; cargo?: string | null;
-    identificacion?: string | null; telefono?: string | null;
+function FirmaImagen({ src, nombre }: {
+    src?: string | null; nombre?: string | null;
 }) {
     return (
         <>
-            {(nombre || cargo) && (
+            {nombre && (
                 <div className="grid gap-0.5">
-                    <p className="text-sm font-semibold text-foreground">{nombre ?? '—'}</p>
-                    {cargo         && <p className="text-[11px] text-muted-foreground">{cargo}</p>}
-                    {identificacion && <p className="text-[11px] text-muted-foreground">C.C. {identificacion}</p>}
-                    {telefono      && <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Phone className="size-3" /> {telefono}</p>}
+                    <p className="text-sm font-semibold text-foreground">{nombre}</p>
                 </div>
             )}
             {src ? (
@@ -83,54 +69,36 @@ function FirmaImagen({ src, nombre, cargo, identificacion, telefono }: {
 export default function SeccionFirmas(props: Props) {
     if (props.mode === 'edit') {
         const {
-            nombreEntrega, onNombreEntrega,
             nombreRecibe, onNombreRecibe,
-            firmaEntregaRef, firmaRecibeRef, errors = {},
+            firmaRecibeRef, errors = {},
         } = props;
 
         return (
-            <div className="grid gap-8 sm:grid-cols-2">
-
-                {/* ── Entrega en el taller ── */}
-                <FirmaSlot titulo="Entrega en el taller">
-                    <FirmaPad ref={firmaEntregaRef} label="Firma (opcional)" fileName="firma_entrega.png" />
-                    <CampoFirma label="Nombre">
-                        <Input value={nombreEntrega} onChange={e => onNombreEntrega(e.target.value)}
-                            className="h-9 text-sm" placeholder="Nombre completo..." />
-                        {errors['nombre_entrega'] && <p className="text-[11px] text-red-500">{errors['nombre_entrega']}</p>}
-                    </CampoFirma>
-                </FirmaSlot>
-
-                {/* ── Recibe (técnico del taller) ── */}
-                <FirmaSlot titulo="Recibe (técnico del taller)">
-                    <FirmaPad ref={firmaRecibeRef} label="Firma (opcional)" fileName="firma_recibe.png" />
-                    <CampoFirma label="Nombre del técnico">
+            <div className="mx-auto grid w-full max-w-xl gap-3">
+                <FirmaSlot titulo="Responsable del taller">
+                    <FirmaPad
+                        ref={firmaRecibeRef}
+                        label=""
+                        fileName="firma_recibe.png"
+                        helpText=""
+                        canvasClassName="mx-auto"
+                    />
+                    <CampoFirma label="Nombre del responsable">
                         <Input value={nombreRecibe} onChange={e => onNombreRecibe(e.target.value)}
-                            className="h-9 text-sm" placeholder="Nombre completo del técnico externo..." />
+                            className="h-9 text-sm" placeholder="Nombre completo..." />
                         {errors['nombre_recibe'] && <p className="text-[11px] text-red-500">{errors['nombre_recibe']}</p>}
                     </CampoFirma>
                 </FirmaSlot>
-
             </div>
         );
     }
 
     // mode === 'read'
-    const { nombreEntrega, cargoEntrega, idEntrega, telefonoEntrega, firmaEntrega,
-            nombreRecibe, cargoRecibe, firmaRecibe } = props;
+    const { nombreRecibe, firmaRecibe } = props;
     return (
-        <div className="grid gap-6 sm:grid-cols-2">
-            <FirmaSlot titulo="Entrega en el taller">
-                <FirmaImagen
-                    src={firmaEntrega}
-                    nombre={nombreEntrega}
-                    cargo={cargoEntrega}
-                    identificacion={idEntrega}
-                    telefono={telefonoEntrega}
-                />
-            </FirmaSlot>
-            <FirmaSlot titulo="Recibe (técnico del taller)">
-                <FirmaImagen src={firmaRecibe} nombre={nombreRecibe} cargo={cargoRecibe} />
+        <div className="mx-auto grid w-full max-w-xl gap-3">
+            <FirmaSlot titulo="Responsable del taller">
+                <FirmaImagen src={firmaRecibe} nombre={nombreRecibe} />
             </FirmaSlot>
         </div>
     );

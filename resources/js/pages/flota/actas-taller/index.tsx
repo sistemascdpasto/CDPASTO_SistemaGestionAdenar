@@ -21,15 +21,11 @@ interface ActaResumen {
     numero_acta: string;
     placa: string;
     taller: string | null;
-    motivo_ingreso: string | null;
     fecha_entrega: string | null;
     fecha_cierre: string | null;
     estado_acta: string;
     estado_label: string;
     estado_color: string;
-    total_novedades: number;
-    novedades_solucionadas: number;
-    novedades_pendientes: number;
 }
 
 interface Paginator {
@@ -195,9 +191,8 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                             <select value={estado} onChange={e => { setEstado(e.target.value); aplicar({ estado: e.target.value }); }}
                                 className="h-8 rounded-lg border border-sidebar-border/70 dark:border-sidebar-border bg-card px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
                                 <option value="">Todos los estados</option>
-                                <option value="en_taller">En taller</option>
-                                <option value="cerrada">Cerrada</option>
-                                <option value="cancelada">Cancelada</option>
+                                <option value="en_taller">Pendiente</option>
+                                <option value="cerrada">Finalizada</option>
                             </select>
                         </div>
                         <div className="grid gap-1">
@@ -229,18 +224,16 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                     <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Nº Acta</TableHead>
                                     <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Placa</TableHead>
                                     <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Taller</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Motivo</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Entrega</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Cierre</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Fecha de ingreso</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Fecha de finalización</TableHead>
                                     <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Estado</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Novedades</TableHead>
                                     <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400 text-right">Acciones</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {actas.data.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
+                                        <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                                             <ClipboardList className="mx-auto mb-2 size-6 text-muted-foreground/60" />
                                             No hay actas registradas
                                         </TableCell>
@@ -257,9 +250,6 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                         <TableCell className="text-xs text-muted-foreground max-w-[120px] truncate">
                                             {acta.taller ?? '—'}
                                         </TableCell>
-                                        <TableCell className="text-xs text-muted-foreground max-w-[150px] truncate">
-                                            {acta.motivo_ingreso ?? '—'}
-                                        </TableCell>
                                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                             {acta.fecha_entrega ?? '—'}
                                         </TableCell>
@@ -269,27 +259,22 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                         <TableCell>
                                             <BadgeEstado estado={acta.estado_acta} label={acta.estado_label} />
                                         </TableCell>
-                                        <TableCell>
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="text-xs tabular-nums text-muted-foreground">{acta.total_novedades}</span>
-                                                {acta.novedades_solucionadas > 0 && (
-                                                    <span className="inline-flex items-center gap-0.5 text-[10px] text-green-700 dark:text-green-400">
-                                                        <CheckCircle2 className="size-3" />{acta.novedades_solucionadas}
-                                                    </span>
-                                                )}
-                                                {acta.novedades_pendientes > 0 && (
-                                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                                                        {acta.novedades_pendientes} pend.
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-1">
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
                                                     <Link href={route('flota.actas-taller.show', acta.id)}>
                                                         <Eye className="size-4 text-muted-foreground hover:text-green-700" />
                                                     </Link>
+                                                </Button>
+                                                <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
+                                                    <a href={route('flota.actas-taller.exportar-acta-pdf', acta.id)} aria-label={`Descargar PDF ${acta.numero_acta}`}>
+                                                        <FileText className="size-4 text-muted-foreground hover:text-green-700" />
+                                                    </a>
+                                                </Button>
+                                                <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
+                                                    <a href={route('flota.actas-taller.exportar-acta-excel', acta.id)} aria-label={`Descargar Excel ${acta.numero_acta}`}>
+                                                        <FileSpreadsheet className="size-4 text-muted-foreground hover:text-green-700" />
+                                                    </a>
                                                 </Button>
                                                 {confirmId === acta.id ? (
                                                     <span className="flex items-center gap-1">

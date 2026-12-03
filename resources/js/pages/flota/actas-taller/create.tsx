@@ -5,16 +5,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CheckCircle2, ChevronDown, ChevronUp, LoaderCircle, XCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import NovedadesEditor, {
-    type CampoNovedadBooleano,
-    type CampoNovedadTexto,
-    type NovedadLocal,
-} from './components/NovedadesEditor';
-import SeccionFirmas from './components/SeccionFirmas';
-import { type FirmaPadHandle } from '@/components/firma-pad';
+import { Head, Link, router } from '@inertiajs/react';
+import { ChevronDown, ChevronUp, LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import NovedadesEditor, { type CampoNovedadBooleano, type CampoNovedadTexto, type NovedadLocal } from './components/NovedadesEditor';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -24,6 +18,14 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 type Centro = 'UD' | 'UC';
+
+interface ColaboradorOption {
+    id: number;
+    nombre_completo: string;
+    cargo: string;
+    cedula: string;
+    celular: string;
+}
 
 interface Props {
     vehiculos: string[];
@@ -35,6 +37,22 @@ interface Props {
     usuario_identificacion: string;
     usuario_cargo: string;
     usuario_telefono: string;
+    colaboradores: ColaboradorOption[];
+    colaborador_actual_id: number | null;
+}
+
+function novedadVacia(): NovedadLocal {
+    return {
+        titulo: '', descripcion: '', categoria: '', prioridad: 'media',
+        lugar_intervencion: 'Taller Interno', sistemas_requieren_intervencion: '',
+        estado: 'pendiente', responsable: '',
+        fecha_reporte: new Date().toISOString().split('T')[0],
+        fecha_solucion: '', observacion_solucion: '',
+        sustitucion_componentes: null, sustitucion_componentes_detalle: '',
+        ajustes_calibraciones: null, ajustes_calibraciones_detalle: '',
+        prueba_funcionamiento: null, prueba_funcionamiento_detalle: '',
+        evidencias: [], evidenciasGuardadas: [],
+    };
 }
 
 // ─── Helpers locales ──────────────────────────────────────────────────────────
@@ -74,31 +92,21 @@ function Seccion({ titulo, children, defaultOpen = true }: {
 export default function ActasTallerCreate({
     vehiculos, centro, numero_acta, fecha_actual, hora_actual,
     usuario_nombre, usuario_identificacion, usuario_cargo, usuario_telefono,
+    colaboradores, colaborador_actual_id,
 }: Props) {
-
-    // Flash
-    const { props } = usePage<{ flash?: { status?: string }; status?: string }>();
-    const flashStatus = props.flash?.status ?? props.status ?? null;
-    const [successMsg, setSuccessMsg] = useState<string | null>(null);
-    useEffect(() => {
-        if (flashStatus) { setSuccessMsg(flashStatus); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-    }, [flashStatus]);
 
     // Campos del acta
     const [centroActual, setCentroActual] = useState<Centro>(centro);
     const [placa,          setPlaca]          = useState('');
+    const [colaboradorId,  setColaboradorId]  = useState(colaborador_actual_id ? String(colaborador_actual_id) : '');
     const [fechaIngreso,   setFechaIngreso]   = useState(fecha_actual);
     const [horaIngreso,    setHoraIngreso]    = useState(hora_actual);
     const [fechaEstimada,  setFechaEstimada]  = useState('');
     const [kilometraje,    setKilometraje]    = useState('');
     const [combustible,    setCombustible]    = useState('');
-    const [estadoActa,     setEstadoActa]     = useState('en_taller');
-    const [nombreEntrega,  setNombreEntrega]  = useState(usuario_nombre);
     const [telefonoEntrega,setTelefonoEntrega]= useState(usuario_telefono);
-    const [nombreRecibe,   setNombreRecibe]   = useState('');
-
     // Novedades
-    const [novedades, setNovedades] = useState<NovedadLocal[]>([]);
+    const [novedades, setNovedades] = useState<NovedadLocal[]>(() => [novedadVacia()]);
     const [evidenciasGenerales, setEvidenciasGenerales] = useState<PickedFile[]>([]);
     const [processing, setProcessing] = useState(false);
     const [errors,     setErrors]     = useState<Record<string, string>>({});
@@ -106,7 +114,15 @@ export default function ActasTallerCreate({
     useEffect(() => {
         setCentroActual(centro);
         setPlaca('');
-    }, [centro]);
+        const colaboradorInicial = colaboradores.find(item => item.id === colaborador_actual_id);
+        setColaboradorId(colaboradorInicial ? String(colaboradorInicial.id) : '');
+    }, [centro, colaborador_actual_id, colaboradores]);
+
+    const colaboradorSeleccionado = colaboradores.find(item => String(item.id) === colaboradorId);
+
+    const seleccionarColaborador = (id: string) => {
+        setColaboradorId(id);
+    };
 
     const cambiarCentro = (nuevoCentro: Centro) => {
         if (nuevoCentro === centroActual) return;
@@ -118,24 +134,10 @@ export default function ActasTallerCreate({
         });
     };
 
-    const novVacia = (): NovedadLocal => ({
-        titulo: '', descripcion: '', categoria: '', prioridad: 'media',
-        lugar_intervencion: 'Taller Interno', sistemas_requieren_intervencion: '',
-        estado: 'pendiente', responsable: '',
-        fecha_reporte: new Date().toISOString().split('T')[0],
-        fecha_solucion: '', realizada: false, observacion_solucion: '',
-        sustitucion_componentes: false, ajustes_calibraciones: false, prueba_funcionamiento: false,
-        evidencias: [], evidenciasGuardadas: [],
-    });
-
-    const agregarNovedad  = () => setNovedades(prev => [...prev, novVacia()]);
-    const quitarNovedad   = (i: number) => setNovedades(prev => prev.filter((_, idx) => idx !== i));
     const actualizarNovedad = (i: number, campo: CampoNovedadTexto, valor: string) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], [campo]: valor }; return c; });
     const actualizarBooleanoNovedad = (i: number, campo: CampoNovedadBooleano, valor: boolean) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], [campo]: valor }; return c; });
-    const toggleRealizada = (i: number) =>
-        setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], realizada: !c[i].realizada }; return c; });
     const actualizarObservacion = (i: number, valor: string) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], observacion_solucion: valor }; return c; });
     const agregarEvidencia = (i: number, file: File) => {
@@ -144,20 +146,6 @@ export default function ActasTallerCreate({
     };
     const quitarEvidencia = (i: number, ei: number) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], evidencias: c[i].evidencias.filter((_, idx) => idx !== ei) }; return c; });
-
-    // Refs firmas
-    const firmaEntregaRef = useRef<FirmaPadHandle>(null);
-    const firmaRecibeRef  = useRef<FirmaPadHandle>(null);
-
-    const canvasToBase64 = async (ref: React.RefObject<FirmaPadHandle | null>): Promise<string | null> => {
-        const file = await ref.current?.getFile();
-        if (!file) return null;
-        return new Promise(resolve => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.readAsDataURL(file);
-        });
-    };
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -172,11 +160,9 @@ export default function ActasTallerCreate({
         fd.append('fecha_estimada_solucion', fechaEstimada);
         fd.append('kilometraje_entrada',     kilometraje);
         fd.append('combustible',             combustible);
-        fd.append('estado_acta',             estadoActa);
-        fd.append('nombre_entrega',          nombreEntrega);
+        fd.append('colaborador_id',          colaboradorId);
+        fd.append('nombre_entrega',          usuario_nombre);
         fd.append('telefono_entrega',        telefonoEntrega);
-        fd.append('nombre_recibe',           nombreRecibe);
-
         novedades.forEach((nov, i) => {
             ([
                 'titulo',
@@ -188,10 +174,12 @@ export default function ActasTallerCreate({
                 'responsable',
                 'fecha_reporte',
                 'fecha_solucion',
+                'sustitucion_componentes_detalle',
+                'ajustes_calibraciones_detalle',
+                'prueba_funcionamiento_detalle',
             ] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] ?? ''));
-            fd.append(`novedades[${i}][estado]`,    nov.realizada ? 'solucionado' : 'pendiente');
-            fd.append(`novedades[${i}][realizada]`, nov.realizada ? '1' : '0');
+            fd.append(`novedades[${i}][estado]`, nov.estado);
             fd.append(`novedades[${i}][observacion_solucion]`, nov.observacion_solucion ?? '');
             (['sustitucion_componentes', 'ajustes_calibraciones', 'prueba_funcionamiento'] as const)
                 .forEach(k => fd.append(`novedades[${i}][${k}]`, nov[k] === null ? '' : nov[k] ? '1' : '0'));
@@ -205,11 +193,6 @@ export default function ActasTallerCreate({
             fd.append(`evidencias[${i}]`, ev.file);
         });
 
-        const b64Entrega = await canvasToBase64(firmaEntregaRef);
-        const b64Recibe  = await canvasToBase64(firmaRecibeRef);
-        if (b64Entrega) fd.append('firma_entrega', b64Entrega);
-        if (b64Recibe)  fd.append('firma_recibe',  b64Recibe);
-
         router.post(route('flota.actas-taller.store'), fd, {
             forceFormData: true,
             onError:  (errs) => { setErrors(errs); setProcessing(false); },
@@ -219,68 +202,87 @@ export default function ActasTallerCreate({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Nueva Acta de Taller" />
+            <Head title="ACTA DE MANTENIMIENTO" />
             <form onSubmit={submit} encType="multipart/form-data">
                 <div className="flex flex-col gap-5 px-4 pb-10 sm:px-6">
 
-                    {/* Banner éxito */}
-                    {successMsg && (
-                        <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-5 py-4 dark:border-green-800/40 dark:bg-green-900/10">
-                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-green-700">
-                                <CheckCircle2 className="size-4 text-white" />
-                            </div>
-                            <div className="flex-1">
-                                <p className="text-sm font-semibold text-green-800 dark:text-green-300">{successMsg}</p>
-                                <p className="text-[11px] text-green-600 dark:text-green-400">El formulario está listo para una nueva acta.</p>
-                            </div>
-                            <button type="button" onClick={() => setSuccessMsg(null)}
-                                className="text-green-400 hover:text-green-600 transition-colors">
-                                <XCircle className="size-4" />
-                            </button>
-                        </div>
-                    )}
-
                     {/* Título */}
-                    <div className="flex flex-wrap items-start justify-between gap-3 shared-card page-title-card px-8 py-6">
-                        <div>
-                            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Nueva Acta de Taller</h1>
-                            <p className="mt-0.5 text-sm text-muted-foreground">Nº {numero_acta}</p>
+                    <div className="shared-card page-title-card px-8 py-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h1 className="text-2xl font-bold text-foreground sm:text-3xl">ACTA DE MANTENIMIENTO</h1>
+                                <p className="mt-0.5 text-sm text-muted-foreground">Nº {numero_acta}</p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Label className="text-xs font-semibold text-muted-foreground">Estado del acta</Label>
+                                    <Select value="en_taller" disabled>
+                                        <SelectTrigger className="h-8 w-36 text-xs">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="en_taller">Pendiente</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
                         </div>
-                        <div className="flex gap-2">
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={route('flota.actas-taller.index', { centro: centroActual })}>Cancelar</Link>
-                            </Button>
-                            <Button type="submit" size="sm" disabled={processing}
-                                className="gap-1.5 bg-green-700 hover:bg-green-800 text-white">
-                                {processing && <LoaderCircle className="size-4 animate-spin" />}
-                                Guardar Acta
-                            </Button>
+                        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-sidebar-border/70 pt-4 dark:border-sidebar-border">
+                            <p className="text-xs font-semibold text-muted-foreground">Centro del vehículo</p>
+                            <div className="flex items-center gap-1 rounded-lg border border-sidebar-border/70 bg-muted p-1 dark:border-sidebar-border">
+                                {(['UD', 'UC'] as Centro[]).map((opcion) => (
+                                    <button
+                                        key={opcion}
+                                        type="button"
+                                        onClick={() => cambiarCentro(opcion)}
+                                        className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                                            centroActual === opcion
+                                                ? 'bg-background text-foreground shadow-sm'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {opcion}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sidebar-border/70 bg-card px-4 py-3 shadow-sm dark:border-sidebar-border">
-                        <p className="text-xs font-semibold text-muted-foreground">Centro del vehículo</p>
-                        <div className="flex items-center gap-1 rounded-lg border border-sidebar-border/70 bg-muted p-1 dark:border-sidebar-border">
-                            {(['UD', 'UC'] as Centro[]).map((opcion) => (
-                                <button
-                                    key={opcion}
-                                    type="button"
-                                    onClick={() => cambiarCentro(opcion)}
-                                    className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-                                        centroActual === opcion
-                                            ? 'bg-background text-foreground shadow-sm'
-                                            : 'text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    {opcion}
-                                </button>
-                            ))}
+                    <Seccion titulo="Encargado">
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <Campo label="Usuario que ingresa">
+                                <Input value={usuario_nombre} readOnly className="h-9 text-sm" />
+                            </Campo>
+                            <Campo label="Identificación">
+                                <Input value={usuario_identificacion} readOnly className="h-9 text-sm" />
+                            </Campo>
+                            <Campo label="Cargo">
+                                <Input value={usuario_cargo} readOnly className="h-9 text-sm" />
+                            </Campo>
+                            <Campo label="Teléfono / Celular" error={errors['telefono_entrega']}>
+                                <Input value={telefonoEntrega} onChange={e => setTelefonoEntrega(e.target.value)}
+                                    className="h-9 text-sm" placeholder="Celular..." />
+                            </Campo>
                         </div>
-                    </div>
+                    </Seccion>
 
                     {/* Información del vehículo */}
-                    <Seccion titulo="Información del Vehículo">
+                    <Seccion titulo="Información del acta">
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <Campo label="Quien reporta" error={errors['colaborador_id']}>
+                                <select value={colaboradorId} onChange={e => seleccionarColaborador(e.target.value)}
+                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
+                                    <option value="">Seleccionar colaborador</option>
+                                    {colaboradores.map(colaborador => (
+                                        <option key={colaborador.id} value={colaborador.id}>
+                                            {colaborador.nombre_completo}{colaborador.cargo ? ` · ${colaborador.cargo}` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Campo>
+                            <Campo label="Cargo del colaborador">
+                                <Input value={colaboradorSeleccionado?.cargo ?? ''} readOnly className="h-9 text-sm" />
+                            </Campo>
                             <Campo label="Placa" required error={errors['placa']}>
                                 <select value={placa} onChange={e => setPlaca(e.target.value)}
                                     className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
@@ -304,96 +306,29 @@ export default function ActasTallerCreate({
                                 <Input type="number" min={0} max={100} value={combustible}
                                     onChange={e => setCombustible(e.target.value)} className="h-9 text-sm" placeholder="0-100" />
                             </Campo>
-                            <Campo label="Fecha estimada solución" error={errors['fecha_estimada_solucion']} className="sm:col-span-2">
+                            <Campo label="Fecha estimada solución" error={errors['fecha_estimada_solucion']}>
                                 <Input type="datetime-local" value={fechaEstimada}
                                     onChange={e => setFechaEstimada(e.target.value)} className="h-9 text-sm" />
                             </Campo>
                         </div>
-
-                        {/* Datos de quien reporta */}
-                        <div className="mt-4 border-t border-border pt-4">
-                            <p className="mb-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Quien reporta</p>
-                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                <Campo label="Usuario que ingresa" className="lg:col-span-2">
-                                    <Input value={usuario_nombre} readOnly className="h-9 text-sm" />
-                                </Campo>
-                                <Campo label="Identificación">
-                                    <Input value={usuario_identificacion} readOnly className="h-9 text-sm" />
-                                </Campo>
-                                <Campo label="Cargo">
-                                    <Input value={usuario_cargo} readOnly className="h-9 text-sm" />
-                                </Campo>
-                                <Campo label="Teléfono / Celular" error={errors['telefono_entrega']}>
-                                    <Input value={telefonoEntrega} onChange={e => setTelefonoEntrega(e.target.value)}
-                                        className="h-9 text-sm" placeholder="Celular..." />
-                                </Campo>
-                            </div>
-                        </div>
                     </Seccion>
 
                     {/* Novedades */}
-                    <Seccion titulo={`Novedades Reportadas (${novedades.length})`}>
+                    <Seccion titulo="Novedades Reportadas">
                         <NovedadesEditor
                             novedades={novedades}
-                            onAgregar={agregarNovedad}
-                            onQuitar={quitarNovedad}
                             onActualizar={actualizarNovedad}
                             onActualizarBooleano={actualizarBooleanoNovedad}
-                            onToggleRealizada={toggleRealizada}
                             onActualizarObservacion={actualizarObservacion}
                             onAgregarEvidencia={agregarEvidencia}
                             onQuitarEvidencia={quitarEvidencia}
-                            errors={errors}
-                        />
-                    </Seccion>
-
-                    {/* Evidencia fotográfica general del acta */}
-                    <Seccion titulo="Evidencia Fotográfica">
-                        <EvidenciaUploader
-                            files={evidenciasGenerales}
-                            onChange={setEvidenciasGenerales}
-                            label="Fotos generales del acta (no asociadas a una novedad puntual)"
-                        />
-                    </Seccion>
-
-                    {/* Estado del acta */}
-                    <div className={`flex items-center gap-3 rounded-xl border px-5 py-3 ${
-                        estadoActa === 'cerrada'
-                            ? 'border-green-200 bg-green-50 dark:border-green-800/40 dark:bg-green-900/10'
-                            : 'border-amber-200 bg-amber-50 dark:border-amber-800/40 dark:bg-amber-900/10'
-                    }`}>
-                        <div className={`flex size-8 shrink-0 items-center justify-center rounded-full ${estadoActa === 'cerrada' ? 'bg-green-700' : 'bg-amber-500'}`}>
-                            <svg className="size-4 text-white" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                                {estadoActa === 'cerrada'
-                                    ? <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                    : <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />}
-                            </svg>
-                        </div>
-                        <div className="flex-1">
-                            <p className="mb-1 text-xs font-semibold text-foreground">Estado del acta</p>
-                            <Select value={estadoActa} onValueChange={setEstadoActa}>
-                                <SelectTrigger className="h-8 w-44 text-xs">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="en_taller">En taller</SelectItem>
-                                    <SelectItem value="cerrada">Cerrada</SelectItem>
-                                    <SelectItem value="cancelada">Cancelada</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-
-                    {/* Firmas */}
-                    <Seccion titulo="Firmas">
-                        <SeccionFirmas
-                            mode="edit"
-                            nombreEntrega={nombreEntrega}
-                            onNombreEntrega={setNombreEntrega}
-                            nombreRecibe={nombreRecibe}
-                            onNombreRecibe={setNombreRecibe}
-                            firmaEntregaRef={firmaEntregaRef}
-                            firmaRecibeRef={firmaRecibeRef}
+                            evidenciaGeneral={
+                                <EvidenciaUploader
+                                files={evidenciasGenerales}
+                                onChange={setEvidenciasGenerales}
+                                label="Fotos generales del acta (no asociadas a una novedad puntual)"
+                                />
+                            }
                             errors={errors}
                         />
                     </Seccion>

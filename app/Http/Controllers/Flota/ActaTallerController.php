@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Flota;
 
+use App\Exports\Flota\ActaTallerCompletaExport;
 use App\Exports\Flota\ActaTallerExport;
 use App\Http\Controllers\Controller;
 use App\Models\Flota\ActaTaller;
 use App\Models\Flota\ActaTallerNovedad;
 use App\Models\Flota\Vehiculo;
+use App\Models\Reparto\Modulacion;
 use App\Models\Seguridad\Colaborador;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -65,10 +68,11 @@ class ActaTallerController extends Controller
         return $centro;
     }
 
-    private function colaboradores(): array
+    private function colaboradores(?string $centro = null): array
     {
         return Colaborador::select(['id', 'cedula', 'nombres', 'apellidos', 'cargo', 'celular_1'])
             ->where('is_active', true)
+            ->when($centro !== null, fn ($query) => $query->where('centro', $centro))
             ->orderBy('nombres')
             ->get()
             ->map(fn ($c) => [
@@ -81,8 +85,26 @@ class ActaTallerController extends Controller
             ->toArray();
     }
 
+    private function limpiarDetallesNovedades(array $novedades): array
+    {
+        foreach ($novedades as &$novedad) {
+            foreach ([
+                'sustitucion_componentes' => 'sustitucion_componentes_detalle',
+                'ajustes_calibraciones' => 'ajustes_calibraciones_detalle',
+                'prueba_funcionamiento' => 'prueba_funcionamiento_detalle',
+            ] as $campo => $detalle) {
+                if (! filter_var($novedad[$campo] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $novedad[$detalle] = null;
+                }
+            }
+        }
+        unset($novedad);
+
+        return $novedades;
+    }
+
     /**
-     * Guarda las fotos adjuntadas a una novedad puntual (campos
+     * Guarda los archivos adjuntados a una novedad puntual (campos
      * evidencias_novedad[{i}][] / etiquetas_novedad[{i}][] del formulario),
      * vinculándolas tanto a la novedad como al acta.
      */
@@ -101,10 +123,11 @@ class ActaTallerController extends Controller
             }
 
             $path = $file->store("actas-taller/evidencias/{$acta->id}", 'public');
+            $nombreOriginal = basename(str_replace('\\', '/', $file->getClientOriginalName()));
             $novedad->evidencias()->create([
                 'acta_taller_id' => $acta->id,
                 'path' => $path,
-                'etiqueta' => $etiquetas[$ei] ?? null,
+                'etiqueta' => ($etiquetas[$ei] ?? null) ?: $nombreOriginal,
                 'orden' => $ei,
             ]);
         }
@@ -117,34 +140,25 @@ class ActaTallerController extends Controller
             'numero_acta' => $acta->numero_acta,
             'placa' => $acta->placa,
             'fecha_entrega' => $acta->fecha_entrega?->format('Y-m-d H:i'),
+            'fecha_entrega_raw' => $acta->fecha_entrega?->format('Y-m-d\TH:i'),
+            'hora_entrega' => $acta->hora_entrega?->format('H:i'),
             'fecha_estimada_solucion' => $acta->fecha_estimada_solucion?->format('Y-m-d H:i'),
+            'fecha_estimada_solucion_raw' => $acta->fecha_estimada_solucion?->format('Y-m-d\TH:i'),
             'fecha_cierre' => $acta->fecha_cierre?->format('Y-m-d H:i'),
             'kilometraje_entrada' => $acta->kilometraje_entrada,
-            'kilometraje_salida' => $acta->kilometraje_salida,
             'taller' => $acta->taller,
             'motivo_ingreso' => $acta->motivo_ingreso,
             'quien_reporta' => $acta->quien_reporta,
-            'diagnostico_taller' => $acta->diagnostico_taller,
-            'solucion_realizada' => $acta->solucion_realizada,
-            'estado_vehiculo' => $acta->estado_vehiculo ?? [],
-            'inventario' => $acta->inventario ?? [],
-            'observaciones' => $acta->observaciones,
-            'observacion_cierre' => $acta->observacion_cierre,
+            'colaborador_id' => $acta->colaborador_id,
+            'colaborador' => $acta->colaborador ? [
+                'nombre_completo' => trim("{$acta->colaborador->nombres} {$acta->colaborador->apellidos}"),
+                'cargo' => $acta->colaborador->cargo ?? '',
+            ] : null,
             'combustible' => $acta->combustible,
             'nombre_entrega' => $acta->nombre_entrega,
             'cargo_entrega' => $acta->cargo_entrega,
             'identificacion_entrega' => $acta->identificacion_entrega,
             'telefono_entrega' => $acta->telefono_entrega,
-            'nombre_recibe' => $acta->nombre_recibe,
-            'cargo_recibe' => $acta->cargo_recibe,
-            'nombre_autorizacion' => $acta->nombre_autorizacion,
-            'cargo_autorizacion' => $acta->cargo_autorizacion,
-            'firma_entrega' => $acta->firma_entrega
-                ? Storage::disk('public')->url($acta->firma_entrega) : null,
-            'firma_recibe' => $acta->firma_recibe
-                ? Storage::disk('public')->url($acta->firma_recibe) : null,
-            'firma_autorizacion' => $acta->firma_autorizacion
-                ? Storage::disk('public')->url($acta->firma_autorizacion) : null,
             'estado_acta' => $acta->estado_acta,
             'estado_label' => $acta->estado_label,
             'estado_color' => $acta->estado_color,
@@ -158,8 +172,11 @@ class ActaTallerController extends Controller
                 'observacion_solucion' => $n->observacion_solucion,
                 'prioridad' => $n->prioridad,
                 'sustitucion_componentes' => $n->sustitucion_componentes,
+                'sustitucion_componentes_detalle' => $n->sustitucion_componentes_detalle,
                 'ajustes_calibraciones' => $n->ajustes_calibraciones,
+                'ajustes_calibraciones_detalle' => $n->ajustes_calibraciones_detalle,
                 'prueba_funcionamiento' => $n->prueba_funcionamiento,
+                'prueba_funcionamiento_detalle' => $n->prueba_funcionamiento_detalle,
                 'estado' => $n->estado,
                 'responsable' => $n->responsable,
                 'fecha_reporte' => $n->fecha_reporte?->format('Y-m-d'),
@@ -168,6 +185,7 @@ class ActaTallerController extends Controller
                     'id' => $e->id,
                     'url' => $e->url,
                     'etiqueta' => $e->etiqueta,
+                    'nombre' => $e->etiqueta ?: basename($e->path),
                 ])->toArray(),
             ])->toArray(),
             // Solo evidencia general (sin novedad_id): la que pertenece a una
@@ -188,7 +206,6 @@ class ActaTallerController extends Controller
     {
         $centro = $this->centroSeleccionado($request);
         $actas = $this->actasPorCentro($centro)
-            ->with(['novedades', 'evidencias'])
             ->when($request->input('placa'), fn ($q, $v) => $q->where('placa', $v))
             ->when($request->input('estado'), fn ($q, $v) => $q->where('estado_acta', $v))
             ->when($request->input('desde'), fn ($q, $v) => $q->whereDate('fecha_entrega', '>=', $v))
@@ -200,15 +217,11 @@ class ActaTallerController extends Controller
                 'numero_acta' => $a->numero_acta,
                 'placa' => $a->placa,
                 'taller' => $a->taller,
-                'motivo_ingreso' => $a->motivo_ingreso,
                 'fecha_entrega' => $a->fecha_entrega?->format('d/m/Y H:i'),
                 'fecha_cierre' => $a->fecha_cierre?->format('d/m/Y H:i'),
                 'estado_acta' => $a->estado_acta,
                 'estado_label' => $a->estado_label,
                 'estado_color' => $a->estado_color,
-                'total_novedades' => $a->novedades->count(),
-                'novedades_solucionadas' => $a->novedades->where('estado', 'solucionado')->count(),
-                'novedades_pendientes' => $a->novedades->where('estado', 'pendiente')->count(),
             ]);
 
         return Inertia::render('flota/actas-taller/index', [
@@ -237,6 +250,8 @@ class ActaTallerController extends Controller
             'usuario_identificacion' => $colaborador?->cedula ?? $user?->identification_number ?? '',
             'usuario_cargo' => $colaborador?->cargo ?? '',
             'usuario_telefono' => $colaborador?->celular_1 ?? '',
+            'colaboradores' => $this->colaboradores($centro),
+            'colaborador_actual_id' => $colaborador?->centro === $centro ? $colaborador->id : null,
         ]);
     }
 
@@ -244,6 +259,7 @@ class ActaTallerController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->generarTitulosNovedades($request);
         $data = $request->validate([
             'centro' => ['required', Rule::in(self::CENTROS)],
             'placa' => [
@@ -254,12 +270,23 @@ class ActaTallerController extends Controller
                     ->where('centro', $request->input('centro'))
                     ->where('is_active', true)
                     ->whereNull('deleted_at')),
+                Rule::unique((new ActaTaller)->getTable(), 'placa')->where(fn ($query) => $query
+                    ->where('estado_acta', '!=', ActaTaller::ESTADO_CERRADA)
+                    ->whereNull('deleted_at')),
             ],
             'fecha_entrega' => ['nullable', 'required_without_all:fecha_ingreso,hora_ingreso', 'date'],
             'fecha_ingreso' => ['required_with:hora_ingreso', 'date_format:Y-m-d'],
             'hora_ingreso' => ['required_with:fecha_ingreso', 'date_format:H:i'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
             'kilometraje_entrada' => ['nullable', 'integer', 'min:0'],
+            'colaborador_id' => [
+                'nullable',
+                'integer',
+                Rule::exists((new Colaborador)->getTable(), 'id')->where(fn ($query) => $query
+                    ->where('centro', $request->input('centro'))
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')),
+            ],
             'taller' => ['nullable', 'string', 'max:150'],
             'motivo_ingreso' => ['nullable', 'string', 'max:255'],
             'diagnostico_taller' => ['nullable', 'string'],
@@ -274,7 +301,6 @@ class ActaTallerController extends Controller
             'cargo_recibe' => ['nullable', 'string', 'max:100'],
             'nombre_autorizacion' => ['nullable', 'string', 'max:120'],
             'cargo_autorizacion' => ['nullable', 'string', 'max:100'],
-            'estado_acta' => ['nullable', 'string', 'in:en_taller,cerrada,cancelada'],
             'novedades' => ['nullable', 'array'],
             'novedades.*.titulo' => ['required_with:novedades', 'string', 'max:200'],
             'novedades.*.descripcion' => ['nullable', 'string'],
@@ -283,8 +309,11 @@ class ActaTallerController extends Controller
             'novedades.*.sistemas_requieren_intervencion' => ['nullable', 'string'],
             'novedades.*.observacion_solucion' => ['nullable', 'string'],
             'novedades.*.sustitucion_componentes' => ['nullable', 'boolean'],
+            'novedades.*.sustitucion_componentes_detalle' => ['nullable', 'required_if:novedades.*.sustitucion_componentes,1', 'string', 'max:2000'],
             'novedades.*.ajustes_calibraciones' => ['nullable', 'boolean'],
+            'novedades.*.ajustes_calibraciones_detalle' => ['nullable', 'required_if:novedades.*.ajustes_calibraciones,1', 'string', 'max:2000'],
             'novedades.*.prueba_funcionamiento' => ['nullable', 'boolean'],
+            'novedades.*.prueba_funcionamiento_detalle' => ['nullable', 'required_if:novedades.*.prueba_funcionamiento,1', 'string', 'max:2000'],
             'novedades.*.prioridad' => ['nullable', 'in:alta,media,baja'],
             'novedades.*.estado' => ['nullable', 'in:pendiente,en_revision,solucionado'],
             'novedades.*.responsable' => ['nullable', 'string', 'max:100'],
@@ -297,26 +326,32 @@ class ActaTallerController extends Controller
             'evidencias.*' => ['nullable', 'file', 'image', 'max:5120'],
             'evidencias_novedad' => ['nullable', 'array'],
             'evidencias_novedad.*' => ['array'],
-            'evidencias_novedad.*.*' => ['nullable', 'file', 'image', 'max:5120'],
+            'evidencias_novedad.*.*' => ['nullable', 'file', 'mimes:pdf,xls,xlsx', 'max:5120'],
             'etiquetas_novedad' => ['nullable', 'array'],
             'etiquetas_novedad.*' => ['array'],
             'etiquetas_novedad.*.*' => ['nullable', 'string', 'max:100'],
+        ], [
+            'placa.unique' => 'No se puede crear otra acta para esta placa mientras la anterior no esté finalizada.',
         ]);
 
         if (isset($data['fecha_ingreso'], $data['hora_ingreso'])) {
             $data['fecha_entrega'] = "{$data['fecha_ingreso']} {$data['hora_ingreso']}";
         }
 
+        $data['novedades'] = $this->limpiarDetallesNovedades($data['novedades'] ?? []);
         $data['hora_entrega'] = $data['fecha_entrega'];
 
         $user = $request->user();
-        $colaborador = $user?->colaborador;
-        $data['colaborador_id'] = $colaborador?->id;
+        $colaboradorUsuario = $user?->colaborador;
+        $colaboradorSeleccionado = array_key_exists('colaborador_id', $data)
+            ? (isset($data['colaborador_id']) ? Colaborador::query()->find($data['colaborador_id']) : null)
+            : ($colaboradorUsuario?->centro === $data['centro'] ? $colaboradorUsuario : null);
+        $data['colaborador_id'] = $colaboradorSeleccionado?->id;
         $data['quien_reporta'] = $user?->name;
         $data['nombre_entrega'] = $data['nombre_entrega'] ?? $user?->name;
-        $data['cargo_entrega'] = $colaborador?->cargo;
-        $data['identificacion_entrega'] = $colaborador?->cedula ?? $user?->identification_number;
-        $data['telefono_entrega'] = $data['telefono_entrega'] ?? $colaborador?->celular_1;
+        $data['cargo_entrega'] = $colaboradorUsuario?->cargo;
+        $data['identificacion_entrega'] = $colaboradorUsuario?->cedula ?? $user?->identification_number;
+        $data['telefono_entrega'] = $data['telefono_entrega'] ?? $colaboradorUsuario?->celular_1;
 
         $acta = DB::transaction(function () use ($data, $request) {
             $acta = ActaTaller::create([
@@ -344,14 +379,11 @@ class ActaTallerController extends Controller
                 'cargo_recibe' => $data['cargo_recibe'] ?? null,
                 'nombre_autorizacion' => $data['nombre_autorizacion'] ?? null,
                 'cargo_autorizacion' => $data['cargo_autorizacion'] ?? null,
-                'estado_acta' => $data['estado_acta'] ?? ActaTaller::ESTADO_EN_TALLER,
+                'estado_acta' => ActaTaller::ESTADO_EN_TALLER,
                 'user_id' => $request->user()?->id,
             ]);
 
             foreach ($data['novedades'] ?? [] as $i => $nov) {
-                $realizada = filter_var($request->input("novedades.{$i}.realizada"), FILTER_VALIDATE_BOOLEAN);
-                $estado = $realizada ? 'solucionado' : ($nov['estado'] ?? 'pendiente');
-
                 $novedadCreada = $acta->novedades()->create([
                     'titulo' => $nov['titulo'],
                     'descripcion' => $nov['descripcion'] ?? null,
@@ -361,9 +393,12 @@ class ActaTallerController extends Controller
                     'observacion_solucion' => $nov['observacion_solucion'] ?? null,
                     'prioridad' => $nov['prioridad'] ?? 'media',
                     'sustitucion_componentes' => $nov['sustitucion_componentes'] ?? null,
+                    'sustitucion_componentes_detalle' => $nov['sustitucion_componentes_detalle'] ?? null,
                     'ajustes_calibraciones' => $nov['ajustes_calibraciones'] ?? null,
+                    'ajustes_calibraciones_detalle' => $nov['ajustes_calibraciones_detalle'] ?? null,
                     'prueba_funcionamiento' => $nov['prueba_funcionamiento'] ?? null,
-                    'estado' => $estado,
+                    'prueba_funcionamiento_detalle' => $nov['prueba_funcionamiento_detalle'] ?? null,
+                    'estado' => $nov['estado'] ?? 'pendiente',
                     'responsable' => $nov['responsable'] ?? null,
                     'fecha_reporte' => $nov['fecha_reporte'] ?? now()->toDateString(),
                     'fecha_solucion' => $nov['fecha_solucion'] ?? null,
@@ -395,8 +430,9 @@ class ActaTallerController extends Controller
             return $acta;
         });
 
-        return to_route('flota.actas-taller.index', ['centro' => $data['centro']])
-            ->with('status', "Acta {$acta->numero_acta} creada correctamente.");
+        return to_route('flota.actas-taller.show', $acta)
+            ->with('status', "Acta {$acta->numero_acta} creada en estado pendiente.")
+            ->with('acta_creada', true);
     }
 
     // ── show ──────────────────────────────────────────────────────────────────
@@ -411,6 +447,7 @@ class ActaTallerController extends Controller
             'colaboradores' => $this->colaboradores(),
             'vehiculos' => $this->placasPorCentro($centro),
             'centro' => $centro,
+            'acta_creada' => (bool) session('acta_creada', false),
         ]);
     }
 
@@ -419,12 +456,24 @@ class ActaTallerController extends Controller
     public function update(Request $request, ActaTaller $actasTaller): RedirectResponse
     {
         $centro = $this->centroDelActa($actasTaller);
+        abort_if(
+            $actasTaller->estado_acta === ActaTaller::ESTADO_CERRADA,
+            403,
+            'No se pueden editar actas finalizadas.'
+        );
+
+        $this->generarTitulosNovedades($request);
         $data = $request->validate([
             'placa' => [
                 'sometimes',
                 'string',
                 'max:50',
                 Rule::exists((new Vehiculo)->getTable(), 'placa')->where('centro', $centro),
+                Rule::unique((new ActaTaller)->getTable(), 'placa')
+                    ->ignore($actasTaller->id)
+                    ->where(fn ($query) => $query
+                        ->where('estado_acta', '!=', ActaTaller::ESTADO_CERRADA)
+                        ->whereNull('deleted_at')),
             ],
             'fecha_entrega' => ['sometimes', 'date'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
@@ -433,7 +482,14 @@ class ActaTallerController extends Controller
             'kilometraje_salida' => ['nullable', 'integer', 'min:0'],
             'taller' => ['nullable', 'string', 'max:150'],
             'motivo_ingreso' => ['nullable', 'string', 'max:255'],
-            'colaborador_id' => ['nullable', 'exists:colaboradores,id'],
+            'colaborador_id' => [
+                'nullable',
+                'integer',
+                Rule::exists((new Colaborador)->getTable(), 'id')->where(fn ($query) => $query
+                    ->where('centro', $centro)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')),
+            ],
             'quien_reporta' => ['nullable', 'string', 'max:150'],
             'diagnostico_taller' => ['nullable', 'string'],
             'solucion_realizada' => ['nullable', 'string'],
@@ -450,7 +506,11 @@ class ActaTallerController extends Controller
             'cargo_recibe' => ['nullable', 'string', 'max:100'],
             'nombre_autorizacion' => ['nullable', 'string', 'max:120'],
             'cargo_autorizacion' => ['nullable', 'string', 'max:100'],
-            'estado_acta' => ['nullable', 'in:en_taller,cerrada,cancelada'],
+            'estado_acta' => ['nullable', Rule::in(
+                $actasTaller->estado_acta === ActaTaller::ESTADO_CANCELADA
+                    ? [ActaTaller::ESTADO_EN_TALLER, ActaTaller::ESTADO_CERRADA, ActaTaller::ESTADO_CANCELADA]
+                    : [ActaTaller::ESTADO_EN_TALLER, ActaTaller::ESTADO_CERRADA]
+            )],
             'novedades' => ['nullable', 'array'],
             'novedades.*.id' => ['nullable', 'integer'],
             'novedades.*.titulo' => ['required_with:novedades', 'string', 'max:200'],
@@ -460,8 +520,11 @@ class ActaTallerController extends Controller
             'novedades.*.sistemas_requieren_intervencion' => ['nullable', 'string'],
             'novedades.*.observacion_solucion' => ['nullable', 'string'],
             'novedades.*.sustitucion_componentes' => ['nullable', 'boolean'],
+            'novedades.*.sustitucion_componentes_detalle' => ['nullable', 'required_if:novedades.*.sustitucion_componentes,1', 'string', 'max:2000'],
             'novedades.*.ajustes_calibraciones' => ['nullable', 'boolean'],
+            'novedades.*.ajustes_calibraciones_detalle' => ['nullable', 'required_if:novedades.*.ajustes_calibraciones,1', 'string', 'max:2000'],
             'novedades.*.prueba_funcionamiento' => ['nullable', 'boolean'],
+            'novedades.*.prueba_funcionamiento_detalle' => ['nullable', 'required_if:novedades.*.prueba_funcionamiento,1', 'string', 'max:2000'],
             'novedades.*.prioridad' => ['nullable', 'in:alta,media,baja'],
             'novedades.*.estado' => ['nullable', 'in:pendiente,en_revision,solucionado'],
             'novedades.*.responsable' => ['nullable', 'string', 'max:100'],
@@ -471,17 +534,22 @@ class ActaTallerController extends Controller
             'evidencias_nuevas.*' => ['nullable', 'file', 'image', 'max:5120'],
             'evidencias_novedad' => ['nullable', 'array'],
             'evidencias_novedad.*' => ['array'],
-            'evidencias_novedad.*.*' => ['nullable', 'file', 'image', 'max:5120'],
+            'evidencias_novedad.*.*' => ['nullable', 'file', 'mimes:pdf,xls,xlsx', 'max:5120'],
             'etiquetas_novedad' => ['nullable', 'array'],
             'etiquetas_novedad.*' => ['array'],
             'etiquetas_novedad.*.*' => ['nullable', 'string', 'max:100'],
+        ], [
+            'placa.unique' => 'No se puede asignar esta placa porque ya tiene un acta pendiente de finalizar.',
         ]);
+        if (array_key_exists('novedades', $data)) {
+            $data['novedades'] = $this->limpiarDetallesNovedades($data['novedades'] ?? []);
+        }
 
-        // Si el acta se cierra o cancela sin traer fecha_cierre, se completa
+        // Si el acta se cierra sin traer fecha_cierre, se completa
         // con "ahora" — de lo contrario queda con fecha_cierre en null pero
         // ya no "en_taller", lo que hace imposible saber cuándo dejó de
         // ocupar al vehículo/carreta (afecta el reporte de disponibilidad).
-        if (in_array($data['estado_acta'] ?? null, [ActaTaller::ESTADO_CERRADA, ActaTaller::ESTADO_CANCELADA], true)
+        if (($data['estado_acta'] ?? null) === ActaTaller::ESTADO_CERRADA
             && empty($data['fecha_cierre'])) {
             $data['fecha_cierre'] = now();
         }
@@ -503,8 +571,11 @@ class ActaTallerController extends Controller
                             'observacion_solucion' => $nov['observacion_solucion'] ?? null,
                             'prioridad' => $nov['prioridad'] ?? 'media',
                             'sustitucion_componentes' => $nov['sustitucion_componentes'] ?? null,
+                            'sustitucion_componentes_detalle' => $nov['sustitucion_componentes_detalle'] ?? null,
                             'ajustes_calibraciones' => $nov['ajustes_calibraciones'] ?? null,
+                            'ajustes_calibraciones_detalle' => $nov['ajustes_calibraciones_detalle'] ?? null,
                             'prueba_funcionamiento' => $nov['prueba_funcionamiento'] ?? null,
+                            'prueba_funcionamiento_detalle' => $nov['prueba_funcionamiento_detalle'] ?? null,
                             'estado' => $nov['estado'] ?? 'pendiente',
                             'responsable' => $nov['responsable'] ?? null,
                             'fecha_reporte' => $nov['fecha_reporte'] ?? null,
@@ -543,6 +614,33 @@ class ActaTallerController extends Controller
         return back()->with('status', 'Acta actualizada correctamente.');
     }
 
+    private function generarTitulosNovedades(Request $request): void
+    {
+        $novedades = $request->input('novedades');
+        if (! is_array($novedades)) {
+            return;
+        }
+
+        foreach ($novedades as &$novedad) {
+            if (! is_array($novedad)) {
+                continue;
+            }
+
+            $descripcion = $novedad['descripcion'] ?? null;
+            if (! is_string($descripcion)) {
+                continue;
+            }
+
+            $descripcion = trim($descripcion);
+            if ($descripcion !== '') {
+                $novedad['titulo'] = Str::limit($descripcion, 200, '');
+            }
+        }
+        unset($novedad);
+
+        $request->merge(['novedades' => $novedades]);
+    }
+
     // ── exportarExcel ─────────────────────────────────────────────────────────
 
     public function exportarExcel(Request $request)
@@ -568,15 +666,29 @@ class ActaTallerController extends Controller
             ->download("actas-taller-{$centro}-".now()->format('Y-m-d').'.pdf');
     }
 
+    public function exportarActaExcel(ActaTaller $actasTaller)
+    {
+        $centro = $this->centroDelActa($actasTaller);
+        $actasTaller->load(['novedades.evidencias', 'evidencias', 'colaborador']);
+
+        return Excel::download(
+            new ActaTallerCompletaExport($actasTaller, $centro),
+            "acta-{$actasTaller->numero_acta}.xlsx"
+        );
+    }
+
     // ── exportarActaPdf (una sola acta por número) ────────────────────────────
 
     public function exportarActaPdf(ActaTaller $actasTaller)
     {
-        $this->centroDelActa($actasTaller);
-        $actasTaller->load(['novedades']);
+        $centro = $this->centroDelActa($actasTaller);
+        $actasTaller->load(['novedades.evidencias', 'evidencias', 'colaborador']);
 
-        return Pdf::loadView('flota.acta-taller-pdf', ['acta' => $actasTaller])
-            ->setPaper('a4', 'portrait')
+        return Pdf::loadView('flota.acta-taller-pdf', [
+            'acta' => $actasTaller,
+            'centro' => $centro,
+        ])
+            ->setPaper('letter', 'portrait')
             ->download('acta-'.$actasTaller->numero_acta.'.pdf');
     }
 
@@ -611,81 +723,152 @@ class ActaTallerController extends Controller
         $centro = $this->centroSeleccionado($request);
         $desde = $request->input('desde', now()->startOfMonth()->toDateString());
         $hasta = $request->input('hasta', now()->toDateString());
+        $placas = $this->placasPorCentro($centro);
+        $validated = $request->validate([
+            'placa' => ['nullable', 'string', Rule::in($placas)],
+        ]);
+        $placa = $validated['placa'] ?? null;
 
         $actas = $this->actasPorCentro($centro)
-            ->with('novedades')
+            ->when($placa, fn ($query, $value) => $query->where('placa', $value))
             ->whereDate('fecha_entrega', '>=', $desde)
             ->whereDate('fecha_entrega', '<=', $hasta)
             ->get();
-        $novedades = $actas->flatMap->novedades;
 
-        $total = $novedades->count();
-        $solucionadas = $novedades->where('estado', 'solucionado')->count();
-        $pendientes = $novedades->where('estado', 'pendiente')->count();
-        $pct = $total > 0 ? round($solucionadas / $total * 100) : 0;
+        $actasFinalizadas = $actas->where('estado_acta', ActaTaller::ESTADO_CERRADA);
+        $vehiculosEnTaller = $actas
+            ->where('estado_acta', ActaTaller::ESTADO_EN_TALLER)
+            ->pluck('placa')
+            ->unique()
+            ->count();
+        $tiemposFinalizacion = $actasFinalizadas
+            ->filter(fn ($acta) => $acta->fecha_entrega && $acta->fecha_cierre)
+            ->map(fn ($acta) => $acta->fecha_entrega->diffInMinutes($acta->fecha_cierre) / 1440);
+        $tiempoPromedio = $tiemposFinalizacion->avg();
+        $pct = $actas->isNotEmpty()
+            ? round($actasFinalizadas->count() / $actas->count() * 100)
+            : 0;
 
-        $tiempoPromedio = $novedades
-            ->filter(fn ($n) => $n->fecha_reporte && $n->fecha_solucion)
-            ->avg(fn ($n) => $n->fecha_reporte->diffInDays($n->fecha_solucion));
-
-        $vencidas = $actas->filter(fn ($a) => $a->estado_acta === 'en_taller' &&
-            $a->fecha_estimada_solucion?->isPast()
-        )->count();
-
-        $inicioMeses = now()->subMonths(5)->startOfMonth();
-        $novedadesPorMes = $this->actasPorCentro($centro)
-            ->whereHas('novedades', fn ($query) => $query->whereDate('fecha_reporte', '>=', $inicioMeses))
-            ->with(['novedades' => fn ($query) => $query->whereDate('fecha_reporte', '>=', $inicioMeses)])
-            ->get()
-            ->flatMap->novedades
-            ->filter(fn ($novedad) => $novedad->fecha_reporte !== null)
-            ->groupBy(fn ($novedad) => $novedad->fecha_reporte->format('Y-m'))
+        $actasPorMes = $actas
+            ->groupBy(fn ($acta) => $acta->fecha_entrega->format('Y-m'))
             ->sortKeys()
             ->map(fn ($grupo, $mes) => ['mes' => $mes, 'total' => $grupo->count()])
             ->values();
 
-        $novedadesPorTipo = $novedades
-            ->groupBy(fn ($n) => $n->categoria ?: 'Sin categoría')
-            ->map(fn ($g, $cat) => ['categoria' => $cat, 'total' => $g->count()])
+        $actasPorEstado = $actas
+            ->groupBy('estado_acta')
+            ->map(fn ($grupo) => [
+                'estado' => $grupo->first()->estado_label,
+                'total' => $grupo->count(),
+            ])
             ->values();
 
-        $vehiculosMasNovedades = $actas
+        $placasConsultadas = $actas
+            ->pluck('placa')
+            ->map(fn ($valor) => mb_strtoupper(trim($valor)))
+            ->unique()
+            ->values()
+            ->all();
+        $conductoresPorPlaca = $this->conductoresPorPlacaEnPeriodo($centro, $placasConsultadas, $desde, $hasta);
+
+        $vehiculosMasActas = $actas
             ->groupBy('placa')
-            ->map(fn ($g, $placa) => ['placa' => $placa, 'total' => $g->flatMap->novedades->count()])
+            ->map(function ($grupo, $placa) use ($conductoresPorPlaca) {
+                return [
+                    'placa' => $placa,
+                    'total' => $grupo->count(),
+                    'actas' => $grupo
+                        ->sortByDesc('fecha_entrega')
+                        ->map(fn (ActaTaller $acta) => [
+                            'id' => $acta->id,
+                            'numero_acta' => $acta->numero_acta,
+                            'fecha_entrega' => $acta->fecha_entrega?->format('d/m/Y H:i'),
+                            'motivo_ingreso' => $acta->motivo_ingreso,
+                        ])
+                        ->values(),
+                    'conductores' => $conductoresPorPlaca[mb_strtoupper(trim($placa))] ?? [],
+                ];
+            })
             ->sortByDesc('total')->take(5)->values();
 
-        $tallerMejorTiempo = $this->actasPorCentro($centro)
-            ->with('novedades')
-            ->whereNotNull('taller')
-            ->whereDate('fecha_entrega', '>=', $desde)->get()
+        $tallerMejorTiempo = $actasFinalizadas
+            ->filter(fn ($acta) => $acta->taller && $acta->fecha_entrega && $acta->fecha_cierre)
             ->groupBy('taller')
-            ->map(fn ($g, $t) => [
-                'taller' => $t,
-                'promedio' => $g->flatMap->novedades
-                    ->filter(fn ($n) => $n->fecha_reporte && $n->fecha_solucion)
-                    ->avg(fn ($n) => $n->fecha_reporte->diffInDays($n->fecha_solucion)) ?? 0,
+            ->map(fn ($grupo, $taller) => [
+                'taller' => $taller,
+                'promedio' => round((float) $grupo
+                    ->avg(fn ($acta) => $acta->fecha_entrega->diffInMinutes($acta->fecha_cierre) / 1440), 1),
             ])
-            ->filter(fn ($t) => $t['promedio'] > 0)
             ->sortBy('promedio')->first();
 
         return Inertia::render('flota/actas-taller/dashboard', [
             'kpis' => [
-                'vehiculos_enviados' => $actas->pluck('placa')->unique()->count(),
+                'vehiculos_en_taller' => $vehiculosEnTaller,
                 'actas_creadas' => $actas->count(),
-                'total_novedades' => $total,
-                'solucionadas' => $solucionadas,
-                'pendientes' => $pendientes,
+                'actas_finalizadas' => $actasFinalizadas->count(),
                 'pct_cumplimiento' => $pct,
                 'tiempo_promedio' => round((float) $tiempoPromedio, 1),
-                'vencidas' => $vencidas,
-                'actas_cerradas' => $actas->where('estado_acta', 'cerrada')->count(),
                 'taller_mejor' => $tallerMejorTiempo,
             ],
-            'novedades_por_mes' => $novedadesPorMes,
-            'novedades_por_tipo' => $novedadesPorTipo,
-            'vehiculos_mas_novedades' => $vehiculosMasNovedades,
-            'filters' => compact('desde', 'hasta', 'centro'),
+            'actas_por_mes' => $actasPorMes,
+            'actas_por_estado' => $actasPorEstado,
+            'vehiculos_mas_actas' => $vehiculosMasActas,
+            'vehiculos' => $placas,
+            'filters' => compact('desde', 'hasta', 'centro', 'placa'),
         ]);
+    }
+
+    private function conductoresPorPlacaEnPeriodo(string $centro, array $placas, string $desde, string $hasta): array
+    {
+        if ($placas === []) {
+            return [];
+        }
+
+        $modulaciones = Modulacion::query()
+            ->whereDate('fecha', '>=', $desde)
+            ->whereDate('fecha', '<=', $hasta)
+            ->where(fn ($query) => $query
+                ->where('centro', $centro)
+                ->orWhere(fn ($legacy) => $legacy
+                    ->whereNull('centro')
+                    ->whereHas('items', fn ($items) => $items
+                        ->whereIn(DB::raw('UPPER(TRIM(placa))'), $placas)
+                    )
+                )
+            )
+            ->with(['items' => fn ($items) => $items
+                ->whereIn(DB::raw('UPPER(TRIM(placa))'), $placas)
+                ->select(['id', 'modulacion_id', 'placa', 'tripulacion'])
+            ])
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->get(['id', 'fecha', 'centro']);
+
+        $conductores = [];
+
+        foreach ($modulaciones as $modulacion) {
+            foreach ($modulacion->items as $item) {
+                $placa = mb_strtoupper(trim((string) $item->placa));
+                $responsable = $item->responsableDeReparto();
+                $nombre = trim((string) ($responsable['nombres'] ?? ''));
+
+                if ($nombre === '') {
+                    continue;
+                }
+
+                $identificador = trim((string) ($responsable['cedula'] ?? ''));
+                $identificador = $identificador !== ''
+                    ? $identificador
+                    : trim((string) ($responsable['colaborador_id'] ?? ''));
+                $clave = $identificador !== ''
+                    ? 'id:'.$identificador
+                    : 'nombre:'.mb_strtolower($nombre);
+
+                $conductores[$placa][$clave] ??= $nombre;
+            }
+        }
+
+        return array_map('array_values', $conductores);
     }
 
     // ── Firma base64 → storage ────────────────────────────────────────────────
