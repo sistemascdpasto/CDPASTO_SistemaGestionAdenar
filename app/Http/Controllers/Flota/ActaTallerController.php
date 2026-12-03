@@ -197,6 +197,9 @@ class ActaTallerController extends Controller
                 'etiqueta' => $e->etiqueta,
                 'orden' => $e->orden,
             ])->toArray(),
+            'firma_recibe'  => $acta->firma_recibe  ? Storage::disk('public')->url($acta->firma_recibe)  : null,
+            'nombre_recibe' => $acta->nombre_recibe,
+            'firma_entrega' => $acta->firma_entrega ? Storage::disk('public')->url($acta->firma_entrega) : null,
         ];
     }
 
@@ -741,6 +744,7 @@ class ActaTallerController extends Controller
         $placa = $validated['placa'] ?? null;
 
         $actas = $this->actasPorCentro($centro)
+            ->with('novedades')
             ->when($placa, fn ($query, $value) => $query->where('placa', $value))
             ->whereDate('fecha_entrega', '>=', $desde)
             ->whereDate('fecha_entrega', '<=', $hasta)
@@ -794,13 +798,17 @@ class ActaTallerController extends Controller
                             'id' => $acta->id,
                             'numero_acta' => $acta->numero_acta,
                             'fecha_entrega' => $acta->fecha_entrega?->format('d/m/Y H:i'),
-                            'motivo_ingreso' => $acta->motivo_ingreso,
+                            'motivo_ingreso' => $acta->novedades
+                                ->pluck('descripcion')
+                                ->filter()
+                                ->implode(' · '),
                         ])
                         ->values(),
                     'conductores' => $conductoresPorPlaca[mb_strtoupper(trim($placa))] ?? [],
                 ];
             })
-            ->sortByDesc('total')->take(5)->values();
+            ->sortByDesc(fn ($v) => $v['actas'][0]['fecha_entrega'] ?? '')
+            ->take(5)->values();
 
         $tallerMejorTiempo = $actasFinalizadas
             ->filter(fn ($acta) => $acta->taller && $acta->fecha_entrega && $acta->fecha_cierre)

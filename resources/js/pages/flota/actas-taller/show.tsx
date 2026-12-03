@@ -8,8 +8,10 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, LoaderCircle, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NovedadesEditor, { type CampoNovedadBooleano, type CampoNovedadTexto, type NovedadLocal } from './components/NovedadesEditor';
+import SeccionFirmas from './components/SeccionFirmas';
+import { type FirmaPadHandle } from '@/components/firma-pad';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -137,6 +139,9 @@ interface Props {
         taller?: string;
         fecha_cierre?: string;
         evidencias?: { id: number; url: string; etiqueta?: string }[];
+        firma_entrega?: string | null;
+        firma_recibe?:  string | null;
+        nombre_recibe?: string | null;
     }; 
     vehiculos: string[]; 
     colaboradores: Record<string, unknown>[]; 
@@ -171,6 +176,9 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
     const [novedades,     setNovedades]     = useState<NovedadLocal[]>((acta.novedades ?? []).map(toLocal));
     const [evidenciasGenerales, setEvidenciasGenerales] = useState<PickedFile[]>([]);
     const [imagenAmpliada, setImagenAmpliada] = useState<string | null>(null);
+    const [nombreRecibe,  setNombreRecibe]  = useState(acta.nombre_recibe ?? '');
+    const firmaEntregaRef = useRef<FirmaPadHandle>(null);
+    const firmaRecibeRef  = useRef<FirmaPadHandle>(null);
 
     // Novedades helpers
     const actualizarNovedad    = (i: number, campo: CampoNovedadTexto, valor: string) =>
@@ -199,6 +207,9 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
         setNombreEntrega(acta.nombre_entrega ?? '');
         setNovedades((acta.novedades ?? []).map(toLocal));
         setEvidenciasGenerales([]);
+        setNombreRecibe(acta.nombre_recibe ?? '');
+        firmaEntregaRef.current?.clear();
+        firmaRecibeRef.current?.clear();
         setErrors({});
         setEditando(false);
     };
@@ -249,6 +260,23 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
         evidenciasGenerales.forEach((ev, i) => {
             fd.append(`evidencias_nuevas[${i}]`, ev.file);
         });
+
+        // Firmas como base64
+        const [firmaEntregaFile, firmaRecibeFile] = await Promise.all([
+            firmaEntregaRef.current?.getFile(),
+            firmaRecibeRef.current?.getFile(),
+        ]);
+        if (firmaEntregaFile) {
+            const reader = new FileReader();
+            await new Promise<void>(res => { reader.onload = () => res(); reader.readAsDataURL(firmaEntregaFile); });
+            fd.append('firma_entrega', reader.result as string);
+        }
+        if (firmaRecibeFile) {
+            const reader = new FileReader();
+            await new Promise<void>(res => { reader.onload = () => res(); reader.readAsDataURL(firmaRecibeFile); });
+            fd.append('firma_recibe', reader.result as string);
+        }
+        fd.append('nombre_recibe', nombreRecibe);
 
         router.post(route('flota.actas-taller.update', acta.id), fd, {
             forceFormData: true,
@@ -445,6 +473,29 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                             ) : undefined}
                             errors={errors}
                         />
+                    </SeccionCard>
+
+                    {/* ── Firmas ─────────────────────────────────────────── */}
+                    <SeccionCard title="Firmas">
+                        {editando ? (
+                            <SeccionFirmas
+                                mode="edit"
+                                nombreEntrega={acta.nombre_entrega ?? ''}
+                                firmaEntregaRef={firmaEntregaRef}
+                                nombreRecibe={nombreRecibe}
+                                onNombreRecibe={setNombreRecibe}
+                                firmaRecibeRef={firmaRecibeRef}
+                                errors={errors}
+                            />
+                        ) : (
+                            <SeccionFirmas
+                                mode="read"
+                                nombreEntrega={acta.nombre_entrega}
+                                firmaEntrega={acta.firma_entrega}
+                                nombreRecibe={acta.nombre_recibe}
+                                firmaRecibe={acta.firma_recibe}
+                            />
+                        )}
                     </SeccionCard>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

@@ -5,7 +5,7 @@
     <title>Acta de Taller {{ $acta->numero_acta }}</title>
     <style>
         * { box-sizing: border-box; }
-        @page { margin: 3cm 2cm 3cm 4cm; }
+        @page { margin: 2cm 2cm 2cm 2cm; }
         body { margin: 0; font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111827; }
 
         .encabezado { margin-bottom: 12px; padding: 14px 18px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
@@ -46,6 +46,16 @@
         .evidencia-item a { color: #166534; text-decoration: none; }
         .footer { margin-top: 10px; padding-top: 6px; border-top: 1px solid #d1d5db; color: #6b7280; font-size: 7.5px; }
         .footer-derecha { float: right; }
+
+        .firma-seccion { margin-bottom: 12px; overflow: hidden; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
+        .firma-titulo { padding: 10px 14px; border-bottom: 1px solid #d1d5db; color: #111827; font-size: 10px; font-weight: bold; }
+        .firma-celdas { width: 100%; border-collapse: collapse; }
+        .firma-celda { width: 50%; vertical-align: top; padding: 14px 20px; text-align: center; }
+        .firma-celda + .firma-celda { border-left: 1px solid #e5e7eb; }
+        .firma-etiqueta { font-size: 8px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+        .firma-box { width: 100%; height: 100px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+        .firma-img { max-height: 100px; max-width: 100%; object-fit: contain; }
+        .firma-nombre { margin-top: 6px; font-size: 9px; font-weight: 600; color: #111827; border-top: 1px solid #d1d5db; padding-top: 5px; }
     </style>
 </head>
 
@@ -251,6 +261,32 @@
                 @endif
             @endforelse
         </div>
+    </div>
+
+    <div class="firma-seccion">
+        <div class="firma-titulo">Firmas</div>
+        <table class="firma-celdas">
+            <tr>
+                <td class="firma-celda">
+                    <div class="firma-etiqueta">Firma de quien entrega</div>
+                    @if ($acta->firma_entrega)
+                        <img src="{{ storage_path('app/public/' . $acta->firma_entrega) }}" alt="Firma entrega" class="firma-img" />
+                    @else
+                        <div class="firma-box"></div>
+                    @endif
+                    <div class="firma-nombre">{{ $acta->nombre_entrega ?? '—' }}</div>
+                </td>
+                <td class="firma-celda">
+                    <div class="firma-etiqueta">Firma de quien recibe</div>
+                    @if ($acta->firma_recibe)
+                        <img src="{{ storage_path('app/public/' . $acta->firma_recibe) }}" alt="Firma recibe" class="firma-img" />
+                    @else
+                        <div class="firma-box"></div>
+                    @endif
+                    <div class="firma-nombre">{{ $acta->nombre_recibe ?? '—' }}</div>
+                </td>
+            </tr>
+        </table>
     </div>
 
     <div class="footer">

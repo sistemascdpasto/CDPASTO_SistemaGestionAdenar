@@ -1,5 +1,6 @@
 import { EvidenciaUploader, type PickedFile } from '@/components/evidencia-uploader';
 import { ImageLightbox } from '@/components/image-lightbox';
+import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,8 +9,9 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { ChevronDown, ChevronUp, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NovedadesEditor, { type CampoNovedadBooleano, type CampoNovedadTexto, type NovedadLocal } from './components/NovedadesEditor';
+import SeccionFirmas from './components/SeccionFirmas';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -112,6 +114,9 @@ export default function ActasTallerCreate({
     const [processing, setProcessing] = useState(false);
     const [errors,     setErrors]     = useState<Record<string, string>>({});
     const [imagenAmpliada, setImagenAmpliada] = useState<string | null>(null);
+    const [nombreRecibe, setNombreRecibe] = useState('');
+    const firmaEntregaRef = useRef<FirmaPadHandle>(null);
+    const firmaRecibeRef  = useRef<FirmaPadHandle>(null);
 
     useEffect(() => {
         setCentroActual(centro);
@@ -194,6 +199,23 @@ export default function ActasTallerCreate({
         evidenciasGenerales.forEach((ev, i) => {
             fd.append(`evidencias[${i}]`, ev.file);
         });
+
+        // Firmas como base64
+        const [firmaEntregaFile, firmaRecibeFile] = await Promise.all([
+            firmaEntregaRef.current?.getFile(),
+            firmaRecibeRef.current?.getFile(),
+        ]);
+        if (firmaEntregaFile) {
+            const reader = new FileReader();
+            await new Promise<void>(res => { reader.onload = () => res(); reader.readAsDataURL(firmaEntregaFile); });
+            fd.append('firma_entrega', reader.result as string);
+        }
+        if (firmaRecibeFile) {
+            const reader = new FileReader();
+            await new Promise<void>(res => { reader.onload = () => res(); reader.readAsDataURL(firmaRecibeFile); });
+            fd.append('firma_recibe', reader.result as string);
+        }
+        fd.append('nombre_recibe', nombreRecibe);
 
         router.post(route('flota.actas-taller.store'), fd, {
             forceFormData: true,
@@ -332,6 +354,19 @@ export default function ActasTallerCreate({
                                 label="Fotos generales del acta (no asociadas a una novedad puntual)"
                                 />
                             }
+                            errors={errors}
+                        />
+                    </Seccion>
+
+                    {/* Firmas */}
+                    <Seccion titulo="Firmas">
+                        <SeccionFirmas
+                            mode="edit"
+                            nombreEntrega={usuario_nombre}
+                            firmaEntregaRef={firmaEntregaRef}
+                            nombreRecibe={nombreRecibe}
+                            onNombreRecibe={setNombreRecibe}
+                            firmaRecibeRef={firmaRecibeRef}
                             errors={errors}
                         />
                     </Seccion>

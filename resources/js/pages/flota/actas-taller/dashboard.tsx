@@ -8,7 +8,7 @@ import {
     CalendarDays, ClipboardList, Timer, Trophy, Truck,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -208,7 +208,7 @@ export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_es
                         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                                    <CalendarDays className="size-4" /> Actas creadas por mes
+                                    <CalendarDays className="size-4" /> Actas por vehículo
                                 </p>
                                 <p className="mt-0.5 text-[11px] capitalize text-muted-foreground">
                                     {periodo}{placa ? ` · Placa ${placa}` : ''}
@@ -216,17 +216,78 @@ export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_es
                             </div>
                             <span className="text-xs text-muted-foreground">{kpis.actas_creadas} actas</span>
                         </div>
-                        {actas_por_mes.length > 0 ? (
-                            <ResponsiveContainer width="100%" height={220}>
-                                <BarChart data={actas_por_mes} margin={{ top: 0, right: 8, bottom: 0, left: -20 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                                    <XAxis dataKey="mes" tickFormatter={formatoMes} tick={{ fontSize: 10, fill: '#9ca3af' }} />
-                                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#9ca3af' }} />
-                                    <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
-                                    <Bar dataKey="total" fill="#15803d" radius={[4, 4, 0, 0]} name="Actas" />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : <p className="py-8 text-center text-sm text-muted-foreground">Sin datos</p>}
+                        {vehiculos_mas_actas.length > 0 ? (() => {
+                            // Paleta de colores por día — cada día del mes tiene su color
+                            const paleta = ['#15803d','#0891b2','#d97706','#dc2626','#7c3aed',
+                                '#db2777','#0d9488','#b45309','#1d4ed8','#4f46e5',
+                                '#be185d','#0369a1','#15803d','#92400e','#065f46',
+                                '#1e3a5f','#6b21a8','#9f1239','#064e3b','#1e40af',
+                                '#713f12','#312e81','#881337','#134e4a','#1e3a8a',
+                                '#4a1942','#1c1917','#14532d','#450a0a','#1e1b4b','#365314'];
+
+                            const placas = vehiculos_mas_actas.map(v => v.placa);
+
+                            // Construir todos los puntos: { x: día, y: índice de placa, fecha, placa }
+                            const puntos = vehiculos_mas_actas.flatMap((v, yi) =>
+                                v.actas.map(acta => {
+                                    const raw = acta.fecha_entrega ?? '';
+                                    const partes = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+                                    const dia = partes ? parseInt(partes[1], 10) : 0;
+                                    return { x: dia, y: yi, placa: v.placa, fecha: raw };
+                                })
+                            );
+
+                            const altura = Math.max(180, placas.length * 36);
+
+                            return (
+                                <ResponsiveContainer width="100%" height={altura}>
+                                    <ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                        <XAxis
+                                            type="number"
+                                            dataKey="x"
+                                            domain={[1, 31]}
+                                            ticks={Array.from({ length: 31 }, (_, i) => i + 1)}
+                                            tick={{ fontSize: 9, fill: '#6b7280' }}
+                                            tickLine={false}
+                                            label={{ value: 'Día del mes', position: 'insideBottom', offset: -4, fontSize: 9, fill: '#9ca3af' }}
+                                        />
+                                        <YAxis
+                                            type="number"
+                                            dataKey="y"
+                                            domain={[-0.5, placas.length - 0.5]}
+                                            ticks={placas.map((_, i) => i)}
+                                            tickFormatter={(i: number) => placas[i] ?? ''}
+                                            tick={{ fontSize: 9, fontWeight: 700, fontFamily: 'monospace', fill: '#15803d' }}
+                                            tickLine={false}
+                                            width={90}
+                                        />
+                                        <Tooltip
+                                            contentStyle={{ fontSize: 11, borderRadius: 8 }}
+                                            formatter={(_: unknown, name: unknown, props: { payload?: { placa?: string; fecha?: string } }) =>
+                                                [props.payload?.fecha ?? '—', props.payload?.placa ?? '']
+                                            }
+                                            labelFormatter={() => ''}
+                                        />
+                                        <Scatter
+                                            data={puntos}
+                                            shape={(props: { cx?: number; cy?: number; payload?: { x?: number } }) => {
+                                                const dia = (props.payload?.x ?? 1) - 1;
+                                                return (
+                                                    <circle
+                                                        cx={props.cx}
+                                                        cy={props.cy}
+                                                        r={8}
+                                                        fill={paleta[dia % paleta.length]}
+                                                        opacity={0.9}
+                                                    />
+                                                );
+                                            }}
+                                        />
+                                    </ScatterChart>
+                                </ResponsiveContainer>
+                            );
+                        })() : <p className="py-8 text-center text-sm text-muted-foreground">Sin datos</p>}
                     </div>
 
                     {/* Actas por estado */}
@@ -268,11 +329,11 @@ export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_es
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-sidebar-border/70 bg-muted dark:border-sidebar-border dark:bg-muted">
-                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Placa</th>
-                                        <th className="px-5 py-2.5 text-right text-[11px] font-semibold text-green-700 dark:text-green-400">Actas</th>
-                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Fechas de ingreso</th>
-                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Motivos</th>
-                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-green-700 dark:text-green-400">Conductores del período</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-foreground">Placa</th>
+                                        <th className="px-5 py-2.5 text-right text-[11px] font-semibold text-foreground">Actas</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-foreground">Actas</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-foreground">Novedades</th>
+                                        <th className="px-5 py-2.5 text-left text-[11px] font-semibold text-foreground">Conductores del período</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
@@ -280,24 +341,24 @@ export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_es
                                         <tr key={v.placa} className="align-top hover:bg-muted/30">
                                             <td className="px-5 py-3 font-mono font-bold text-green-700 dark:text-green-400">{v.placa}</td>
                                             <td className="px-5 py-3 text-right tabular-nums font-semibold text-foreground">{v.total}</td>
-                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                            <td className="px-5 py-3 text-xs text-foreground">
                                                 <div className="space-y-2">
                                                     {v.actas.map(acta => (
                                                         <div key={acta.id}>
-                                                            <p>{acta.fecha_entrega ?? '—'}</p>
-                                                            <p className="text-[10px]">{acta.numero_acta}</p>
+                                                            <p className="font-medium">{acta.fecha_entrega ?? '—'}</p>
+                                                            <p className="text-[10px] text-muted-foreground">{acta.numero_acta}</p>
                                                         </div>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                            <td className="px-5 py-3 text-xs text-foreground">
                                                 <div className="space-y-2">
                                                     {v.actas.map(acta => (
                                                         <p key={acta.id}>{acta.motivo_ingreso || '—'}</p>
                                                     ))}
                                                 </div>
                                             </td>
-                                            <td className="px-5 py-3 text-xs text-muted-foreground">
+                                            <td className="px-5 py-3 text-xs text-foreground">
                                                 {v.conductores.length > 0
                                                     ? <div className="flex flex-wrap gap-1.5">{v.conductores.map(conductor => (
                                                         <span key={conductor} className="rounded-full bg-muted px-2 py-1">{conductor}</span>
