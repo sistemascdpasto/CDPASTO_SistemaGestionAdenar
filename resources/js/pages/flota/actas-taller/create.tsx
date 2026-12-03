@@ -352,6 +352,11 @@ export default function ActasTallerCreate({
                                 onChange={setEvidenciasGenerales}
                                 onPreview={setImagenAmpliada}
                                 label="Fotos generales del acta (no asociadas a una novedad puntual)"
+                                marcaAgua={{
+                                    fecha: new Date().toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                                    hora:  new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+                                    lugar: 'Taller',
+                                }}
                                 />
                             }
                             errors={errors}

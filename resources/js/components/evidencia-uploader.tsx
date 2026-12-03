@@ -21,12 +21,15 @@ export function EvidenciaUploader({
     error,
     label = 'Evidencia fotográfica',
     onPreview,
+    marcaAgua,
 }: {
     files: PickedFile[];
     onChange: (files: PickedFile[]) => void;
     error?: string;
     label?: string;
     onPreview?: (src: string) => void;
+    /** Si se pasa, la foto tomada con cámara lleva fecha, hora y lugar sobreimpresos */
+    marcaAgua?: { fecha: string; hora: string; lugar: string };
 }) {
     const inputId = useId();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -88,7 +91,7 @@ export function EvidenciaUploader({
                     <span className="mt-1 text-[10px]">Foto</span>
                 </button>
             </div>
-            <CameraCaptureDialog open={camaraAbierta} onOpenChange={setCamaraAbierta} onCapture={(file) => agregarArchivos([file])} titulo={label} />
+            <CameraCaptureDialog open={camaraAbierta} onOpenChange={setCamaraAbierta} onCapture={(file) => agregarArchivos([file])} titulo={label} marcaAgua={marcaAgua} />
         </div>
     );
 }

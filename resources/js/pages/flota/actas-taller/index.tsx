@@ -5,7 +5,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { BarChart3, CheckCircle2, ClipboardList, Eye, FileSpreadsheet, FileText, Pencil, Plus, Trash2, X, XCircle } from 'lucide-react';
+import { BarChart3, AlertCircle, CheckCircle2, ClipboardList, Eye, FileSpreadsheet, FileText, Pencil, Plus, Trash2, X, XCircle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { useEffect, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -28,12 +29,21 @@ interface ActaResumen {
     estado_color: string;
 }
 
+interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
 interface Paginator {
     data: ActaResumen[];
     current_page: number;
     last_page: number;
     total: number;
     per_page: number;
+    from: number | null;
+    to: number | null;
+    links: PaginationLink[];
 }
 
 type Centro = 'UD' | 'UC';
@@ -48,7 +58,7 @@ interface Props {
 
 const ESTADO_COLOR: Record<string, string> = {
     en_taller: 'text-red-600 font-semibold',
-    cerrada:   'text-green-600 font-semibold',
+    cerrada:   'text-foreground font-semibold',
     cancelada: 'text-muted-foreground',
 };
 
@@ -216,31 +226,54 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                 </div>
 
                 {/* Tabla */}
-                <div className="rounded-2xl border border-sidebar-border/70 bg-card shadow-sm dark:border-sidebar-border overflow-hidden shared-card">
+                <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-800/80 bg-card shadow-sm overflow-hidden shared-card">
+
+                    {/* Encabezado estilo eventos-tripulacion */}
+                    <div
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-emerald-200/80 dark:border-emerald-800/80"
+                        style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,150,105,0.18) 100%)', backdropFilter: 'blur(8px)' }}
+                    >
+                        <div className="flex items-center gap-2">
+                            <AlertCircle className="h-8 w-10 text-emerald-800 dark:text-emerald-300 shrink-0" />
+                            <span className="text-sm font-extrabold text-emerald-950 dark:text-white tracking-wide">
+                                Actas de taller
+                            </span>
+                            {actas.from !== null && (
+                                <Badge className="ml-2 text-[10px] sm:text-xs whitespace-nowrap bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-400/40">
+                                    {actas.from}–{actas.to} / {actas.total}
+                                </Badge>
+                            )}
+                        </div>
+                    </div>
+
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>
                                 <TableRow className="bg-muted dark:bg-muted">
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Nº Acta</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Placa</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Taller</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Fecha de ingreso</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Fecha de finalización</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400">Estado</TableHead>
-                                    <TableHead className="text-[11px] font-semibold text-green-700 dark:text-green-400 text-right">Acciones</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground w-10 text-center">#</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Nº Acta</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Placa</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Taller</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Fecha de ingreso</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Fecha de finalización</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground">Estado</TableHead>
+                                    <TableHead className="text-[11px] font-semibold text-foreground text-right">Acciones</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {actas.data.length === 0 && (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                                        <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
                                             <ClipboardList className="mx-auto mb-2 size-6 text-muted-foreground/60" />
                                             No hay actas registradas
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {actas.data.map(acta => (
+                                {actas.data.map((acta, idx) => (
                                     <TableRow key={acta.id} className="hover:bg-muted/50 transition-colors">
+                                        <TableCell className="text-xs text-center text-foreground tabular-nums">
+                                            {(actas.from ?? 1) + idx}
+                                        </TableCell>
                                         <TableCell className="text-xs font-mono font-bold text-foreground">
                                             {acta.numero_acta}
                                         </TableCell>
@@ -270,7 +303,7 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                                                 )}
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
                                                     <Link href={route('flota.actas-taller.show', acta.id)}>
-                                                        <Eye className="size-4 text-blue-500 hover:text-blue-600" />
+                                                        <Eye className="size-4 text-muted-foreground hover:text-muted-foreground/70" />
                                                     </Link>
                                                 </Button>
                                                 <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0">
@@ -312,25 +345,32 @@ export default function ActasTallerIndex({ actas, vehiculos, filters }: Props) {
                         </Table>
                     </div>
 
-                    {/* Paginación */}
+                    {/* Paginación con números de página */}
                     {actas.last_page > 1 && (
-                        <div className="flex items-center justify-between border-t border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-emerald-200/60 dark:border-emerald-800/60 px-4 py-3">
                             <p className="text-[11px] text-muted-foreground">
                                 Página {actas.current_page} de {actas.last_page} · {actas.total} actas
                             </p>
-                            <div className="flex gap-1">
-                                {actas.current_page > 1 && (
-                                    <Button variant="ghost" size="sm" className="h-7 text-xs"
-                                        onClick={() => router.get(route('flota.actas-taller.index'), { ...filters, page: actas.current_page - 1 })}>
-                                        ‹ Anterior
-                                    </Button>
-                                )}
-                                {actas.current_page < actas.last_page && (
-                                    <Button variant="ghost" size="sm" className="h-7 text-xs"
-                                        onClick={() => router.get(route('flota.actas-taller.index'), { ...filters, page: actas.current_page + 1 })}>
-                                        Siguiente ›
-                                    </Button>
-                                )}
+                            <div className="flex flex-wrap gap-1">
+                                {actas.links.map((link, i) => {
+                                    const label = link.label.replace('&laquo;', '‹').replace('&raquo;', '›');
+                                    return (
+                                        <button
+                                            key={i}
+                                            disabled={!link.url}
+                                            onClick={() => link.url && router.get(link.url, {}, { preserveScroll: true })}
+                                            className={`h-7 min-w-[28px] rounded-md px-2 text-xs font-medium transition-colors ${
+                                                link.active
+                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    : link.url
+                                                        ? 'text-foreground hover:bg-muted border border-border'
+                                                        : 'text-muted-foreground/50 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <span dangerouslySetInnerHTML={{ __html: label }} />
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}

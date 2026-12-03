@@ -455,6 +455,11 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                                         onChange={setEvidenciasGenerales}
                                         onPreview={setImagenAmpliada}
                                         label="Agregar más fotos generales"
+                                        marcaAgua={{
+                                            fecha: new Date().toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                                            hora:  new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+                                            lugar: acta.taller ?? 'Taller',
+                                        }}
                                     />
                                 </div>
                             ) : (acta.evidencias?.length ?? 0) > 0 ? (

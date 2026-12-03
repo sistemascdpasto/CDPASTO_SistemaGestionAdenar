@@ -37,11 +37,14 @@ export function CameraCaptureDialog({
     onOpenChange,
     onCapture,
     titulo = 'Tomar fotografía',
+    marcaAgua,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onCapture: (file: File) => void;
     titulo?: string;
+    /** Si se pasa, se sobreimprime en la esquina inferior derecha de la foto */
+    marcaAgua?: { fecha: string; hora: string; lugar: string };
 }) {
     const videoRef         = useRef<HTMLVideoElement>(null);
     const streamRef        = useRef<MediaStream | null>(null);
@@ -55,6 +58,7 @@ export function CameraCaptureDialog({
     const [camara,             setCamara]             = useState<FacingMode>('user');
     const [dispositivos,       setDispositivos]       = useState<DispositivoCamara[]>([]);
     const [selectedDeviceId,   setSelectedDeviceId]   = useState<string>('');
+    const [direccionGps,       setDireccionGps]       = useState<string>('');
 
     const detener = useCallback(() => {
         streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -161,6 +165,36 @@ export function CameraCaptureDialog({
         return () => detener();
     }, [open, iniciar, detener]);
 
+    // ── Geolocalización GPS para marca de agua ────────────────────────────────
+    useEffect(() => {
+        if (!open || !marcaAgua) return;
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                const { latitude, longitude } = pos.coords;
+                try {
+                    const res = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1`,
+                        { headers: { 'Accept-Language': 'es' } }
+                    );
+                    const data = await res.json() as { display_name?: string; address?: Record<string, string> };
+                    // Construir dirección legible: calle + número + ciudad
+                    const a = data.address ?? {};
+                    const calle = a['road'] ?? a['pedestrian'] ?? a['neighbourhood'] ?? '';
+                    const num   = a['house_number'] ?? '';
+                    const ciudad = a['city'] ?? a['town'] ?? a['village'] ?? a['county'] ?? '';
+                    const depto  = a['state'] ?? '';
+                    const partes = [calle + (num ? ' # ' + num : ''), ciudad, depto].filter(Boolean);
+                    setDireccionGps(partes.join(', ') || data.display_name?.split(',').slice(0, 3).join(',') || '');
+                } catch {
+                    setDireccionGps(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+                }
+            },
+            () => { /* sin permiso — se usa el lugar pasado por prop */ },
+            { timeout: 8000, maximumAge: 60000 }
+        );
+    }, [open, marcaAgua]);
+
     // ── Captura real ──────────────────────────────────────────────────────────
     const capturar = useCallback(() => {
         const video = videoRef.current;
@@ -170,7 +204,63 @@ export function CameraCaptureDialog({
         const canvas = document.createElement('canvas');
         canvas.width  = Math.round(video.videoWidth  * escala);
         canvas.height = Math.round(video.videoHeight * escala);
-        canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        // ── Marca de agua estilo overlay (solo cuando se usa la cámara) ──────────
+        if (marcaAgua) {
+            const ahora  = new Date();
+            const hora   = ahora.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false });
+            const fecha  = ahora.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const dia    = ahora.toLocaleDateString('es-CO', { weekday: 'short' });
+            const lugar  = direccionGps || marcaAgua.lugar;
+
+            const W = canvas.width;
+            const H = canvas.height;
+
+            // Fondo semitransparente en la franja inferior
+            const franjaH = Math.round(H * 0.18);
+            ctx.fillStyle = 'rgba(0,0,0,0.52)';
+            ctx.fillRect(0, H - franjaH, W, franjaH);
+
+            // Separador vertical
+            const sepX   = Math.round(W * 0.32);
+            const padV   = Math.round(franjaH * 0.12);
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.fillRect(sepX, H - franjaH + padV, 2, franjaH - padV * 2);
+
+            // Hora (izquierda, muy grande)
+            const horaSize = Math.round(franjaH * 0.5);
+            ctx.font      = `bold ${horaSize}px monospace`;
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign     = 'left';
+            ctx.textBaseline  = 'middle';
+            ctx.fillText(hora, Math.round(W * 0.03), H - franjaH / 2);
+
+            // Fecha y día (derecha arriba)
+            const fechaSize = Math.round(franjaH * 0.22);
+            ctx.font = `${fechaSize}px monospace`;
+            ctx.textAlign    = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(fecha, sepX + Math.round(W * 0.02), H - franjaH + padV);
+            ctx.font = `bold ${fechaSize}px monospace`;
+            ctx.fillText(dia.charAt(0).toUpperCase() + dia.slice(1), sepX + Math.round(W * 0.02), H - franjaH + padV + fechaSize + 4);
+
+            // Dirección (abajo, ancho completo)
+            const dirSize = Math.round(franjaH * 0.19);
+            ctx.font = `${dirSize}px sans-serif`;
+            ctx.textAlign    = 'left';
+            ctx.textBaseline = 'bottom';
+            // Truncar si es muy largo
+            const maxW = W - Math.round(W * 0.04);
+            let dirText = lugar;
+            while (ctx.measureText(dirText).width > maxW && dirText.length > 10) {
+                dirText = dirText.slice(0, -4) + '…';
+            }
+            ctx.fillText(dirText, Math.round(W * 0.02), H - Math.round(franjaH * 0.08));
+        }
+
         canvas.toBlob(
             (blob) => {
                 if (!blob) return;
@@ -180,7 +270,7 @@ export function CameraCaptureDialog({
             'image/jpeg',
             0.85,
         );
-    }, [onCapture, onOpenChange]);
+    }, [onCapture, onOpenChange, marcaAgua, direccionGps]);
 
     // ── Cuenta regresiva ──────────────────────────────────────────────────────
     const iniciarTemporizador = () => {
