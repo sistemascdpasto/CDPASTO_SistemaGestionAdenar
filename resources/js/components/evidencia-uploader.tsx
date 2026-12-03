@@ -58,7 +58,7 @@ export function EvidenciaUploader({
                         <img
                             src={item.preview}
                             alt={`Evidencia ${index + 1}`}
-                            className="h-20 w-full cursor-pointer rounded-lg border border-sky-300 object-cover dark:border-sky-500/40"
+                            className="aspect-square w-full cursor-pointer rounded-lg border border-sky-300 object-cover dark:border-sky-500/40"
                             onClick={() => onPreview?.(item.preview)}
                         />
                         <button
@@ -74,7 +74,7 @@ export function EvidenciaUploader({
                 <button
                     type="button"
                     onClick={() => inputRef.current?.click()}
-                    className="border-border text-muted-foreground hover:border-primary hover:text-primary flex h-20 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors"
+                    className="border-border text-muted-foreground hover:border-primary hover:text-primary flex aspect-square w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors"
                 >
                     <span className="text-xl leading-none font-light">+</span>
                     <span className="mt-1 text-[10px]">Subir</span>
@@ -82,7 +82,7 @@ export function EvidenciaUploader({
                 <button
                     type="button"
                     onClick={() => setCamaraAbierta(true)}
-                    className="border-border text-muted-foreground hover:border-primary hover:text-primary flex h-20 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors"
+                    className="border-border text-muted-foreground hover:border-primary hover:text-primary flex aspect-square w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors"
                 >
                     <Camera className="size-5" />
                     <span className="mt-1 text-[10px]">Foto</span>

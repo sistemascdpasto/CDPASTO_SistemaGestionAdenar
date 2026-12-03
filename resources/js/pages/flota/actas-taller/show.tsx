@@ -427,7 +427,7 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                                                         <img
                                                             src={ev.url}
                                                             alt={ev.etiqueta ?? 'Evidencia'}
-                                                            className="h-28 w-full cursor-pointer rounded-xl border border-sidebar-border/70 object-cover shadow-sm"
+                                                            className="aspect-square w-full cursor-pointer rounded-xl border border-sidebar-border/70 object-cover shadow-sm"
                                                             onClick={() => setImagenAmpliada(ev.url)}
                                                         />
                                                         <button
