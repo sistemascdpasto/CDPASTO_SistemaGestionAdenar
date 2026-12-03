@@ -274,7 +274,6 @@
                     @else
                         <div class="firma-box"></div>
                     @endif
-                    <div class="firma-nombre">{{ $acta->nombre_entrega ?? '—' }}</div>
                 </td>
                 <td class="firma-celda">
                     <div class="firma-etiqueta">Firma de quien recibe</div>
@@ -283,7 +282,6 @@
                     @else
                         <div class="firma-box"></div>
                     @endif
-                    <div class="firma-nombre">{{ $acta->nombre_recibe ?? '—' }}</div>
                 </td>
             </tr>
         </table>

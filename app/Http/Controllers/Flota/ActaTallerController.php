@@ -744,7 +744,6 @@ class ActaTallerController extends Controller
         $placa = $validated['placa'] ?? null;
 
         $actas = $this->actasPorCentro($centro)
-            ->with('novedades')
             ->when($placa, fn ($query, $value) => $query->where('placa', $value))
             ->whereDate('fecha_entrega', '>=', $desde)
             ->whereDate('fecha_entrega', '<=', $hasta)
@@ -798,10 +797,7 @@ class ActaTallerController extends Controller
                             'id' => $acta->id,
                             'numero_acta' => $acta->numero_acta,
                             'fecha_entrega' => $acta->fecha_entrega?->format('d/m/Y H:i'),
-                            'motivo_ingreso' => $acta->novedades
-                                ->pluck('descripcion')
-                                ->filter()
-                                ->implode(' · '),
+                            'motivo_ingreso' => $acta->motivo_ingreso,
                         ])
                         ->values(),
                     'conductores' => $conductoresPorPlaca[mb_strtoupper(trim($placa))] ?? [],
