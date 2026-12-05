@@ -8,11 +8,14 @@ use App\Http\Requests\Gente\Concerns\ValidatesColaboradorDocumentos;
 use App\Http\Requests\Seguridad\Concerns\ValidatesFutureDates;
 use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\Colaborador;
+use App\Services\Gente\ContratoVigenciaService;
 use App\Support\Gente\ColaboradorPaso3Policy;
 use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Validator as ValidatorFacade;
 
 class UpdateColaboradorPaso3Request extends FormRequest
 {
@@ -240,6 +243,7 @@ class UpdateColaboradorPaso3Request extends FormRequest
         $validator->after(fn (Validator $v) => $this->validarFechaInicioCargo($v, $this->necesitaCargoInicial()));
         $validator->after(fn (Validator $v) => $this->validarRelacionesCargoArea($v));
         $validator->after(fn (Validator $v) => $this->validarFechasContrato($v));
+        $validator->after(fn (Validator $v) => $this->validarFechasCargosEditados($v));
     }
 
     private function validarTipoContratoParaFechas(Validator $validator): void
@@ -331,6 +335,75 @@ class UpdateColaboradorPaso3Request extends FormRequest
         }
     }
 
+    private function validarFechasCargosEditados(Validator $validator): void
+    {
+        $colaborador = $this->colaborador();
+        if (! $colaborador) {
+            return;
+        }
+
+        $contratoVigencia = app(ContratoVigenciaService::class);
+
+        foreach ($this->listaJson('cargos_editados') as $datos) {
+            if (! is_array($datos) || empty($datos['id'])) {
+                continue;
+            }
+
+            $cargo = $colaborador->cargos()->find($datos['id']);
+            if (! $cargo) {
+                continue;
+            }
+
+            $fechas = [
+                'fecha_inicio' => $datos['fecha_inicio'] ?? $cargo->fecha_inicio?->toDateString(),
+                'fecha_fin' => array_key_exists('fecha_fin', $datos)
+                    ? ($datos['fecha_fin'] ?: null)
+                    : $cargo->fecha_fin?->toDateString(),
+            ];
+            $validacionFechas = ValidatorFacade::make($fechas, [
+                'fecha_inicio' => ['required', 'date'],
+                'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
+            ]);
+
+            if ($validacionFechas->fails()) {
+                foreach ($validacionFechas->errors()->all() as $mensaje) {
+                    $validator->errors()->add('cargos_editados', $mensaje);
+                }
+
+                continue;
+            }
+
+            $fechaInicio = Carbon::parse($fechas['fecha_inicio'])->toDateString();
+            $fechaFin = filled($fechas['fecha_fin'])
+                ? Carbon::parse($fechas['fecha_fin'])->toDateString()
+                : null;
+
+            if (
+                $fechaInicio === $cargo->fecha_inicio?->toDateString()
+                && $fechaFin === $cargo->fecha_fin?->toDateString()
+            ) {
+                continue;
+            }
+
+            if (! $fechaInicio || ! $contrato = $contratoVigencia->contratoParaFechaCargo($colaborador, $fechaInicio)) {
+                $validator->errors()->add(
+                    'cargos_editados',
+                    'La fecha de inicio del cargo debe estar dentro de la vigencia del contrato o de una prórroga.',
+                );
+
+                continue;
+            }
+
+            $fechaMaxima = $contratoVigencia->fechaFinMaximaHistorialCargo($contrato);
+            if ($fechaFin && $fechaMaxima && Carbon::parse($fechaFin)->greaterThan($fechaMaxima)) {
+                $validator->errors()->add(
+                    'cargos_editados',
+                    'La fecha fin del historial no puede superar la fecha límite aplicable del contrato.',
+                );
+            }
+        }
+    }
+
     /* -----------------------------------------------------------------
      |  Fechas de contrato
      | -----------------------------------------------------------------
@@ -411,25 +484,23 @@ class UpdateColaboradorPaso3Request extends FormRequest
 
     private function validarReingreso(Validator $validator, Colaborador $colaborador): void
     {
-        if (! $colaborador->tieneFinalizacionConfirmada()) {
-            $validator->errors()->add('is_active', 'Solo puede reingresar si existe un contrato previamente finalizado.');
+        $fechaLimite = app(ContratoVigenciaService::class)->fechaLimiteNuevoContrato($colaborador);
+        if (! $fechaLimite) {
+            $validator->errors()->add(
+                'nuevo_fecha_inicio',
+                'El contrato anterior debe tener fecha fin o fecha real de finalización para registrar otro.',
+            );
 
             return;
         }
 
-        $inicioNuevo = $this->input('nuevo_fecha_inicio');
-        $finalizacionAnterior = $colaborador->prorrogas()
-            ->where('tipo', 'finalizacion')
-            ->orderByDesc('id')
-            ->first(['fecha_nueva'])
-            ?->fecha_nueva
-            ?->toDateString();
+        $inicioNuevo = $this->date('nuevo_fecha_inicio')?->startOfDay();
 
         $this->errorSi(
             $validator,
-            $inicioNuevo && $finalizacionAnterior && $inicioNuevo <= $finalizacionAnterior,
+            $inicioNuevo && $inicioNuevo->lessThanOrEqualTo($fechaLimite),
             'nuevo_fecha_inicio',
-            'El nuevo contrato debe iniciar después de la fecha de finalización anterior.',
+            'El nuevo contrato debe iniciar después de la fecha límite del contrato anterior.',
         );
     }
 

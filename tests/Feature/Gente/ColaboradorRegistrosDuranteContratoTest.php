@@ -380,19 +380,6 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_fin' => '2025-12-31',
         ]);
 
-        try {
-            $service->crearContratoActual($colaborador, [
-                'tipo_contrato' => 'Indefinido',
-                'fecha_inicio' => '2026-01-01',
-                'fecha_fin' => null,
-            ]);
-            $this->fail('No debe crearse un segundo contrato activo.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('nuevo_fecha_inicio', $exception->errors());
-        }
-
-        $usuario = User::factory()->create();
-        $service->finalizarContrato($colaborador, $primero, '2025-12-31', registradoPor: $usuario->id);
         $segundo = $service->crearContratoActual($colaborador, [
             'tipo_contrato' => 'Indefinido',
             'fecha_inicio' => '2026-01-01',
@@ -400,7 +387,8 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ]);
 
         $this->assertSame('finalizado', $primero->fresh()->estado);
-        $this->assertSame('2025-12-31', $primero->fresh()->fecha_finalizacion->toDateString());
+        $this->assertNull($primero->fresh()->fecha_finalizacion);
+        $this->assertSame(0, $primero->prorrogas()->where('tipo', 'finalizacion')->count());
         $this->assertSame(1, $colaborador->contratos()->where('estado', 'activo')->count());
         $this->assertSame('2026-01-01', $colaborador->fresh()->fecha_ingreso_empresa->toDateString());
         $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
@@ -1101,6 +1089,108 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
         $this->assertDatabaseHas('colaborador_contratos', ['id' => $contratoActual->id]);
         $this->assertDatabaseHas('colaborador_cargos', ['id' => $cargoFinalizado->id]);
+    }
+
+    public function test_editing_a_cargo_rejects_an_end_date_after_its_contract_vigency(): void
+    {
+        $user = $this->genteUser();
+        Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'Operativa']);
+        $colaborador = $this->colaboradorCompleto();
+        $this->crearContrato($colaborador);
+        $cargo = $colaborador->cargos()->create([
+            'cargo' => 'CONDUCTOR',
+            'area' => 'OPERATIVA',
+            'fecha_inicio' => '2025-01-01',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.cargos.update', [$colaborador, $cargo]), [
+                'cargo' => 'CONDUCTOR',
+                'area' => 'Operativa',
+                'fecha_inicio' => '2025-01-01',
+                'fecha_fin' => '2027-01-01',
+                'estado' => 'ACTIVO',
+            ])
+            ->assertSessionHasErrors('fecha_fin');
+
+        $this->assertNull($cargo->fresh()->fecha_fin);
+    }
+
+    public function test_cargo_history_end_date_uses_the_extended_contract_vigency(): void
+    {
+        $user = $this->genteUser();
+        Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'Operativa']);
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+        $contrato->prorrogas()->create([
+            'colaborador_id' => $colaborador->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_inicio' => '2027-01-01',
+            'fecha_nueva' => '2027-06-30',
+            'tipo' => 'prorroga',
+        ]);
+        $cargo = $colaborador->cargos()->create([
+            'cargo' => 'CONDUCTOR',
+            'area' => 'OPERATIVA',
+            'fecha_inicio' => '2027-01-01',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.cargos.update', [$colaborador, $cargo]), [
+                'cargo' => 'CONDUCTOR',
+                'area' => 'Operativa',
+                'fecha_inicio' => '2027-01-01',
+                'fecha_fin' => '2027-06-30',
+                'estado' => 'ACTIVO',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.cargos.update', [$colaborador, $cargo]), [
+                'cargo' => 'CONDUCTOR',
+                'area' => 'Operativa',
+                'fecha_inicio' => '2027-01-01',
+                'fecha_fin' => '2027-07-01',
+                'estado' => 'ACTIVO',
+            ])
+            ->assertSessionHasErrors('fecha_fin');
+
+        $this->assertSame('2027-06-30', $cargo->fresh()->fecha_fin->toDateString());
+    }
+
+    public function test_editing_a_cargo_history_rejects_dates_after_contract_vigency(): void
+    {
+        $user = $this->genteUser();
+        Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'Operativa']);
+        $colaborador = $this->colaboradorCompleto();
+        $this->crearContrato($colaborador);
+        $cargo = $colaborador->cargos()->create([
+            'cargo' => 'CONDUCTOR',
+            'area' => 'OPERATIVA',
+            'fecha_inicio' => '2025-01-01',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+                'cargo' => 'CONDUCTOR',
+                'cargo_fecha_inicio' => '',
+                'cargos_editados' => json_encode([[
+                    'id' => $cargo->id,
+                    'cargo' => 'CONDUCTOR',
+                    'area' => 'OPERATIVA',
+                    'fecha_inicio' => '2025-01-01',
+                    'fecha_fin' => '2027-01-01',
+                    'estado' => 'ACTIVO',
+                ]]),
+            ])
+            ->assertSessionHasErrors('cargos_editados');
+
+        $this->assertNull($cargo->fresh()->fecha_fin);
     }
 
     public function test_contract_lifecycle_actions_are_audited_with_the_actor(): void

@@ -60,12 +60,51 @@ trait ValidatesCargoHistorial
             $this->boolean('es_nuevo_contrato'),
             ColaboradorPaso3Policy::cambiaEstado($colaborador, $estadoSolicitado),
         );
-        if (
-            $creaContrato
-            && $nuevoContratoDesde
-            && $cargoFechaInicio >= $nuevoContratoDesde
-            && (! $nuevoContratoHasta || $cargoFechaInicio <= $nuevoContratoHasta)
-        ) {
+
+        if ($creaContrato && $nuevoContratoDesde) {
+            if (
+                $cargoFechaInicio < $nuevoContratoDesde
+                || ($nuevoContratoHasta && $cargoFechaInicio > $nuevoContratoHasta)
+            ) {
+                $validator->errors()->add(
+                    'cargo_fecha_inicio',
+                    'La fecha de inicio del cargo debe estar dentro de las fechas del nuevo contrato.',
+                );
+            }
+
+            return;
+        }
+
+        if (! $colaborador->contratos()->exists()) {
+            $fechaInicioContrato = $this->input(
+                'fecha_ingreso_empresa',
+                $colaborador->fecha_ingreso_empresa?->toDateString(),
+            );
+            $fechaFinContrato = $this->input(
+                'fecha_retiro_empresa',
+                $colaborador->fecha_retiro_empresa?->toDateString(),
+            );
+
+            if (
+                ($fechaInicioContrato && $cargoFechaInicio < $fechaInicioContrato)
+                || ($fechaFinContrato && $cargoFechaInicio > $fechaFinContrato)
+            ) {
+                $validator->errors()->add(
+                    'cargo_fecha_inicio',
+                    'La fecha de inicio del cargo debe estar dentro de las fechas del contrato.',
+                );
+            }
+
+            return;
+        }
+
+        $fechaFinContrato = $this->input('fecha_retiro_empresa');
+        if ($fechaFinContrato && $cargoFechaInicio > $fechaFinContrato) {
+            $validator->errors()->add(
+                'cargo_fecha_inicio',
+                'La fecha de inicio del cargo no puede ser posterior al vencimiento del contrato.',
+            );
+
             return;
         }
 

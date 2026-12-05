@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -282,6 +283,7 @@ class ColaboradorController extends Controller
         Request $request,
         Colaborador $colaborador,
         ColaboradorCatalogoService $catalogos,
+        ContratoVigenciaService $contratoVigencia,
     ): Response|RedirectResponse {
         $estadoSolicitado = $request->has('estado_solicitado')
             ? $request->boolean('estado_solicitado')
@@ -298,12 +300,12 @@ class ColaboradorController extends Controller
             ? 1
             : min(max(1, (int) $colaborador->wizard_step) + 1, 4);
         $currentStep = min(max((int) $request->integer('paso', $siguienteStepPorDefecto), 1), 4);
-        $fechaFinalizacionAnterior = $colaborador->prorrogas()
-            ->where('tipo', 'finalizacion')
-            ->orderByDesc('id')
-            ->first(['fecha_nueva'])
-            ?->fecha_nueva
+        $fechaLimiteNuevoContrato = $contratoVigencia
+            ->fechaLimiteNuevoContrato($colaborador)
             ?->toDateString();
+        $esReingresoSolicitado = ! $colaborador->is_active
+            && $estadoSolicitado
+            && $colaborador->contratos()->exists();
 
         return Inertia::render('gente/colaboradores/wizard/index', [
             'colaborador' => [
@@ -311,8 +313,10 @@ class ColaboradorController extends Controller
                 ...$this->documentPaths($colaborador),
             ],
             'currentStep' => $currentStep,
-            'esReingreso' => $colaborador->tieneFinalizacionConfirmada() || $colaborador->esReingreso(),
-            'fechaFinalizacionAnterior' => $fechaFinalizacionAnterior,
+            'esReingreso' => $esReingresoSolicitado
+                || $colaborador->tieneFinalizacionConfirmada()
+                || $colaborador->esReingreso(),
+            'fechaLimiteNuevoContrato' => $fechaLimiteNuevoContrato,
             'estadoSolicitado' => $estadoSolicitado,
             'catalogos' => $this->catalogos($catalogos),
             'historialCargos' => $this->historial($colaborador->cargos(), [
@@ -330,8 +334,9 @@ class ColaboradorController extends Controller
         Request $request,
         Colaborador $colaborador,
         ColaboradorCatalogoService $catalogos,
+        ContratoVigenciaService $contratoVigencia,
     ): Response|RedirectResponse {
-        return $this->wizard($request, $colaborador, $catalogos);
+        return $this->wizard($request, $colaborador, $catalogos, $contratoVigencia);
     }
 
     public function updatePaso1(UpdateColaboradorPaso1Request $request, Colaborador $colaborador): RedirectResponse
@@ -380,9 +385,9 @@ class ColaboradorController extends Controller
             $this->asegurarEditable($colaborador);
         } else {
             abort_unless(
-                $cambioEstado && $estadoSolicitado && $colaborador->tieneFinalizacionConfirmada(),
+                $cambioEstado && $estadoSolicitado,
                 403,
-                'El reingreso requiere un contrato previamente finalizado.',
+                'El reingreso requiere un contrato anterior y una fecha de inicio válida.',
             );
         }
 
@@ -651,7 +656,12 @@ class ColaboradorController extends Controller
      |  Historial de cargos
      | ----------------------------------------------------------------- */
 
-    public function updateCargo(Request $request, Colaborador $colaborador, $cargo): RedirectResponse
+    public function updateCargo(
+        Request $request,
+        Colaborador $colaborador,
+        $cargo,
+        ContratoVigenciaService $contratoVigencia,
+    ): RedirectResponse
     {
         $cargoModel = $this->resolverCargo($colaborador, $cargo) ?? abort(404);
 
@@ -668,9 +678,32 @@ class ColaboradorController extends Controller
             'perfil_nombre' => ['nullable', 'string', 'max:150'],
             'perfil' => ['nullable', 'string'],
             'fecha_inicio' => ['required', 'date'],
-            'fecha_fin' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
             'estado' => ['nullable', 'string', 'in:ACTIVO,INACTIVO'],
         ]);
+
+        $fechaInicioNueva = Carbon::parse($validated['fecha_inicio'])->toDateString();
+        $fechaFinNueva = filled($validated['fecha_fin'] ?? null)
+            ? Carbon::parse($validated['fecha_fin'])->toDateString()
+            : null;
+        $fechasCambian = $fechaInicioNueva !== $cargoModel->fecha_inicio?->toDateString()
+            || $fechaFinNueva !== $cargoModel->fecha_fin?->toDateString();
+
+        if ($fechasCambian) {
+            $contrato = $contratoVigencia->contratoParaFechaCargo($colaborador, $fechaInicioNueva);
+            if (! $contrato) {
+                throw ValidationException::withMessages([
+                    'fecha_inicio' => 'La fecha del cargo debe estar dentro de la vigencia del contrato o de una prórroga.',
+                ]);
+            }
+
+            $fechaMaxima = $contratoVigencia->fechaFinMaximaHistorialCargo($contrato);
+            if ($fechaFinNueva && $fechaMaxima && Carbon::parse($fechaFinNueva)->greaterThan($fechaMaxima)) {
+                throw ValidationException::withMessages([
+                    'fecha_fin' => 'La fecha fin del historial no puede superar la fecha límite aplicable del contrato.',
+                ]);
+            }
+        }
 
         $cargoNombre = mb_strtoupper(trim($validated['cargo']), 'UTF-8');
         $relacionCambio = $cargoNombre !== $cargoModel->cargo || $validated['area'] !== $cargoModel->area;
@@ -813,13 +846,6 @@ class ColaboradorController extends Controller
     public function toggleActivo(Colaborador $colaborador): RedirectResponse
     {
         $estadoSolicitado = ! $colaborador->is_active;
-        if ($estadoSolicitado) {
-            abort_unless(
-                $colaborador->tieneFinalizacionConfirmada(),
-                403,
-                'El reingreso requiere un contrato previamente finalizado.',
-            );
-        }
         $this->authorize($estadoSolicitado ? 'reenterContract' : 'finalizeContract', $colaborador);
 
         return to_route('gente.colaboradores.edit', [

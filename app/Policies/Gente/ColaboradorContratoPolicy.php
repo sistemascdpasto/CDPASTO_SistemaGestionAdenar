@@ -83,7 +83,7 @@ class ColaboradorContratoPolicy
     {
         return $this->puedeAcceder($user)
             && ! $colaborador->is_active
-            && $colaborador->tieneFinalizacionConfirmada();
+            && $colaborador->contratos()->exists();
     }
 
     public function updateContractCargo(

@@ -103,7 +103,7 @@ interface Paso3Props {
     redirectTo?: string;
     historialContratos?: HistorialContrato[];
     esReingreso?: boolean;
-    fechaFinalizacionAnterior?: string | null;
+    fechaLimiteNuevoContrato?: string | null;
     estadoSolicitado?: boolean;
 }
 
@@ -115,7 +115,7 @@ export function Paso3InformacionPuesto({
     redirectTo,
     historialContratos = [],
     esReingreso = false,
-    fechaFinalizacionAnterior,
+    fechaLimiteNuevoContrato,
     estadoSolicitado,
 }: Paso3Props) {
     const contratoPrincipal = historialContratos[0] ?? null;
@@ -233,7 +233,7 @@ export function Paso3InformacionPuesto({
     const esAprendizSena = tipoContratoActivo.toUpperCase().includes('APRENDIZ');
     const fechaRetiroColaborador = data.fecha_retiro_empresa || (colaborador.fecha_retiro_empresa as string | null);
     const mostrarMotivoRetiro = Boolean(fechaRetiroColaborador && fechaRetiroColaborador <= hoyISO);
-    const fechaMinimaReingreso = fechaFinalizacionAnterior ? sumarUnDia(fechaFinalizacionAnterior) : undefined;
+    const fechaMinimaReingreso = fechaLimiteNuevoContrato ? sumarUnDia(fechaLimiteNuevoContrato) : undefined;
 
     const existing = (key: string) => (colaborador?.[key] as { path: string; fecha: string | null }[]) ?? [];
 
@@ -578,9 +578,9 @@ export function Paso3InformacionPuesto({
                                         min={esReingreso ? fechaMinimaReingreso : undefined}
                                         disabled={processing}
                                     />
-                                    {esReingreso && fechaFinalizacionAnterior && fechaMinimaReingreso && (
+                                    {esReingreso && fechaLimiteNuevoContrato && fechaMinimaReingreso && (
                                         <p className="text-muted-foreground text-xs">
-                                            Finalización real registrada: {mostrarFecha(fechaFinalizacionAnterior)}. El nuevo contrato debe iniciar desde el{' '}
+                                            Fecha límite del contrato anterior: {mostrarFecha(fechaLimiteNuevoContrato)}. El nuevo contrato debe iniciar desde el{' '}
                                             {mostrarFecha(fechaMinimaReingreso)}.
                                         </p>
                                     )}

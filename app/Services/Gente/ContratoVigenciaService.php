@@ -57,6 +57,92 @@ class ContratoVigenciaService
             ->first();
     }
 
+    public function fechaLimiteNuevoContrato(
+        Colaborador $colaborador,
+        ?ColaboradorContrato $contratoAnterior = null,
+    ): ?CarbonInterface {
+        $contratoAnterior ??= $colaborador->contratos()->reorder()
+            ->orderByDesc('fecha_inicio')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $contratoAnterior) {
+            return null;
+        }
+
+        $fechaFinContrato = $this->fechaRetiro($contratoAnterior);
+        $fechaFinalizacion = $this->fechaFinalizacionReal($contratoAnterior);
+
+        if ($fechaFinContrato && $fechaFinalizacion) {
+            $fechaFinContrato = Carbon::parse($fechaFinContrato)->startOfDay();
+            $fechaFinalizacion = Carbon::parse($fechaFinalizacion)->startOfDay();
+
+            return $fechaFinalizacion->lessThanOrEqualTo($fechaFinContrato)
+                ? $fechaFinalizacion
+                : $fechaFinContrato;
+        }
+
+        $fechaLimite = $fechaFinalizacion ?? $fechaFinContrato;
+
+        return $fechaLimite ? Carbon::parse($fechaLimite)->startOfDay() : null;
+    }
+
+    public function contratoParaFechaCargo(
+        Colaborador $colaborador,
+        CarbonInterface|string $fecha,
+    ): ?ColaboradorContrato {
+        $fecha = Carbon::parse($fecha)->startOfDay();
+
+        foreach ($colaborador->contratos()->with('prorrogas')->reorder()
+            ->orderByDesc('fecha_inicio')
+            ->orderByDesc('id')
+            ->get() as $contrato) {
+            foreach ($contrato->prorrogas as $prorroga) {
+                if ($prorroga->tipo !== 'prorroga') {
+                    continue;
+                }
+
+                $desde = $prorroga->fecha_anterior?->startOfDay();
+                $hasta = $prorroga->fecha_nueva?->startOfDay();
+
+                if ($desde && $hasta && $fecha >= $desde && $fecha <= $hasta) {
+                    return $contrato;
+                }
+            }
+
+            $desde = $contrato->fecha_inicio?->startOfDay();
+            $hasta = $contrato->fecha_fin?->startOfDay();
+
+            if (
+                ($desde === null || $fecha->greaterThanOrEqualTo($desde))
+                && ($hasta === null || $fecha->lessThanOrEqualTo($hasta))
+            ) {
+                return $contrato;
+            }
+        }
+
+        return null;
+    }
+
+    public function fechaFinMaximaHistorialCargo(ColaboradorContrato $contrato): ?CarbonInterface
+    {
+        $fechaFinContrato = $this->fechaRetiro($contrato);
+        $fechaFinalizacion = $this->fechaFinalizacionReal($contrato);
+
+        if ($fechaFinContrato && $fechaFinalizacion) {
+            $fechaFinContrato = Carbon::parse($fechaFinContrato)->startOfDay();
+            $fechaFinalizacion = Carbon::parse($fechaFinalizacion)->startOfDay();
+
+            return $fechaFinalizacion->greaterThan($fechaFinContrato)
+                ? $fechaFinalizacion
+                : $fechaFinContrato;
+        }
+
+        $fechaLimite = $fechaFinalizacion ?? $fechaFinContrato;
+
+        return $fechaLimite ? Carbon::parse($fechaLimite)->startOfDay() : null;
+    }
+
     public function cantidadProrrogas(Colaborador $colaborador, ?ColaboradorContrato $contrato = null): int
     {
         $contrato ??= $this->contratoActual($colaborador);
@@ -89,24 +175,18 @@ class ContratoVigenciaService
     {
         return DB::transaction(function () use ($colaborador, $attributes): ColaboradorContrato {
             $colaborador = $this->bloquearColaborador($colaborador);
-
-            $contratoActivo = $colaborador->contratos()->reorder()
-                ->where('estado', 'activo')
-                ->lockForUpdate()
-                ->first();
-
-            if ($contratoActivo) {
-                throw ValidationException::withMessages([
-                    'nuevo_fecha_inicio' => 'Finalice el contrato actual antes de registrar otro.',
-                ]);
-            }
-
             $this->validarRangoContrato($attributes);
+
             if (blank($attributes['tipo_contrato'] ?? null)) {
                 throw ValidationException::withMessages([
                     'tipo_contrato' => 'Seleccione el tipo de contrato para registrar sus fechas.',
                 ]);
             }
+
+            $contratoActivo = $colaborador->contratos()->reorder()
+                ->where('estado', 'activo')
+                ->lockForUpdate()
+                ->first();
 
             $contratoAnterior = $colaborador->contratos()->reorder()
                 ->lockForUpdate()
@@ -115,22 +195,32 @@ class ContratoVigenciaService
                 ->first();
 
             if ($contratoAnterior) {
-                $finalizacion = $colaborador->prorrogas()
-                    ->where('tipo', 'finalizacion')
-                    ->orderByDesc('id')
-                    ->first();
-
-                if (! $colaborador->tieneFinalizacionConfirmada() || ! $finalizacion) {
+                $fechaLimite = $this->fechaLimiteNuevoContrato($colaborador, $contratoAnterior);
+                if (! $fechaLimite) {
                     throw ValidationException::withMessages([
-                        'nuevo_fecha_inicio' => 'El contrato anterior debe estar finalizado antes del reingreso.',
+                        'nuevo_fecha_inicio' => 'El contrato anterior debe tener fecha fin o fecha real de finalización para registrar otro.',
                     ]);
                 }
 
-                if (Carbon::parse($attributes['fecha_inicio'])->startOfDay()->lessThanOrEqualTo($finalizacion->fecha_nueva->startOfDay())) {
+                if (Carbon::parse($attributes['fecha_inicio'])->startOfDay()->lessThanOrEqualTo($fechaLimite)) {
                     throw ValidationException::withMessages([
-                        'nuevo_fecha_inicio' => 'El nuevo contrato debe iniciar después de la fecha de finalización anterior.',
+                        'nuevo_fecha_inicio' => 'El nuevo contrato debe iniciar después de la fecha límite del contrato anterior.',
                     ]);
                 }
+
+                if ($contratoActivo && ! $contratoActivo->is($contratoAnterior)) {
+                    throw ValidationException::withMessages([
+                        'nuevo_fecha_inicio' => 'Finalice el contrato actual antes de registrar otro.',
+                    ]);
+                }
+
+                if ($contratoActivo) {
+                    $contratoActivo->update(['estado' => 'finalizado']);
+                }
+            } elseif ($contratoActivo) {
+                throw ValidationException::withMessages([
+                    'nuevo_fecha_inicio' => 'Finalice el contrato actual antes de registrar otro.',
+                ]);
             }
 
             $contrato = $colaborador->contratos()->create([...$attributes, 'estado' => 'activo']);
@@ -552,6 +642,15 @@ class ContratoVigenciaService
             ->orderByDesc('fecha_nueva')
             ->orderByDesc('id')
             ->value('fecha_nueva') ?? $contrato->fecha_fin;
+    }
+
+    private function fechaFinalizacionReal(ColaboradorContrato $contrato): CarbonInterface|string|null
+    {
+        return $contrato->fecha_finalizacion
+            ?? $contrato->prorrogas()
+                ->where('tipo', 'finalizacion')
+                ->orderByDesc('id')
+                ->value('fecha_nueva');
     }
 
     /**

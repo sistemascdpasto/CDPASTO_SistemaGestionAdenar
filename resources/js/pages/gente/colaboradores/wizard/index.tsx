@@ -42,7 +42,7 @@ interface WizardPageProps {
     colaborador: ColaboradorRecord | null;
     currentStep: number;
     esReingreso?: boolean;
-    fechaFinalizacionAnterior?: string | null;
+    fechaLimiteNuevoContrato?: string | null;
     estadoSolicitado?: boolean;
     catalogos: WizardCatalogos;
     historialCargos?: HistorialCargo[];
@@ -54,7 +54,7 @@ export default function ColaboradorWizard({
     colaborador,
     currentStep,
     esReingreso = false,
-    fechaFinalizacionAnterior,
+    fechaLimiteNuevoContrato,
     estadoSolicitado,
     catalogos,
     historialCargos = [],
@@ -151,7 +151,7 @@ export default function ColaboradorWizard({
                         redirectTo={redirectTo}
                         historialContratos={historialContratos}
                         esReingreso={esReingreso}
-                        fechaFinalizacionAnterior={fechaFinalizacionAnterior}
+                        fechaLimiteNuevoContrato={fechaLimiteNuevoContrato}
                         estadoSolicitado={estadoSolicitado}
                     />
                 )}

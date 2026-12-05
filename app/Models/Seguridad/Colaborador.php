@@ -285,7 +285,7 @@ class Colaborador extends Model
      *  - ['tipo' => 'prorroga', 'prorroga' => ContratoProrroga] si la fecha
      *    cae dentro de una prórroga registrada [fecha_anterior, fecha_nueva].
      *  - ['tipo' => 'contrato_inicial', 'prorroga' => null] si la fecha está
-     *    dentro del contrato base [fecha_ingreso_empresa, fecha_retiro_empresa].
+     *    dentro de un contrato base [fecha_inicio, fecha_fin].
      *  - null si la fecha está fuera de las fechas estipuladas (no pertenece
      *    al contrato ni a ninguna prórroga).
      *
@@ -298,6 +298,39 @@ class Colaborador extends Model
     public function periodoCargoParaFecha(string|\DateTimeInterface $fecha): ?array
     {
         $fecha = Carbon::parse($fecha)->startOfDay();
+
+        $contratos = $this->contratos()
+            ->with('prorrogas')
+            ->reorder()
+            ->orderByDesc('fecha_inicio')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($contratos as $contrato) {
+            foreach ($contrato->prorrogas as $prorroga) {
+                if ($prorroga->tipo !== 'prorroga') {
+                    continue;
+                }
+
+                $desde = $prorroga->fecha_anterior?->startOfDay();
+                $hasta = $prorroga->fecha_nueva?->startOfDay();
+
+                if ($desde && $hasta && $fecha >= $desde && $fecha <= $hasta) {
+                    return ['tipo' => 'prorroga', 'prorroga' => $prorroga];
+                }
+            }
+
+            $ingreso = $contrato->fecha_inicio?->startOfDay();
+            $retiro = $contrato->fecha_fin?->startOfDay();
+
+            if (($ingreso === null || $fecha >= $ingreso) && ($retiro === null || $fecha <= $retiro)) {
+                return ['tipo' => 'contrato_inicial', 'prorroga' => null];
+            }
+        }
+
+        if ($contratos->isNotEmpty()) {
+            return null;
+        }
 
         foreach ($this->prorrogas as $prorroga) {
             if ($prorroga->tipo !== 'prorroga') {
