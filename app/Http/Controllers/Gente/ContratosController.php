@@ -6,28 +6,37 @@ use App\Exports\Gente\ContratosExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Gente\UpdateContratoColaboradorRequest;
 use App\Http\Requests\Gente\UpdateContratoProrrogaRequest;
-use App\Models\Gente\OpcionCatalogo;
-use App\Models\Gente\ContratoProrroga;
+use App\Enums\Role;
 use App\Models\Gente\ColaboradorContrato;
+use App\Models\Gente\Preaviso;
+use App\Models\Gente\ContratoProrroga;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\ColaboradorActivacionHistorial;
 use App\Models\Seguridad\ColaboradorDocumento;
 use App\Services\Gente\ContratoVigenciaService;
 use App\Services\Seguridad\ColaboradorCatalogoService;
+use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ContratosController extends Controller
 {
@@ -35,45 +44,43 @@ class ContratosController extends Controller
         'documento_contrato' => 'Contrato firmado',
     ];
 
-    public function index(Request $request): Response
+    private const CAMPO_PREAVISO = 'documento_preaviso_terminacion';
+
+    private const REGLAS_ARCHIVO = [
+        'file',
+        'mimes:'.ColaboradorDocumentoCampos::MIMES,
+        'max:5120',
+    ];
+
+    /* ───────────────────────────── Listado ───────────────────────────── */
+
+    public function index(Request $request, ContratoVigenciaService $contratoVigencia): Response
     {
-        $search          = $request->string('search')->trim()->toString();
-        $estado          = $request->string('estado', 'activo')->trim()->toString();
-        $estadoContrato  = $request->string('estado_contrato')->trim()->toString();
-        $fechaInicioDesde = $request->string('fecha_inicio_desde')->trim()->toString();
-        $fechaInicioHasta = $request->string('fecha_inicio_hasta')->trim()->toString();
-        $fechaFinDesde   = $request->string('fecha_fin_desde')->trim()->toString();
-        $fechaFinHasta   = $request->string('fecha_fin_hasta')->trim()->toString();
+        $this->authorize('viewAnyContracts', Colaborador::class);
 
-        $colaboradores = $this->consultaContratos($search, $estado, $estadoContrato, $fechaInicioDesde, $fechaInicioHasta, $fechaFinDesde, $fechaFinHasta)
-            ->paginate(15)
-            ->withQueryString();
+        $filters = $this->filtros($request);
+        $colaboradores = $this->consultaContratos($filters)->paginate(15)->withQueryString();
 
-        return Inertia::render('gente/contratos/index', [
-            'colaboradores' => $colaboradores,
-            'filters' => [
-                'search'           => $search,
-                'estado'           => $estado,
-                'estado_contrato'  => $estadoContrato,
-                'fecha_inicio_desde' => $fechaInicioDesde,
-                'fecha_inicio_hasta' => $fechaInicioHasta,
-                'fecha_fin_desde'  => $fechaFinDesde,
-                'fecha_fin_hasta'  => $fechaFinHasta,
-            ],
-        ]);
+        $colaboradores->getCollection()->transform(function (Colaborador $colaborador) use ($contratoVigencia): Colaborador {
+            $vigencia = $contratoVigencia->calcularEstadoVigencia(
+                $colaborador->ultima_fecha_prorroga ?? $colaborador->fecha_retiro_empresa,
+                (bool) $colaborador->tiene_finalizacion,
+            );
+
+            $colaborador->setAttribute('estado_contrato', $vigencia['estado']);
+            $colaborador->setAttribute('dias_para_vencimiento', $vigencia['dias_para_vencimiento']);
+
+            return $colaborador;
+        });
+
+        return Inertia::render('gente/contratos/index', compact('colaboradores', 'filters'));
     }
 
     public function exportar(Request $request)
     {
-        $search          = $request->string('search')->trim()->toString();
-        $estado          = $request->string('estado', 'activo')->trim()->toString();
-        $estadoContrato  = $request->string('estado_contrato')->trim()->toString();
-        $fechaInicioDesde = $request->string('fecha_inicio_desde')->trim()->toString();
-        $fechaInicioHasta = $request->string('fecha_inicio_hasta')->trim()->toString();
-        $fechaFinDesde   = $request->string('fecha_fin_desde')->trim()->toString();
-        $fechaFinHasta   = $request->string('fecha_fin_hasta')->trim()->toString();
+        $this->authorize('viewAnyContracts', Colaborador::class);
 
-        $colaboradores = $this->consultaContratos($search, $estado, $estadoContrato, $fechaInicioDesde, $fechaInicioHasta, $fechaFinDesde, $fechaFinHasta)
+        $colaboradores = $this->consultaContratos($this->filtros($request))
             ->with([
                 'prorrogas' => fn (HasMany $query) => $query
                     ->where('tipo', 'prorroga')
@@ -82,108 +89,90 @@ class ContratosController extends Controller
                     ->orderBy('id'),
                 'documentos' => fn (HasMany $query) => $query
                     ->select('id', 'colaborador_id', 'campo', 'path', 'fecha_documento')
-                    ->where('campo', 'documento_preaviso_terminacion'),
+                    ->where('campo', self::CAMPO_PREAVISO),
             ])
             ->get();
 
         return Excel::download(new ContratosExport($colaboradores), 'contratos.xlsx');
     }
 
-    /**
-     * Bloquea toda escritura si el colaborador está inactivo o tiene
-     * finalización de contrato confirmada.
-     */
-    private function asegurarEditable(Colaborador $colaborador): void
+    private function filtros(Request $request): array
     {
-        abort_if(
-            $colaborador->tieneFinalizacionConfirmada(),
-            403,
-            'El contrato ya fue finalizado y no se puede modificar.',
-        );
-
-        abort_if(
-            ! $colaborador->is_active,
-            403,
-            'El colaborador está inactivo y no se puede modificar. Actívelo primero.',
-        );
+        return collect([
+            'search',
+            'estado',
+            'estado_contrato',
+            'fecha_inicio_desde',
+            'fecha_inicio_hasta',
+            'fecha_fin_desde',
+            'fecha_fin_hasta',
+        ])->mapWithKeys(fn (string $campo) => [
+            $campo => $request->string($campo, $campo === 'estado' ? 'todos' : '')->trim()->toString(),
+        ])->all();
     }
 
-    private function consultaContratos(
-        string $search,
-        string $estado,
-        string $estadoContrato = '',
-        string $fechaInicioDesde = '',
-        string $fechaInicioHasta = '',
-        string $fechaFinDesde = '',
-        string $fechaFinHasta = '',
-    ): Builder {
+    private function consultaContratos(array $filtros): Builder
+    {
+        [
+            'search' => $search,
+            'estado' => $estado,
+            'estado_contrato' => $estadoContrato,
+            'fecha_inicio_desde' => $fechaInicioDesde,
+            'fecha_inicio_hasta' => $fechaInicioHasta,
+            'fecha_fin_desde' => $fechaFinDesde,
+            'fecha_fin_hasta' => $fechaFinHasta,
+        ] = $filtros;
+
         $diasAlerta = (int) config('gente.dias_alerta_vencimiento_contrato', 35);
-        $hoy        = Carbon::today();
+        $hoy = Carbon::today()->toDateString();
+        $limite = Carbon::today()->addDays($diasAlerta)->toDateString();
+
+        [$condicion, $valores] = match ($estadoContrato) {
+            'vigente' => ['> ?', [$limite]],
+            'por_vencer' => ['BETWEEN ? AND ?', [$hoy, $limite]],
+            'vencido' => ['< ?', [$hoy]],
+            default => [null, []],
+        };
+
+        $esFinalizacion = fn ($query) => $query->where('tipo', 'finalizacion');
+        $esProrroga = fn (Builder $query) => $query->where('tipo', 'prorroga');
 
         return Colaborador::query()
             ->select([
-                'id',
-                'cedula',
-                'nombres',
-                'apellidos',
-                'cargo',
-                'tipo_contrato',
-                'fecha_ingreso_empresa',
-                'fecha_retiro_empresa',
-                'is_active',
+                'id', 'cedula', 'nombres', 'apellidos', 'cargo', 'tipo_contrato',
+                'fecha_ingreso_empresa', 'fecha_retiro_empresa', 'is_active',
             ])
             ->withExists(['prorrogas as tiene_finalizacion' => fn ($query) => $query
                 ->where('tipo', 'finalizacion')
                 ->where((new Colaborador)->qualifyColumn('is_active'), false)])
-            ->withCount(['prorrogas as cantidad_prorrogas' => fn (Builder $query) => $query->where('tipo', 'prorroga')])
-            ->withMax(['prorrogas as ultima_fecha_prorroga' => fn (Builder $query) => $query->where('tipo', 'prorroga')], 'fecha_nueva')
+            ->withCount(['prorrogas as cantidad_prorrogas' => $esProrroga])
+            ->withMax(['prorrogas as ultima_fecha_prorroga' => $esProrroga], 'fecha_nueva')
             ->completos()
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($query) use ($search) {
-                    $query->where('nombres', 'like', "%{$search}%")
-                        ->orWhere('apellidos', 'like', "%{$search}%")
-                        ->orWhere('cedula', 'like', "%{$search}%")
-                        ->orWhereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$search}%"])
-                        ->orWhereRaw("CONCAT(apellidos, ' ', nombres) LIKE ?", ["%{$search}%"]);
-                });
-            })
-            ->when($estado === 'activo',   fn ($q) => $q->where('is_active', true))
-            ->when($estado === 'inactivo', fn ($q) => $q->where('is_active', false))
-            // ── Filtro por estado del contrato ────────────────────────────────
-            ->when($estadoContrato === 'vigente', fn ($q) => $q
-                ->whereDoesntHave('prorrogas', fn ($p) => $p->where('tipo', 'finalizacion'))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('nombres', 'like', "%{$search}%")
+                ->orWhere('apellidos', 'like', "%{$search}%")
+                ->orWhere('cedula', 'like', "%{$search}%")
+                ->orWhereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$search}%"])
+                ->orWhereRaw("CONCAT(apellidos, ' ', nombres) LIKE ?", ["%{$search}%"])))
+            ->when(in_array($estado, ['activo', 'inactivo'], true), fn ($q) => $q->where('is_active', $estado === 'activo'))
+            // Estado del contrato
+            ->when($condicion, fn ($q) => $q
+                ->whereDoesntHave('prorrogas', $esFinalizacion)
                 ->whereNotNull('fecha_retiro_empresa')
-                ->whereRaw($this->sqlFechaVigente().' > ?', [$hoy->copy()->addDays($diasAlerta)->toDateString()]))
-            ->when($estadoContrato === 'por_vencer', fn ($q) => $q
-                ->whereDoesntHave('prorrogas', fn ($p) => $p->where('tipo', 'finalizacion'))
-                ->whereNotNull('fecha_retiro_empresa')
-                ->whereRaw($this->sqlFechaVigente().' BETWEEN ? AND ?', [
-                    $hoy->toDateString(),
-                    $hoy->copy()->addDays($diasAlerta)->toDateString(),
-                ]))
-            ->when($estadoContrato === 'vencido', fn ($q) => $q
-                ->whereDoesntHave('prorrogas', fn ($p) => $p->where('tipo', 'finalizacion'))
-                ->whereNotNull('fecha_retiro_empresa')
-                ->whereRaw($this->sqlFechaVigente().' < ?', [$hoy->toDateString()]))
-            ->when($estadoContrato === 'finalizado', fn ($q) => $q
-                ->whereHas('prorrogas', fn ($p) => $p->where('tipo', 'finalizacion')))
-            ->when($estadoContrato === 'sin_fecha', fn ($q) => $q
-                ->whereNull('fecha_retiro_empresa'))
-            // ── Filtro por rango de fecha de inicio de contrato ───────────────
+                ->whereRaw($this->sqlFechaVigente()." {$condicion}", $valores))
+            ->when($estadoContrato === 'finalizado', fn ($q) => $q->whereHas('prorrogas', $esFinalizacion))
+            ->when($estadoContrato === 'sin_fecha', fn ($q) => $q->whereNull('fecha_retiro_empresa'))
+            // Rangos de fechas
             ->when($fechaInicioDesde !== '', fn ($q) => $q->whereDate('fecha_ingreso_empresa', '>=', $fechaInicioDesde))
             ->when($fechaInicioHasta !== '', fn ($q) => $q->whereDate('fecha_ingreso_empresa', '<=', $fechaInicioHasta))
-            // ── Filtro por rango de fecha de finalización vigente ─────────────
-            ->when($fechaFinDesde !== '', fn ($q) => $q
-                ->whereRaw($this->sqlFechaVigente().' >= ?', [$fechaFinDesde]))
-            ->when($fechaFinHasta !== '', fn ($q) => $q
-                ->whereRaw($this->sqlFechaVigente().' <= ?', [$fechaFinHasta]))
+            ->when($fechaFinDesde !== '', fn ($q) => $q->whereRaw($this->sqlFechaVigente().' >= ?', [$fechaFinDesde]))
+            ->when($fechaFinHasta !== '', fn ($q) => $q->whereRaw($this->sqlFechaVigente().' <= ?', [$fechaFinHasta]))
             ->orderBy('nombres');
     }
 
     /**
-     * Expresión SQL que devuelve la fecha de vencimiento vigente real:
-     * la fecha_nueva de la última prórroga si existe, o fecha_retiro_empresa.
-     * Se usa en whereRaw para filtrar sin cargar relaciones en memoria.
+     * Fecha de vencimiento vigente real: la fecha_nueva de la última prórroga
+     * si existe, o fecha_retiro_empresa.
      */
     private function sqlFechaVigente(): string
     {
@@ -195,29 +184,126 @@ class ContratosController extends Controller
         )';
     }
 
-    /**
-     * Muestra la vista de detalle del contrato de un colaborador con su documentación.
-     */
+    /* ───────────────────────────── Detalle ───────────────────────────── */
+
     public function show(
         Colaborador $colaborador,
         ColaboradorCatalogoService $catalogos,
         ContratoVigenciaService $contratoVigencia,
     ): Response {
-        $documentosMap = [];
+        $this->authorize('viewContract', $colaborador);
 
-        foreach (array_keys(self::CAMPOS_CONTRATO) as $campo) {
-            $documentosMap[$campo] = [];
+        $documentosMap = $this->documentosContrato($colaborador);
+        $historialActivaciones = $this->historialActivaciones($colaborador);
 
-            // Si tiene columna directa en colaborador
-            if (! empty($colaborador->{$campo})) {
-                $documentosMap[$campo][] = [
-                    'id' => null,
-                    'path' => Storage::url($colaborador->{$campo}),
-                    'fecha' => null,
-                    'name' => basename($colaborador->{$campo}),
-                ];
-            }
-        }
+        $contratoActual = $contratoVigencia->contratoActual($colaborador);
+        $ultimaProrrogaContratoActual = $this->ultimaProrroga($contratoActual?->prorrogas());
+        $fechaVigenteActual = $ultimaProrrogaContratoActual?->fecha_nueva
+            ?? $contratoActual?->fecha_fin
+            ?? $colaborador->fecha_retiro_empresa
+            ?? $colaborador->contrato_fecha_hasta;
+
+        $tieneFinalizacion = $colaborador->tieneFinalizacionConfirmada();
+        $estadoVigenciaActual = $contratoVigencia->calcularEstadoVigencia($fechaVigenteActual, $tieneFinalizacion);
+
+        $fechasFinalizacion = $this->fechasFinalizacion(
+            $colaborador,
+            $fechaVigenteActual,
+            $this->inicioProrroga($ultimaProrrogaContratoActual)
+                ?? $contratoActual?->fecha_inicio
+                ?? $colaborador->fecha_ingreso_empresa
+                ?? $colaborador->contrato_fecha_desde,
+            $tieneFinalizacion,
+        );
+        [$fechasFinalizacionList, $otrosPreavisos] = $this->preavisos($colaborador, $fechasFinalizacion);
+
+        $prorrogasCronologicas = $colaborador->prorrogas()
+            ->where('tipo', 'prorroga')
+            ->reorder()
+            ->orderBy('fecha_nueva')
+            ->orderBy('id')
+            ->get();
+        $colaborador->setRelation('prorrogas', $prorrogasCronologicas);
+        $numeroProrrogaPorId = $contratoVigencia->numerarProrrogas($prorrogasCronologicas);
+
+        return Inertia::render('gente/contratos/show', [
+            'colaborador' => [
+                ...$colaborador->only([
+                    'id', 'cedula', 'nombres', 'apellidos', 'cargo', 'area', 'tipo_contrato', 'imagen',
+                    // Antecedentes y reingreso
+                    'ha_trabajado_antes', 'cargo_anterior', 'motivo_retiro', 'motivo_retiro_observaciones',
+                    // Ubicación
+                    'centro', 'centro_trabajo',
+                ]),
+                'nombre_completo' => "{$colaborador->nombres} {$colaborador->apellidos}",
+                'tipo_contrato' => $contratoActual?->tipo_contrato ?? $colaborador->tipo_contrato,
+                'fecha_ingreso_empresa' => $this->formatFecha($contratoActual?->fecha_inicio ?? $colaborador->fecha_ingreso_empresa),
+                'fecha_retiro_empresa' => $this->formatFecha($fechaVigenteActual),
+                'fecha_ultima_laboral' => $this->formatFecha($colaborador->fecha_ultima_laboral),
+                'contrato_fecha_desde' => $this->formatFecha($colaborador->contrato_fecha_desde),
+                'contrato_fecha_hasta' => $this->formatFecha($colaborador->contrato_fecha_hasta),
+                'fecha_vencimiento_vigente' => $this->formatFecha($fechaVigenteActual),
+                'estado_contrato' => $estadoVigenciaActual['estado'],
+                'dias_para_vencimiento' => $estadoVigenciaActual['dias_para_vencimiento'],
+                'tiene_finalizacion' => $tieneFinalizacion,
+                'contrato_actual_id' => $contratoActual?->id,
+                'cantidad_prorrogas_contrato_actual' => $contratoVigencia->cantidadProrrogas($colaborador, $contratoActual),
+                'cantidad_archivos_contrato_actual' => $contratoActual?->cantidadArchivosAsociados() ?? 0,
+                'contrato_actual_es_aprendiz' => $contratoActual
+                    ? $contratoActual->esAprendiz()
+                    : $contratoVigencia->esAprendiz($colaborador, $contratoActual),
+                'is_active' => (bool) $colaborador->is_active,
+                'historial_activaciones' => $historialActivaciones,
+                'prorrogas' => $this->historialProrrogas($colaborador, $numeroProrrogaPorId),
+                'historial_cargos' => $this->historialCargos($colaborador, $numeroProrrogaPorId),
+                'historial_contratos' => $this->historialContratos($colaborador),
+            ],
+            'documentos' => $documentosMap,
+            'catalogos' => [
+                'cargos' => $catalogos->cargos(),
+                'areasOpciones' => OpcionCatalogo::opcionesDe('area'),
+                'tiposContrato' => $catalogos->tiposContrato(),
+                'perfilesCargos' => $catalogos->perfilesCargos(),
+            ],
+            'fechas_preaviso' => $fechasFinalizacionList,
+            'otros_preavisos' => $otrosPreavisos,
+            'campos' => collect(self::CAMPOS_CONTRATO)->map(fn ($label, $key) => compact('key', 'label'))->values(),
+        ]);
+    }
+
+    public function descargarArchivo(
+        Colaborador $colaborador,
+        string $tipo,
+        string $registro,
+    ): StreamedResponse {
+        $this->authorize('viewContract', $colaborador);
+
+        [$path, $nombre] = match ($tipo) {
+            'documento' => $this->archivoDocumento($colaborador, $registro),
+            'prorroga' => $this->archivoProrroga($colaborador, $registro),
+            'preaviso' => $this->archivoPreaviso($colaborador, $registro),
+            'legacy' => $this->archivoLegacy($colaborador, $registro),
+            default => abort(404),
+        };
+
+        abort_unless(Storage::disk('private')->exists($path), 404);
+
+        return Storage::disk('private')->response($path, $nombre);
+    }
+
+    private function documentosContrato(Colaborador $colaborador): array
+    {
+        // Archivos guardados en columnas directas del colaborador
+        $documentosMap = collect(self::CAMPOS_CONTRATO)
+            ->map(fn ($label, $campo) => empty($colaborador->{$campo}) ? [] : [[
+                'id' => null,
+                'path' => $this->urlDescargaArchivo($colaborador, 'legacy', $campo),
+                'fecha' => null,
+                'name' => basename($colaborador->{$campo}),
+                'puede_editar' => request()->user()?->can('updateContract', $colaborador) ?? false,
+                'puede_eliminar' => request()->user()?->can('deleteContract', $colaborador) ?? false,
+            ]])
+            ->all();
 
         // Documentos en la tabla colaborador_documentos
         $docsDB = $colaborador->documentos()
@@ -229,20 +315,22 @@ class ContratosController extends Controller
             $documentosMap[$doc->campo][] = [
                 'id' => $doc->id,
                 'contrato_id' => $doc->contrato_id,
-                'path' => $doc->path ? Storage::url($doc->path) : null,
+                'path' => $this->urlDescargaArchivo($colaborador, 'documento', $doc->id),
                 'fecha' => $doc->fecha_documento?->format('Y-m-d'),
-                'name' => $doc->nombre_original ?? ($doc->path ? basename($doc->path) : null),
+                'name' => $doc->nombre_original ?? $this->nombreArchivo($doc->path),
                 'tipo_contrato' => $doc->tipo_contrato,
+                'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $doc->contrato]) ?? false,
+                'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $doc->contrato]) ?? false,
             ];
         }
 
-        $formatFecha = fn ($val) => $val instanceof CarbonInterface
-            ? $val->format('Y-m-d')
-            : ($val ? (string) $val : null);
+        return $documentosMap;
+    }
 
-        $activacionesDB = [];
+    private function historialActivaciones(Colaborador $colaborador): array
+    {
         try {
-            $activacionesDB = $colaborador->activacionHistorial()
+            return $colaborador->activacionHistorial()
                 ->with('user:id,name')
                 ->orderByDesc('fecha')
                 ->get()
@@ -250,410 +338,363 @@ class ContratosController extends Controller
                     'id' => (string) $h->id,
                     'is_active' => (bool) $h->is_active,
                     'tipo' => $h->tipo,
-                    'fecha' => $h->fecha?->format('d/m/Y h:i A') ?? ($h->fecha ? (string) $h->fecha : null),
+                    'fecha' => $h->fecha?->format('d/m/Y h:i A'),
                     'motivo' => $h->motivo,
                     'observaciones' => $h->observaciones,
                     'usuario' => $h->user?->name,
                 ])
                 ->all();
         } catch (\Throwable) {
-            $activacionesDB = [];
+            return [];
         }
+    }
 
-        $historialActivaciones = $activacionesDB;
+    private function historialProrrogas(Colaborador $colaborador, Collection $numeroProrrogaPorId): array
+    {
+        return $colaborador->prorrogas()
+            ->with(['registradoPor:id,name', 'contrato'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'fecha_anterior' => $p->fecha_anterior?->format('Y-m-d'),
+                'fecha_inicio' => $p->fechaInicioEfectiva()?->format('Y-m-d'),
+                'fecha_nueva' => $p->fecha_nueva?->format('Y-m-d'),
+                'contrato_id' => $p->contrato_id,
+                'numero_prorroga' => $p->tipo === 'prorroga' ? $numeroProrrogaPorId->get($p->id) : null,
+                'tipo' => $p->tipo,
+                'observaciones' => $p->observaciones,
+                'documento_path' => $p->documento_path
+                    ? $this->urlDescargaArchivo($colaborador, 'prorroga', $p->id)
+                    : null,
+                'documento_nombre' => $p->documento_nombre ?? $this->nombreArchivo($p->documento_path),
+                'registrado_por' => $p->registradoPor?->name,
+                'fecha_registro' => $p->created_at->format('d/m/Y H:i'),
+                'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $p->contrato]) ?? false,
+                'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $p->contrato]) ?? false,
+            ])
+            ->values()
+            ->all();
+    }
 
-        $contratoActual = $contratoVigencia->contratoActual($colaborador);
+    /** Cada cargo se asocia al periodo contractual al que pertenece su fecha de inicio. */
+    private function historialCargos(Colaborador $colaborador, Collection $numeroProrrogaPorId)
+    {
+        return $colaborador->cargos()
+            ->orderByDesc('fecha_inicio')
+            ->get()
+            ->map(function ($c) use ($colaborador, $numeroProrrogaPorId) {
+                $periodo = $c->fecha_inicio ? $colaborador->periodoCargoParaFecha($c->fecha_inicio) : null;
 
-        if ($contratoActual) {
-            $ultimaProrrogaContratoActual = $contratoActual->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first();
+                return [
+                    ...$c->only(['id', 'cargo', 'area', 'perfil_nombre', 'perfil', 'estado']),
+                    'fecha_inicio' => $this->formatFecha($c->fecha_inicio),
+                    'fecha_fin' => $this->formatFecha($c->fecha_fin),
+                    'pertenece_a' => match (true) {
+                        $periodo === null => 'Sin periodo contractual asociado',
+                        $periodo['tipo'] === 'prorroga' && $periodo['prorroga'] !== null => 'Prórroga '
+                            .$numeroProrrogaPorId->get($periodo['prorroga']->id),
+                        default => 'Contrato inicial',
+                    },
+                    'puede_editar' => request()->user()?->can('updateContractCargo', [$colaborador, $c]) ?? false,
+                    'puede_eliminar' => request()->user()?->can('deleteContractCargo', [$colaborador, $c]) ?? false,
+                ];
+            })
+            ->values();
+    }
 
-            $fechaVigenteEfectiva = $ultimaProrrogaContratoActual?->fecha_nueva ?? $contratoActual->fecha_fin;
-
-            if ($fechaVigenteEfectiva && (! $colaborador->fecha_retiro_empresa || ! $colaborador->fecha_retiro_empresa->equalTo($fechaVigenteEfectiva))) {
-                $colaborador->update([
-                    'fecha_retiro_empresa' => $fechaVigenteEfectiva,
-                    'fecha_ingreso_empresa' => $contratoActual->fecha_inicio,
-                    'tipo_contrato' => $contratoActual->tipo_contrato,
-                    'tipo_contrato_otro' => $contratoActual->tipo_contrato_otro,
-                ]);
-            }
-        }
-
-        $ultimaProrrogaContratoActual = $contratoActual
-            ? $contratoActual->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first()
-            : null;
-
-        $fechaVigenteActual = $contratoActual
-            ? ($ultimaProrrogaContratoActual?->fecha_nueva ?? $contratoActual->fecha_fin)
-            : null;
-
-        // Fechas de finalización para preavisos (detectadas de la fecha actual y de prórrogas)
-        $fechasFinalizacion = collect();
-
-        // fecha_desde para la tarjeta actual: fecha_nueva de la última prórroga que le pertenece, o fecha_inicio
-        $fechaDesdeActual = $ultimaProrrogaContratoActual?->fechaInicioEfectiva()
-            ? $ultimaProrrogaContratoActual->fechaInicioEfectiva()->format('d/m/Y')
-            : ($ultimaProrrogaContratoActual?->fecha_anterior
-                ? Carbon::parse($ultimaProrrogaContratoActual->fecha_anterior)->addDay()->format('d/m/Y')
-                : ($contratoActual?->fecha_inicio ? Carbon::parse($contratoActual->fecha_inicio)->format('d/m/Y') : null));
-
-        // 1. Fecha de vencimiento actual del contrato vigente
-        if ($fechaVigenteActual) {
-            $fechaActual = Carbon::parse($fechaVigenteActual);
-            $fechaActualStr = $fechaActual->format('Y-m-d');
-            $fechasFinalizacion->put($fechaActualStr, [
-                'fecha' => $fechaActualStr,
-                'fecha_formateada' => $fechaActual->format('d/m/Y'),
-                'es_actual' => true,
-                'estado' => $colaborador->tieneFinalizacionConfirmada()
-                    ? 'Finalización confirmada'
-                    : 'Fecha actual de vencimiento',
-                'fecha_desde' => $fechaDesdeActual,
-                'fecha_hasta' => $fechaActual->format('d/m/Y'),
-            ]);
-        }
-
-        // 2. Fechas de las prórrogas (fecha_nueva de cada prórroga, excluyendo la actual ya registrada)
-        foreach ($colaborador->prorrogas()->orderBy('created_at')->get() as $p) {
-            if ($p->fecha_nueva) {
-                $fechaNueva = Carbon::parse($p->fecha_nueva);
-                $fechaNuevaStr = $fechaNueva->format('Y-m-d');
-                if (! $fechasFinalizacion->has($fechaNuevaStr)) {
-                    $fechasFinalizacion->put($fechaNuevaStr, [
-                        'fecha' => $fechaNuevaStr,
-                        'fecha_formateada' => $fechaNueva->format('d/m/Y'),
-                        'es_actual' => false,
-                        'estado' => $p->tipo === 'finalizacion' ? 'Finalización' : 'Histórico',
-                        'fecha_desde' => $p->fechaInicioEfectiva()
-                                ? $p->fechaInicioEfectiva()->format('d/m/Y')
-                                : ($p->fecha_anterior ? Carbon::parse($p->fecha_anterior)->addDay()->format('d/m/Y') : null),
-                        'fecha_hasta' => $fechaNueva->format('d/m/Y'),
-                    ]);
-                }
-            }
-        }
-
-        // 3. Fechas de finalización del contrato inicial / contratos base (antes de prórrogas)
-        foreach ($colaborador->contratos()->orderBy('fecha_inicio')->get() as $c) {
-            $primeraProrrogaContrato = $c->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderBy('fecha_anterior')
-                ->orderBy('id')
-                ->first();
-
-            $fechaFinInicial = $primeraProrrogaContrato?->fecha_anterior ?? $c->fecha_fin;
-            $fechaInicioInicial = $c->fecha_inicio ?? $colaborador->fecha_ingreso_empresa;
-
-            if ($fechaFinInicial) {
-                try {
-                    $fechaFinCarbon = Carbon::parse($fechaFinInicial);
-                    $fechaFinStr = $fechaFinCarbon->format('Y-m-d');
-
-                    if (! $fechasFinalizacion->has($fechaFinStr)) {
-                        $fechasFinalizacion->put($fechaFinStr, [
-                            'fecha' => $fechaFinStr,
-                            'fecha_formateada' => $fechaFinCarbon->format('d/m/Y'),
-                            'es_actual' => false,
-                            'estado' => 'Contrato inicial',
-                            'fecha_desde' => $fechaInicioInicial ? Carbon::parse($fechaInicioInicial)->format('d/m/Y') : null,
-                            'fecha_hasta' => $fechaFinCarbon->format('d/m/Y'),
-                        ]);
-                    }
-                } catch (\Throwable) {
-                    // Ignorar fecha inválida
-                }
-            }
-        }
-
-        // Si no se registró mediante contratos o no se cubrió la primera prórroga global:
-        $primeraProrrogaGlobal = $colaborador->prorrogas()
-            ->where('tipo', 'prorroga')
-            ->orderBy('fecha_anterior')
-            ->orderBy('id')
-            ->first();
-
-        if ($primeraProrrogaGlobal && $primeraProrrogaGlobal->fecha_anterior) {
-            try {
-                $fechaFinInicial = Carbon::parse($primeraProrrogaGlobal->fecha_anterior);
-                $fechaFinStr = $fechaFinInicial->format('Y-m-d');
-
-                if (! $fechasFinalizacion->has($fechaFinStr)) {
-                    $fechasFinalizacion->put($fechaFinStr, [
-                        'fecha' => $fechaFinStr,
-                        'fecha_formateada' => $fechaFinInicial->format('d/m/Y'),
-                        'es_actual' => false,
-                        'estado' => 'Contrato inicial',
-                        'fecha_desde' => $colaborador->fecha_ingreso_empresa ? Carbon::parse($colaborador->fecha_ingreso_empresa)->format('d/m/Y') : null,
-                        'fecha_hasta' => $fechaFinInicial->format('d/m/Y'),
-                    ]);
-                }
-            } catch (\Throwable) {
-                // Ignorar fecha inválida
-            }
-        }
-
-        if ($colaborador->contrato_fecha_hasta) {
-            try {
-                $fechaFinContrato = Carbon::parse($colaborador->contrato_fecha_hasta);
-                $fechaFinStr = $fechaFinContrato->format('Y-m-d');
-
-                if (! $fechasFinalizacion->has($fechaFinStr)) {
-                    $fechasFinalizacion->put($fechaFinStr, [
-                        'fecha' => $fechaFinStr,
-                        'fecha_formateada' => $fechaFinContrato->format('d/m/Y'),
-                        'es_actual' => false,
-                        'estado' => 'Contrato inicial',
-                        'fecha_desde' => ($colaborador->contrato_fecha_desde ?? $colaborador->fecha_ingreso_empresa)
-                            ? Carbon::parse($colaborador->contrato_fecha_desde ?? $colaborador->fecha_ingreso_empresa)->format('d/m/Y')
-                            : null,
-                        'fecha_hasta' => $fechaFinContrato->format('d/m/Y'),
-                    ]);
-                }
-            } catch (\Throwable) {
-                // Ignorar fecha inválida
-            }
-        }
-
-        // 3. Documentos de preaviso registrados en colaborador_documentos
-        $preavisosDocs = $colaborador->documentos()
-            ->where('campo', 'documento_preaviso_terminacion')
-            ->orderByDesc('id')
-            ->get();
-
-        // Mapear el documento de preaviso que le corresponde a cada fecha
-        $fechasFinalizacionList = $fechasFinalizacion->values()->map(function ($item) use ($preavisosDocs) {
-            $doc = $preavisosDocs->first(function ($d) use ($item) {
-                return $d->fecha_documento && $d->fecha_documento->format('Y-m-d') === $item['fecha'];
-            });
-
-            return array_merge($item, [
-                'documento' => $doc ? [
-                    'id' => $doc->id,
-                    'name' => basename($doc->path),
-                    'path' => Storage::url($doc->path),
-                    'fecha' => $doc->fecha_documento?->format('Y-m-d'),
-                ] : null,
-            ]);
-        });
-
-        // 4. Preavisos huérfanos o con fechas distintas a las detectadas
-        $fechasConocidas = $fechasFinalizacion->keys()->all();
-        $otrosPreavisos = $preavisosDocs->filter(function ($d) use ($fechasConocidas) {
-            return ! $d->fecha_documento || ! in_array($d->fecha_documento->format('Y-m-d'), $fechasConocidas, true);
-        })->map(fn ($doc) => [
-            'id' => $doc->id,
-            'name' => basename($doc->path),
-            'path' => Storage::url($doc->path),
-            'fecha' => $doc->fecha_documento?->format('Y-m-d'),
-        ])->values()->all();
-
-        $prorrogasCronologicas = $colaborador->prorrogas()
-            ->where('tipo', 'prorroga')
+    /** Contratos en orden cronológico, con fechas vacías al final. */
+    private function historialContratos(Colaborador $colaborador): array
+    {
+        $contratos = $colaborador->contratos()
             ->reorder()
-            ->orderBy('fecha_nueva')
+            ->orderByRaw('CASE WHEN fecha_inicio IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('fecha_inicio')
             ->orderBy('id')
+            ->withCount(['prorrogas as cantidad_prorrogas' => fn ($q) => $q->where('tipo', 'prorroga')])
+            ->withExists(['prorrogas as tiene_finalizacion' => fn ($q) => $q->where('tipo', 'finalizacion')])
+            ->with(['prorrogas' => fn ($q) => $q->orderByDesc('fecha_nueva')->orderByDesc('id')])
+            ->with(['preavisos:id,contrato_id,documento_path', 'archivosAsociados:id,contrato_id,path'])
+            ->with('registradoPor:id,name')
             ->get();
-        $colaborador->setRelation('prorrogas', $prorrogasCronologicas);
-        $numeroProrrogaPorId = $contratoVigencia->numerarProrrogas($prorrogasCronologicas);
-        $contratoActual = $contratoVigencia->contratoActual($colaborador);
 
-        return Inertia::render('gente/contratos/show', [
-            'colaborador' => [
-                'id' => $colaborador->id,
-                'cedula' => $colaborador->cedula,
-                'nombres' => $colaborador->nombres,
-                'apellidos' => $colaborador->apellidos,
-                'nombre_completo' => "{$colaborador->nombres} {$colaborador->apellidos}",
+        if ($contratos->isEmpty()) {
+            $fechaInicio = $colaborador->fecha_ingreso_empresa ?? $colaborador->contrato_fecha_desde;
+            if (! $fechaInicio) {
+                return [];
+            }
+
+            $fechaFin = $colaborador->fecha_retiro_empresa ?? $colaborador->contrato_fecha_hasta;
+
+            return [[
+                'id' => 0,
+                'tipo_contrato' => $colaborador->tipo_contrato,
+                'tipo_contrato_otro' => $colaborador->tipo_contrato_otro,
                 'cargo' => $colaborador->cargo,
                 'area' => $colaborador->area,
-                'tipo_contrato' => $colaborador->tipo_contrato,
-                'fecha_ingreso_empresa' => $formatFecha($colaborador->fecha_ingreso_empresa),
-                'fecha_retiro_empresa' => $formatFecha($colaborador->fecha_retiro_empresa),
-                'fecha_vencimiento_vigente' => $formatFecha($fechaVigenteActual),
-                'contrato_actual_id' => $contratoActual?->id,
-                'cantidad_prorrogas_contrato_actual' => $contratoVigencia->cantidadProrrogas($colaborador, $contratoActual),
-                'contrato_actual_es_aprendiz' => $contratoActual
-                    ? $contratoActual->esAprendiz()
-                    : $contratoVigencia->esAprendiz($colaborador, $contratoActual),
-                'is_active' => (bool) $colaborador->is_active,
-                'imagen' => $colaborador->imagen,
+                'cantidad_prorrogas' => 0,
+                'observaciones' => null,
+                'fecha_inicio' => $this->formatFecha($fechaInicio),
+                'fecha_fin' => $this->formatFecha($fechaFin),
+                'fecha_vigencia' => $this->formatFecha($fechaFin),
+                'ultima_prorroga_fecha' => null,
+                'es_aprendiz' => false,
+                'estado' => $colaborador->is_active ? 'activo' : 'finalizado',
+                'registrado_por' => null,
+                'fecha_registro' => null,
+                'puede_editar' => false,
+                'puede_eliminar' => false,
+                'es_legacy' => true,
+            ]];
+        }
 
-                // Antecedentes en la empresa y reingreso
-                'ha_trabajado_antes' => $colaborador->ha_trabajado_antes,
-                'cargo_anterior' => $colaborador->cargo_anterior,
-                'fecha_ultima_laboral' => $formatFecha($colaborador->fecha_ultima_laboral),
-                'motivo_retiro' => $colaborador->motivo_retiro,
-                'motivo_retiro_observaciones' => $colaborador->motivo_retiro_observaciones,
+        return $contratos
+            ->map(function ($c) use ($colaborador) {
+                $ultimaProrrogaContrato = $c->prorrogas->firstWhere('tipo', 'prorroga');
 
-                // Historial de activación y desactivación
-                'historial_activaciones' => $historialActivaciones,
+                return [
+                    ...$c->only(['id', 'tipo_contrato', 'tipo_contrato_otro', 'cargo', 'area', 'cantidad_prorrogas', 'observaciones']),
+                    'cantidad_archivos' => $c->cantidadArchivosAsociados(),
+                    'fecha_inicio' => $this->formatFecha($c->fecha_inicio),
+                    'fecha_fin' => $this->formatFecha($c->fecha_fin),
+                    'fecha_vigencia' => $this->formatFecha($ultimaProrrogaContrato?->fecha_nueva ?? $c->fecha_fin),
+                    'ultima_prorroga_fecha' => $this->formatFecha($ultimaProrrogaContrato?->fecha_nueva),
+                    'es_aprendiz' => $c->esAprendiz(),
+                    'estado' => $c->tiene_finalizacion ? 'finalizado' : $c->estado,
+                    'registrado_por' => $c->registradoPor?->name,
+                    'fecha_registro' => $c->created_at->format('d/m/Y H:i'),
+                    'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $c]) ?? false,
+                    'puede_eliminar' => request()->user()?->can('deleteContractHistory', [$colaborador, $c]) ?? false,
+                ];
+            })
+            ->values()
+            ->all();
+    }
 
-                // Ubicación y contrato
-                'centro' => $colaborador->centro,
-                'centro_trabajo' => $colaborador->centro_trabajo,
-                'contrato_fecha_desde' => $formatFecha($colaborador->contrato_fecha_desde),
-                'contrato_fecha_hasta' => $formatFecha($colaborador->contrato_fecha_hasta),
+    /* ─────────────────────── Fechas y preavisos ─────────────────────── */
 
-                // Historial de prórrogas
-                'prorrogas' => $colaborador->prorrogas()
-                    ->with('registradoPor:id,name')
-                    ->orderByDesc('created_at')
-                    ->get()
-                    ->map(fn ($p) => [
-                        'id' => $p->id,
-                        'fecha_anterior' => $p->fecha_anterior?->format('Y-m-d'),
-                        'fecha_inicio' => $p->fechaInicioEfectiva()?->format('Y-m-d'),
-                        'fecha_nueva' => $p->fecha_nueva?->format('Y-m-d'),
-                        'contrato_id' => $p->contrato_id,
-                        'numero_prorroga' => $p->tipo === 'prorroga' ? $numeroProrrogaPorId->get($p->id) : null,
-                        'tipo' => $p->tipo,
-                        'observaciones' => $p->observaciones,
-                        'documento_path' => $p->documento_path ? Storage::url($p->documento_path) : null,
-                        'documento_nombre' => $p->documento_nombre ?? ($p->documento_path ? basename($p->documento_path) : null),
-                        'registrado_por' => $p->registradoPor?->name,
-                        'fecha_registro' => $p->created_at->format('d/m/Y H:i'),
-                    ])
-                    ->values()
-                    ->all(),
+    /** Fechas de finalización detectadas, indexadas por Y-m-d. La primera registrada gana. */
+    private function fechasFinalizacion(
+        Colaborador $colaborador,
+        $fechaVigenteActual,
+        $fechaDesdeActual,
+        bool $tieneFinalizacion,
+    ): Collection {
+        $fechasFinalizacion = collect();
 
-                // Indicador de alerta: ≤ 35 días para el vencimiento.
-                // La vigencia se calcula únicamente a partir del contrato actual y la última prórroga que le pertenece.
-                // Si no hay contrato registrado, es null (no se generan alertas falsas).
-                'dias_para_vencimiento' => $fechaVigenteActual
-                    ? (int) now()->startOfDay()->diffInDays(Carbon::parse($fechaVigenteActual)->startOfDay(), false)
-                    : null,
+        // 1. Vencimiento del contrato vigente
+        $this->agregarFecha(
+            $fechasFinalizacion,
+            $fechaVigenteActual,
+            $fechaDesdeActual,
+            $tieneFinalizacion ? 'Finalización confirmada' : 'Fecha actual de vencimiento',
+            true,
+        );
 
-                // ¿Ya se registró una finalización? Si sí, no mostrar banner ni permitir más prórrogas
-                'tiene_finalizacion' => $colaborador->tieneFinalizacionConfirmada(),
+        // 2. Prórrogas
+        foreach ($colaborador->prorrogas()->orderBy('created_at')->get() as $p) {
+            $this->agregarFecha(
+                $fechasFinalizacion,
+                $p->fecha_nueva,
+                $this->inicioProrroga($p),
+                $p->tipo === 'finalizacion' ? 'Finalización' : 'Histórico',
+            );
+        }
 
-                // Historial de cargos — cada cargo se asocia al periodo del
-                // contrato/prórroga al que pertenece su fecha de inicio, usando
-                // la misma regla central que valida el cambio de cargo.
-                'historial_cargos' => $colaborador->cargos()
-                    ->orderByDesc('fecha_inicio')
-                    ->get()
-                    ->map(function ($c) use ($colaborador, $formatFecha, $numeroProrrogaPorId) {
-                        $periodo = $c->fecha_inicio
-                            ? $colaborador->periodoCargoParaFecha($c->fecha_inicio)
-                            : null;
+        // 3. Contratos iniciales: por contrato, primera prórroga global y datos del colaborador
+        $iniciales = $colaborador->contratos()->orderBy('fecha_inicio')->get()
+            ->map(fn ($c) => [
+                $this->primeraProrroga($c->prorrogas())?->fecha_anterior ?? $c->fecha_fin,
+                $c->fecha_inicio ?? $colaborador->fecha_ingreso_empresa,
+            ])
+            ->toBase()
+            ->push([
+                $this->primeraProrroga($colaborador->prorrogas())?->fecha_anterior,
+                $colaborador->fecha_ingreso_empresa,
+            ])
+            ->push([
+                $colaborador->contrato_fecha_hasta,
+                $colaborador->contrato_fecha_desde ?? $colaborador->fecha_ingreso_empresa,
+            ]);
 
-                        $pertenece = match (true) {
-                            $periodo === null => 'Sin periodo contractual asociado',
-                            $periodo['tipo'] === 'prorroga' && $periodo['prorroga'] !== null => 'Prórroga '
-                                .$numeroProrrogaPorId->get($periodo['prorroga']->id),
-                            default => 'Contrato inicial',
-                        };
+        foreach ($iniciales as [$fechaFin, $fechaInicio]) {
+            $this->agregarFecha($fechasFinalizacion, $fechaFin, $fechaInicio, 'Contrato inicial');
+        }
 
-                        return [
-                            'id' => $c->id,
-                            'cargo' => $c->cargo,
-                            'area' => $c->area,
-                            'perfil_nombre' => $c->perfil_nombre,
-                            'perfil' => $c->perfil,
-                            'fecha_inicio' => $formatFecha($c->fecha_inicio),
-                            'fecha_fin' => $formatFecha($c->fecha_fin),
-                            'estado' => $c->estado,
-                            'pertenece_a' => $pertenece,
-                        ];
-                    })
-                    ->values(),
+        $puedeEditar = request()->user()?->can('updateContract', $colaborador) ?? false;
 
-                // Historial de contratos en orden cronológico, con fechas vacías al final.
-                'historial_contratos' => $colaborador->contratos()
-                    ->reorder()
-                    ->orderByRaw('CASE WHEN fecha_inicio IS NULL THEN 1 ELSE 0 END')
-                    ->orderBy('fecha_inicio')
-                    ->orderBy('id')
-                    ->withCount(['prorrogas as cantidad_prorrogas' => fn ($query) => $query->where('tipo', 'prorroga')])
-                    ->withExists(['prorrogas as tiene_finalizacion' => fn ($query) => $query->where('tipo', 'finalizacion')])
-                    ->with(['prorrogas' => fn ($q) => $q->where('tipo', 'prorroga')->orderByDesc('fecha_nueva')->orderByDesc('id')])
-                    ->with('registradoPor:id,name')
-                    ->get()
-                    ->map(function ($c) use ($formatFecha) {
-                        $ultimaProrrogaContrato = $c->prorrogas->first();
-                        $fechaVigenciaContrato = $ultimaProrrogaContrato?->fecha_nueva ?? $c->fecha_fin;
-
-                        return [
-                            'id' => $c->id,
-                            'tipo_contrato' => $c->tipo_contrato,
-                            'tipo_contrato_otro' => $c->tipo_contrato_otro,
-                            'cargo' => $c->cargo,
-                            'area' => $c->area,
-                            'fecha_inicio' => $formatFecha($c->fecha_inicio),
-                            'fecha_fin' => $formatFecha($c->fecha_fin),
-                            'fecha_vigencia' => $formatFecha($fechaVigenciaContrato),
-                            'ultima_prorroga_fecha' => $formatFecha($ultimaProrrogaContrato?->fecha_nueva),
-                            'cantidad_prorrogas' => $c->cantidad_prorrogas,
-                            'es_aprendiz' => $c->esAprendiz(),
-                            'estado' => $c->tiene_finalizacion ? 'finalizado' : $c->estado,
-                            'observaciones' => $c->observaciones,
-                            'registrado_por' => $c->registradoPor?->name,
-                            'fecha_registro' => $c->created_at->format('d/m/Y H:i'),
-                        ];
-                    })
-                    ->values()
-                    ->all(),
-            ],
-            'documentos' => $documentosMap,
-            'catalogos' => [
-                'cargos' => $catalogos->cargos(),
-                'areasOpciones' => OpcionCatalogo::opcionesDe('area'),
-                'tiposContrato' => $catalogos->tiposContrato(),
-                'perfilesCargos' => $catalogos->perfilesCargos(),
-            ],
-            'fechas_preaviso' => $fechasFinalizacionList,
-            'otros_preavisos' => $otrosPreavisos,
-            'campos' => collect(self::CAMPOS_CONTRATO)->map(fn ($label, $key) => [
-                'key' => $key,
-                'label' => $label,
-            ])->values(),
+        return $fechasFinalizacion->map(fn (array $fecha) => [
+            ...$fecha,
+            'puede_editar' => $puedeEditar,
         ]);
     }
 
-    /**
-     * Guarda nuevos archivos de documentación de contrato para el colaborador.
-     */
-    public function storeDocumentos(Request $request, Colaborador $colaborador): RedirectResponse
-    {
-        $this->asegurarEditable($colaborador);
-        $camposPermitidos = array_keys(self::CAMPOS_CONTRATO);
-
-        $rules = [];
-        foreach ($camposPermitidos as $campo) {
-            $rules[$campo] = ['nullable', 'array'];
-            $rules["{$campo}.*"] = ['file', 'mimes:pdf,doc,docx,jpg,jpeg,png'];
+    private function agregarFecha(
+        Collection $fechasFinalizacion,
+        $fechaFin,
+        $fechaInicio,
+        string $estado,
+        bool $esActual = false,
+    ): void {
+        if (! $fechaFin) {
+            return;
         }
-        $rules['contrato_id'] = [
-            'required',
-            'integer',
-            Rule::exists('colaborador_contratos', 'id')
-                ->where('colaborador_id', $colaborador->id),
+
+        try {
+            $fecha = Carbon::parse($fechaFin);
+            $clave = $fecha->format('Y-m-d');
+
+            if ($fechasFinalizacion->has($clave)) {
+                return;
+            }
+
+            $fechasFinalizacion->put($clave, [
+                'fecha' => $clave,
+                'fecha_formateada' => $fecha->format('d/m/Y'),
+                'es_actual' => $esActual,
+                'estado' => $estado,
+                'fecha_desde' => $fechaInicio ? Carbon::parse($fechaInicio)->format('d/m/Y') : null,
+                'fecha_hasta' => $fecha->format('d/m/Y'),
+            ]);
+        } catch (\Throwable) {
+            // Ignorar fecha inválida
+        }
+    }
+
+    /** @return array{0: Collection, 1: array} [fechas con su documento, preavisos sin fecha conocida] */
+    private function preavisos(Colaborador $colaborador, Collection $fechasFinalizacion): array
+    {
+        $preavisosDocs = $colaborador->documentos()
+            ->where('campo', self::CAMPO_PREAVISO)
+            ->orderByDesc('id')
+            ->get();
+
+        $datos = fn ($doc) => [
+            'id' => $doc->id,
+            'name' => basename($doc->path),
+            'path' => $this->urlDescargaArchivo($colaborador, 'documento', $doc->id),
+            'fecha' => $doc->fecha_documento?->format('Y-m-d'),
+            'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $doc->contrato]) ?? false,
+            'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $doc->contrato]) ?? false,
         ];
 
+        $lista = $fechasFinalizacion->values()->map(function (array $item) use ($preavisosDocs, $datos) {
+            $doc = $preavisosDocs->first(fn ($d) => $d->fecha_documento?->format('Y-m-d') === $item['fecha']);
+
+            return [...$item, 'documento' => $doc ? $datos($doc) : null];
+        });
+
+        $otros = $preavisosDocs
+            ->reject(fn ($d) => $d->fecha_documento && $fechasFinalizacion->has($d->fecha_documento->format('Y-m-d')))
+            ->map($datos)
+            ->values()
+            ->all();
+
+        return [$lista, $otros];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function archivoDocumento(Colaborador $colaborador, string $registro): array
+    {
+        $documento = $colaborador->documentos()->findOrFail($registro);
+        $this->asegurarPertenece($colaborador, $documento);
+
+        return [$this->rutaPrivada($documento->path), $documento->nombre_original ?: basename($documento->path)];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function archivoProrroga(Colaborador $colaborador, string $registro): array
+    {
+        $prorroga = $colaborador->prorrogas()->findOrFail($registro);
+        $this->asegurarPertenece($colaborador, $prorroga);
+
+        return [
+            $this->rutaPrivada($prorroga->documento_path),
+            $prorroga->documento_nombre ?: basename($prorroga->documento_path),
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function archivoPreaviso(Colaborador $colaborador, string $registro): array
+    {
+        $preaviso = $colaborador->preavisos()->findOrFail($registro);
+        $this->asegurarPertenece($colaborador, $preaviso);
+
+        return [
+            $this->rutaPrivada($preaviso->documento_path),
+            $preaviso->documento_nombre ?: basename($preaviso->documento_path),
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function archivoLegacy(Colaborador $colaborador, string $campo): array
+    {
+        abort_unless(array_key_exists($campo, self::CAMPOS_CONTRATO), 404);
+
+        $path = $colaborador->{$campo};
+
+        return [$this->rutaPrivada($path), basename($path)];
+    }
+
+    private function rutaPrivada(?string $path): string
+    {
+        abort_unless(
+            $path && str_starts_with($path, 'colaboradores/') && ! str_contains($path, '..') && ! str_contains($path, '\\'),
+            404,
+        );
+
+        return $path;
+    }
+
+    private function urlDescargaArchivo(Colaborador $colaborador, string $tipo, string|int $registro): string
+    {
+        return route('gente.contratos.archivos.download', [
+            'colaborador' => $colaborador,
+            'tipo' => $tipo,
+            'registro' => $registro,
+        ]);
+    }
+
+    /* ──────────────────────────── Documentos ─────────────────────────── */
+
+    public function storeDocumentos(Request $request, Colaborador $colaborador): RedirectResponse
+    {
         if (! $request->hasFile('documento_contrato') && ! $request->hasFile('documento_prorroga')) {
             return back()->withErrors([
                 'documentos' => 'No se recibió ningún archivo. Intenta adjuntarlo nuevamente.',
             ]);
         }
 
-        $validated = $request->validate($rules);
-        $contrato = $colaborador->contratos()->findOrFail($validated['contrato_id']);
+        $camposPermitidos = array_keys(self::CAMPOS_CONTRATO);
+        $rules = [
+            'contrato_id' => [
+                'required',
+                'integer',
+                Rule::exists('colaborador_contratos', 'id')->where('colaborador_id', $colaborador->id),
+            ],
+        ];
 
         foreach ($camposPermitidos as $campo) {
-            $archivos = $request->file($campo, []);
-            $archivos = is_array($archivos) ? $archivos : [$archivos];
+            $rules[$campo] = ['nullable', 'array'];
+            $rules["{$campo}.*"] = self::REGLAS_ARCHIVO;
+        }
 
-            foreach (array_filter($archivos) as $archivo) {
-                $path = $archivo->store('colaboradores/documentos', 'public');
-                if (! $path) {
+        $validated = $request->validate($rules);
+        $contrato = $colaborador->contratos()->findOrFail($validated['contrato_id']);
+        $this->authorize('updateContract', [$colaborador, $contrato]);
+        $this->registrarCorreccionHistorial($colaborador, $contrato, 'actualizar_documento');
+
+        foreach ($camposPermitidos as $campo) {
+            foreach (array_filter(Arr::wrap($request->file($campo))) as $archivo) {
+                if (! $path = $archivo->store('colaboradores/documentos', 'private')) {
                     return back()->withErrors([
                         'documentos' => 'No fue posible guardar el archivo. Intenta nuevamente.',
                     ]);
@@ -671,14 +712,12 @@ class ContratosController extends Controller
                     'fecha_documento' => $contrato->fecha_inicio,
                 ];
 
-                if ($documento) {
-                    $documento->update($atributos);
-                } else {
-                    $documento = $colaborador->documentos()->create($atributos);
-                }
+                DB::transaction(fn () => $documento
+                    ? $documento->update($atributos)
+                    : $colaborador->documentos()->create($atributos));
 
-                if ($pathAnterior && $pathAnterior !== $path) {
-                    Storage::disk('public')->delete($pathAnterior);
+                if ($pathAnterior !== $path) {
+                    $this->eliminarArchivo($pathAnterior);
                 }
             }
         }
@@ -686,159 +725,104 @@ class ContratosController extends Controller
         return back()->with('status', 'Documentación actualizada correctamente.');
     }
 
-    /**
-     * Elimina un documento de la tabla colaborador_documentos.
-     */
     public function destroyDocumento(Colaborador $colaborador, string|int $documento): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
-
-        $doc = ColaboradorDocumento::find($documento);
-
-        if (! $doc) {
+        if (! $doc = ColaboradorDocumento::find($documento)) {
             return back()->with('status', 'El documento ya ha sido eliminado.');
         }
 
-        if ($doc->colaborador_id !== $colaborador->id) {
-            abort(403);
-        }
-
-        if ($doc->path && Storage::disk('public')->exists($doc->path)) {
-            Storage::disk('public')->delete($doc->path);
-        }
-
+        $this->asegurarPertenece($colaborador, $doc);
+        $this->authorize('deleteContract', [$colaborador, $doc->contrato]);
+        $this->registrarCorreccionHistorial($colaborador, $doc->contrato, 'eliminar_documento', ['documento_id' => $doc->id]);
         $doc->delete();
 
         return back()->with('status', 'Documento eliminado correctamente.');
     }
 
-    /**
-     * Elimina solo el archivo físico del documento y limpia el path,
-     * dejando el registro en la base de datos.
-     */
+    /** Elimina solo el archivo físico y limpia el path; el registro se conserva. */
     public function clearArchivoDocumento(Colaborador $colaborador, string|int $documento): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
-
-        $doc = ColaboradorDocumento::find($documento);
-
-        if (! $doc) {
+        if (! $doc = ColaboradorDocumento::find($documento)) {
             return back()->with('status', 'El documento ya no existe.');
         }
 
-        if (
-            $doc->colaborador_id !== $colaborador->id
-            || ! array_key_exists($doc->campo, self::CAMPOS_CONTRATO)
-        ) {
-            abort(403);
-        }
+        $this->asegurarPertenece($colaborador, $doc);
+        $this->authorize('deleteContract', [$colaborador, $doc->contrato]);
+        $this->registrarCorreccionHistorial($colaborador, $doc->contrato, 'quitar_archivo_documento', ['documento_id' => $doc->id]);
+        abort_if(! array_key_exists($doc->campo, self::CAMPOS_CONTRATO), 403);
 
-        if ($doc->path && Storage::disk('public')->exists($doc->path)) {
-            Storage::disk('public')->delete($doc->path);
-        }
-
-        $doc->update([
-            'path' => null,
-            'nombre_original' => null,
-        ]);
+        $path = $doc->path;
+        DB::transaction(fn () => $doc->update(['path' => null, 'nombre_original' => null]));
+        $this->eliminarArchivo($path);
 
         return back()->with('status', 'Archivo quitado correctamente.');
     }
 
-    /**
-     * Sube o actualiza el documento de preaviso para una fecha específica de finalización.
-     */
     public function storePreaviso(Request $request, Colaborador $colaborador): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
+        $this->authorize('updateContract', $colaborador);
 
         $request->validate([
-            'documento' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png'],
+            'documento' => ['required', ...self::REGLAS_ARCHIVO],
             'fecha' => ['required', 'date'],
         ]);
 
         $fechaStr = Carbon::parse($request->input('fecha'))->format('Y-m-d');
-        $archivo = $request->file('documento');
-        $path = $archivo->store('colaboradores/documentos', 'public');
-
-        // Si ya existía un preaviso para esta fecha, eliminar archivo físico anterior
-        $existente = $colaborador->documentos()
-            ->where('campo', 'documento_preaviso_terminacion')
-            ->where('fecha_documento', $fechaStr)
-            ->first();
-
-        if ($existente) {
-            if (Storage::disk('public')->exists($existente->path)) {
-                Storage::disk('public')->delete($existente->path);
-            }
-            $existente->update([
-                'path' => $path,
-            ]);
-        } else {
-            $colaborador->documentos()->create([
-                'campo' => 'documento_preaviso_terminacion',
-                'path' => $path,
-                'fecha_documento' => $fechaStr,
-            ]);
+        $path = $request->file('documento')->store('colaboradores/documentos', 'private');
+        if (! $path) {
+            return back()->withErrors(['documento' => 'No fue posible guardar el archivo. Intenta nuevamente.']);
         }
+
+        $atributos = ['campo' => self::CAMPO_PREAVISO, 'fecha_documento' => $fechaStr];
+
+        $existente = $colaborador->documentos()->where($atributos)->first();
+        $pathAnterior = $existente?->path;
+        DB::transaction(fn () => $existente
+            ? $existente->update(['path' => $path])
+            : $colaborador->documentos()->create([...$atributos, 'path' => $path]));
+        $this->eliminarArchivo($pathAnterior);
 
         return back()->with('status', 'Preaviso guardado correctamente.');
     }
 
-    /**
-     * Sube o actualiza el documento de soporte para una prórroga específica.
-     */
     public function storeDocumentoProrroga(Request $request, Colaborador $colaborador, ContratoProrroga $prorroga): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
+        $this->asegurarPertenece($colaborador, $prorroga);
+        $this->authorize('updateContract', [$colaborador, $prorroga->contrato]);
+        $this->registrarCorreccionHistorial($colaborador, $prorroga->contrato, 'actualizar_documento_prorroga', ['prorroga_id' => $prorroga->id]);
 
-        if ($prorroga->colaborador_id !== $colaborador->id) {
-            abort(403);
-        }
-
-        $request->validate([
-            'documento' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png'],
-        ]);
-
+        $request->validate(['documento' => ['required', ...self::REGLAS_ARCHIVO]]);
         $archivo = $request->file('documento');
 
-        // Eliminar el documento anterior si existía
-        if ($prorroga->documento_path && Storage::disk('public')->exists($prorroga->documento_path)) {
-            Storage::disk('public')->delete($prorroga->documento_path);
+        $pathAnterior = $prorroga->documento_path;
+        $path = $archivo->store('colaboradores/prorrogas', 'private');
+        if (! $path) {
+            return back()->withErrors(['documento' => 'No fue posible guardar el archivo. Intenta nuevamente.']);
         }
 
-        $path = $archivo->store('colaboradores/prorrogas', 'public');
-
-        $prorroga->update([
+        DB::transaction(fn () => $prorroga->update([
             'documento_path' => $path,
             'documento_nombre' => $archivo->getClientOriginalName(),
-        ]);
+        ]));
+        $this->eliminarArchivo($pathAnterior);
 
         return back()->with('status', 'Documento de prórroga subido correctamente.');
     }
 
-    /**
-     * Elimina el documento de soporte de una prórroga específica.
-     */
     public function destroyDocumentoProrroga(Colaborador $colaborador, ContratoProrroga $prorroga): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
+        $this->asegurarPertenece($colaborador, $prorroga);
+        $this->authorize('deleteContract', [$colaborador, $prorroga->contrato]);
+        $this->registrarCorreccionHistorial($colaborador, $prorroga->contrato, 'eliminar_documento_prorroga', ['prorroga_id' => $prorroga->id]);
 
-        if ($prorroga->colaborador_id !== $colaborador->id) {
-            abort(403);
-        }
-
-        if ($prorroga->documento_path && Storage::disk('public')->exists($prorroga->documento_path)) {
-            Storage::disk('public')->delete($prorroga->documento_path);
-        }
-
-        $prorroga->update([
-            'documento_path' => null,
-            'documento_nombre' => null,
-        ]);
+        $path = $prorroga->documento_path;
+        DB::transaction(fn () => $prorroga->update(['documento_path' => null, 'documento_nombre' => null]));
+        $this->eliminarArchivo($path);
 
         return back()->with('status', 'Documento de prórroga eliminado correctamente.');
     }
+
+    /* ─────────────────── Prórrogas, contratos e historial ────────────── */
 
     public function updateProrroga(
         UpdateContratoProrrogaRequest $request,
@@ -846,54 +830,29 @@ class ContratosController extends Controller
         ContratoProrroga $prorroga,
         ContratoVigenciaService $contratoVigencia,
     ): RedirectResponse {
-        $this->asegurarEditable($colaborador);
-
         $datos = $request->validated();
-        $datos['fecha_inicio'] = $datos['tipo'] === 'prorroga'
-            ? ($datos['fecha_inicio'] ?? null)
-            : null;
+        $datos['fecha_inicio'] = $datos['tipo'] === 'prorroga' ? ($datos['fecha_inicio'] ?? null) : null;
+        $this->registrarCorreccionHistorial($colaborador, $prorroga->contrato, 'actualizar_prorroga', [
+            'prorroga_id' => $prorroga->id,
+            'datos' => $datos,
+        ]);
 
-        DB::transaction(function () use ($colaborador, $prorroga, $datos, $contratoVigencia) {
-            $contratoActual = $contratoVigencia->contratoActual($colaborador);
-            $esContratoActual = $contratoActual
-                ? $prorroga->contrato_id === $contratoActual->id
-                : $prorroga->contrato_id === null;
-
-            $prorroga->update($datos);
-
-            if (! $esContratoActual) {
-                return;
-            }
-
-            $prorrogasContrato = $contratoActual
-                ? $contratoActual->prorrogas()
-                : $colaborador->prorrogas()->whereNull('contrato_id');
-            $ultimaProrroga = $prorrogasContrato
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first();
-
-            if (! $ultimaProrroga) {
-                return;
-            }
-
-            $colaborador->update(['fecha_retiro_empresa' => $ultimaProrroga->fecha_nueva]);
-        });
+        $contratoVigencia->actualizarProrroga($colaborador, $prorroga, $datos);
 
         return back()->with('status', 'Historial de contrato actualizado correctamente.');
     }
 
-    public function destroyProrroga(Colaborador $colaborador, ContratoProrroga $prorroga): RedirectResponse
+    public function destroyProrroga(
+        Colaborador $colaborador,
+        ContratoProrroga $prorroga,
+        ContratoVigenciaService $contratoVigencia,
+    ): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
-        abort_if($prorroga->colaborador_id !== $colaborador->id, 403);
+        $this->asegurarPertenece($colaborador, $prorroga);
+        $this->authorize('deleteContract', [$colaborador, $prorroga->contrato]);
 
-        if ($prorroga->documento_path && Storage::disk('public')->exists($prorroga->documento_path)) {
-            Storage::disk('public')->delete($prorroga->documento_path);
-        }
-
-        $prorroga->delete();
+        $this->registrarCorreccionHistorial($colaborador, $prorroga->contrato, 'eliminar_prorroga', ['prorroga_id' => $prorroga->id]);
+        $contratoVigencia->eliminarProrroga($colaborador, $prorroga);
 
         return back()->with('status', 'Registro de prórroga eliminado correctamente.');
     }
@@ -901,24 +860,36 @@ class ContratosController extends Controller
     public function updateDatosContrato(
         UpdateContratoColaboradorRequest $request,
         Colaborador $colaborador,
+        ContratoVigenciaService $contratoVigencia,
     ): RedirectResponse {
-        $this->asegurarEditable($colaborador);
+        $this->authorize('updateContract', $colaborador);
+        $datos = $request->validated();
+        $atributos = Arr::only($datos, ['cargo', 'tipo_contrato']);
+        foreach ([
+            'fecha_ingreso_empresa' => 'fecha_inicio',
+            'fecha_retiro_empresa' => 'fecha_fin',
+        ] as $origen => $destino) {
+            if (array_key_exists($origen, $datos)) {
+                $atributos[$destino] = $datos[$origen];
+            }
+        }
 
-        $colaborador->update($request->validated());
+        $contratoVigencia->guardarContratoActual($colaborador, $atributos);
+        if (array_key_exists('cargo', $datos)) {
+            $colaborador->update(['cargo' => $datos['cargo']]);
+        }
 
         return back()->with('status', 'Datos del contrato actualizados correctamente.');
     }
 
-    public function destroyDatosContrato(Colaborador $colaborador): RedirectResponse
+    public function destroyDatosContrato(Colaborador $colaborador, ContratoVigenciaService $contratoVigencia): RedirectResponse
     {
-        $this->asegurarEditable($colaborador);
-
-        $colaborador->update([
-            'fecha_ingreso_empresa' => null,
-            'fecha_retiro_empresa' => null,
-            'tipo_contrato' => null,
-            'tipo_contrato_otro' => null,
-        ]);
+        $this->authorize('deleteContract', $colaborador);
+        if ($contrato = $contratoVigencia->contratoActual($colaborador)) {
+            $contratoVigencia->eliminarContrato($colaborador, $contrato);
+        } else {
+            $contratoVigencia->sincronizarColaborador($colaborador);
+        }
 
         return back()->with('status', 'Datos actuales del contrato eliminados correctamente.');
     }
@@ -936,290 +907,66 @@ class ContratosController extends Controller
         return back()->with('status', 'El antecedente laboral anterior fue eliminado correctamente.');
     }
 
-    /**
-     * Actualiza motivo y observaciones de un registro del historial de activación.
-     */
     public function updateActivacion(
         Request $request,
         Colaborador $colaborador,
         ColaboradorActivacionHistorial $activacion,
     ): RedirectResponse {
-        abort_if((int) $activacion->colaborador_id !== (int) $colaborador->id, 403);
+        $this->asegurarPertenece($colaborador, $activacion);
 
-        $data = $request->validate([
-            'motivo'       => ['nullable', 'string', 'max:255'],
+        $activacion->update($request->validate([
+            'motivo' => ['nullable', 'string', 'max:255'],
             'observaciones' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $activacion->update($data);
+        ]));
 
         return back()->with('status', 'Registro de activación actualizado correctamente.');
     }
 
-    /**
-     * Elimina un registro del historial de activación.
-     */
     public function destroyActivacion(
         Colaborador $colaborador,
         ColaboradorActivacionHistorial $activacion,
     ): RedirectResponse {
-        abort_if((int) $activacion->colaborador_id !== (int) $colaborador->id, 403);
-
+        $this->asegurarPertenece($colaborador, $activacion);
         $activacion->delete();
 
         return back()->with('status', 'Registro de activación eliminado correctamente.');
     }
 
-    /**
-     * Genera y descarga la carta de prórroga de contrato en PDF.
-     * La nueva fecha de finalización se recibe como query param ?fecha=YYYY-MM-DD.
-     * Si no se pasa, se usa la fecha_retiro_empresa actual del colaborador.
-     */
-    public function exportarProrrogaPdf(Request $request, Colaborador $colaborador): HttpResponse
-    {
-        $request->validate([
-            'fecha' => ['nullable', 'date'],
-        ]);
-
-        // Obtener el último contrato ingresado del colaborador
-        $ultimoContrato = $colaborador->contratos()
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('id')
-            ->first();
-
-        // Obtener la última prórroga de tipo 'prorroga' de ese contrato
-        $ultimaProrroga = $ultimoContrato
-            ? $ultimoContrato->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first()
-            : null;
-
-        // Fecha fin efectiva: última prórroga del contrato o fecha_fin del contrato
-        $fechaFinEfectiva = $ultimaProrroga?->fecha_nueva ?? $ultimoContrato?->fecha_fin;
-
-        // Si se pasa ?fecha= como override manual, usar esa
-        if ($request->input('fecha')) {
-            $fechaFinEfectiva = \Illuminate\Support\Carbon::parse($request->input('fecha'));
-        }
-
-        // Formatear en español: "31 de diciembre de 2025"
-        $nuevaFechaFinalizacion = $fechaFinEfectiva
-            ? \Illuminate\Support\Carbon::parse($fechaFinEfectiva)->locale('es')->isoFormat('D [de] MMMM [de] YYYY')
-            : '—';
-
-        $fechaEmision = now()->locale('es')->isoFormat('D [de] MMMM [de] YYYY');
-
-        $pdf = Pdf::loadView('gente.prorroga-contrato-pdf', [
-            'colaborador' => $colaborador,
-            'nuevaFechaFinalizacion' => $nuevaFechaFinalizacion,
-            'fechaEmision' => $fechaEmision,
-        ])->setPaper('a4', 'portrait');
-
-        $nombreArchivo = 'prorroga-contrato-'.str($colaborador->nombre_completo)->slug().'.pdf';
-
-        return $pdf->download($nombreArchivo);
-    }
-
-    /**
-     * Genera el certificado laboral en PDF para un colaborador.
-     * Toma la fecha inicio del primer contrato y la fecha fin de la última
-     * prórroga (o del último contrato si no hay prórroga).
-     */
-    public function exportarCertificadoLaboralPdf(Colaborador $colaborador): HttpResponse
-    {
-        // Primer contrato (el más antiguo)
-        $primerContrato = $colaborador->contratos()
-            ->orderBy('fecha_inicio')
-            ->orderBy('id')
-            ->first();
-
-        // Último contrato (el más reciente)
-        $ultimoContrato = $colaborador->contratos()
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('id')
-            ->first();
-
-        // Última prórroga de tipo 'prorroga' del último contrato
-        $ultimaProrroga = $ultimoContrato
-            ? $ultimoContrato->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first()
-            : null;
-
-        // Fecha inicio: primer contrato
-        $fechaInicio = $primerContrato?->fecha_inicio
-            ? Carbon::parse($primerContrato->fecha_inicio)->locale('es')->isoFormat('D [de] MMMM [de] YYYY')
-            : '—';
-
-        // Fecha fin: última prórroga o fecha_fin del último contrato
-        $fechaFinRaw = $ultimaProrroga?->fecha_nueva ?? $ultimoContrato?->fecha_fin;
-
-        // Fecha de hoy (día que se descarga = fecha de firma)
-        $hoy = now()->locale('es');
-        $fechaFin = $this->fechaFinalParaDescarga($fechaFinRaw, $hoy)
-            ?->locale('es')->isoFormat('D [de] MMMM [de] YYYY') ?? '—';
-        $fechaEmision = $hoy->isoFormat('D [de] MMMM [de] YYYY');
-        $diaFirma     = $hoy->day;
-        $mesFirma     = $hoy->isoFormat('MMMM');
-        $anioFirma    = $hoy->year;
-
-        $pdf = Pdf::loadView('gente.certificado-laboral-pdf', [
-            'colaborador'  => $colaborador,
-            'fechaInicio'  => $fechaInicio,
-            'fechaFin'     => $fechaFin,
-            'fechaEmision' => $fechaEmision,
-            'diaFirma'     => $diaFirma,
-            'mesFirma'     => $mesFirma,
-            'anioFirma'    => $anioFirma,
-        ])->setPaper('a4', 'portrait');
-
-        $nombreArchivo = 'certificado-laboral-'.str($colaborador->nombre_completo)->slug().'.pdf';
-
-        return $pdf->download($nombreArchivo);
-    }
-
-    /**
-     * Genera el certificado laboral CON FUNCIONES en PDF.
-     * Mismo encabezado que el certificado laboral simple, pero al final del
-     * párrafo de término fijo añade las funciones de cada cargo que haya
-     * ocupado el colaborador (campo `perfil` de colaborador_cargos).
-     */
-    public function exportarCertificadoLaboralConFuncionesPdf(Colaborador $colaborador): HttpResponse
-    {
-        // Primer contrato (el más antiguo)
-        $primerContrato = $colaborador->contratos()
-            ->orderBy('fecha_inicio')
-            ->orderBy('id')
-            ->first();
-
-        // Último contrato (el más reciente)
-        $ultimoContrato = $colaborador->contratos()
-            ->orderByDesc('fecha_inicio')
-            ->orderByDesc('id')
-            ->first();
-
-        // Última prórroga de tipo 'prorroga' del último contrato
-        $ultimaProrroga = $ultimoContrato
-            ? $ultimoContrato->prorrogas()
-                ->where('tipo', 'prorroga')
-                ->orderByDesc('fecha_nueva')
-                ->orderByDesc('id')
-                ->first()
-            : null;
-
-        // Fecha inicio: primer contrato
-        $fechaInicio = $primerContrato?->fecha_inicio
-            ? Carbon::parse($primerContrato->fecha_inicio)->locale('es')->isoFormat('D [de] MMMM [de] YYYY')
-            : '—';
-
-        // Fecha fin: última prórroga o fecha_fin del último contrato
-        $fechaFinRaw = $ultimaProrroga?->fecha_nueva ?? $ultimoContrato?->fecha_fin;
-
-        // Fecha de hoy
-        $hoy = now()->locale('es');
-        $fechaFin = $this->fechaFinalParaDescarga($fechaFinRaw, $hoy)
-            ?->locale('es')->isoFormat('D [de] MMMM [de] YYYY') ?? '—';
-        $fechaEmision = $hoy->isoFormat('D [de] MMMM [de] YYYY');
-        $diaFirma     = $hoy->day;
-        $mesFirma     = $hoy->isoFormat('MMMM');
-        $anioFirma    = $hoy->year;
-
-        // Historial de cargos ordenado cronológicamente, solo los que tengan perfil/funciones
-        $cargos = $colaborador->cargos()
-            ->reorder()
-            ->orderBy('fecha_inicio')
-            ->orderBy('id')
-            ->get()
-            ->map(fn ($c) => [
-                'cargo'        => $c->cargo,
-                'area'         => $c->area,
-                'perfil'       => $c->perfil,
-                'fecha_inicio' => $c->fecha_inicio?->locale('es')->isoFormat('D [de] MMMM [de] YYYY'),
-                'fecha_fin'    => $this->fechaFinalParaDescarga($c->fecha_fin, $hoy)
-                    ?->locale('es')->isoFormat('D [de] MMMM [de] YYYY'),
-                'estado'       => $c->estado,
-            ]);
-
-        $pdf = Pdf::loadView('gente.certificado-laboral-con-funciones-pdf', [
-            'colaborador'  => $colaborador,
-            'fechaInicio'  => $fechaInicio,
-            'fechaFin'     => $fechaFin,
-            'fechaEmision' => $fechaEmision,
-            'diaFirma'     => $diaFirma,
-            'mesFirma'     => $mesFirma,
-            'anioFirma'    => $anioFirma,
-            'cargos'       => $cargos,
-        ])->setPaper('a4', 'portrait');
-
-        $nombreArchivo = 'certificado-laboral-con-funciones-'.str($colaborador->nombre_completo)->slug().'.pdf';
-
-        return $pdf->download($nombreArchivo);
-    }
-
-    private function fechaFinalParaDescarga(
-        CarbonInterface|string|null $fechaFinal,
-        Carbon $fechaDescarga,
-    ): ?Carbon {
-        if ($fechaFinal === null) {
-            return null;
-        }
-
-        $fechaFinal = Carbon::parse($fechaFinal)->startOfDay();
-        $fechaDescarga = $fechaDescarga->copy()->startOfDay();
-
-        return $fechaFinal->greaterThan($fechaDescarga) ? $fechaDescarga : $fechaFinal;
-    }
-
-
     public function updateContratoHistorial(
         Request $request,
         Colaborador $colaborador,
         ColaboradorContrato $contrato,
+        ContratoVigenciaService $contratoVigencia,
     ): RedirectResponse {
-        $this->asegurarEditable($colaborador);
-        abort_if($contrato->colaborador_id !== $colaborador->id, 403);
+        $this->asegurarPertenece($colaborador, $contrato);
+        $this->authorize('updateContract', [$colaborador, $contrato]);
 
         $data = $request->validate([
-            'fecha_inicio'      => ['nullable', 'date'],
-            'fecha_fin'         => ['nullable', 'date'],
-            'tipo_contrato'     => ['nullable', 'string', 'max:255'],
-            'tipo_contrato_otro'=> ['nullable', 'string', 'max:255'],
+            'fecha_inicio' => ['nullable', 'date'],
+            'fecha_fin' => ['nullable', 'date'],
+            'tipo_contrato' => ['nullable', 'string', 'max:255'],
+            'tipo_contrato_otro' => ['nullable', 'string', 'max:255'],
         ]);
+        $this->registrarCorreccionHistorial($colaborador, $contrato, 'actualizar_contrato', ['datos' => $data]);
 
-        DB::transaction(function () use ($contrato, $colaborador, $data): void {
-            $contrato->update($data);
-            $contrato->documentos()->update([
+        DB::transaction(function () use ($contrato, $colaborador, $data, $contratoVigencia): void {
+            $contratoVigencia->actualizarContrato($colaborador, $contrato, $data);
+            $contrato->refresh();
+            $contrato->documentos()->get()->each(fn (ColaboradorDocumento $documento) => $documento->update([
                 'fecha_documento' => $contrato->fecha_inicio,
                 'tipo_contrato' => $contrato->tipo_contrato,
-            ]);
-
-            if ($contrato->estado === 'activo') {
-                $colaborador->update([
-                    'fecha_ingreso_empresa' => $contrato->fecha_inicio,
-                    'fecha_retiro_empresa' => $contrato->fecha_fin,
-                    'tipo_contrato' => $contrato->tipo_contrato,
-                    'tipo_contrato_otro' => $contrato->tipo_contrato_otro,
-                ]);
-            }
+            ]));
         });
 
         return back()->with('status', 'Contrato actualizado correctamente.');
     }
 
-    /**
-     * Elimina un registro de colaborador_contratos y sus prórrogas asociadas.
-     */
+    /** Elimina un contrato con sus prórrogas, preavisos y documentos. */
     public function destroyContratoHistorial(
         Colaborador $colaborador,
         $contrato,
         ContratoVigenciaService $contratoVigencia,
     ): RedirectResponse {
-        $this->asegurarEditable($colaborador);
-
         $contratoModel = $contrato instanceof ColaboradorContrato
             ? $contrato
             : ($colaborador->contratos()->find($contrato) ?? ColaboradorContrato::find($contrato));
@@ -1228,67 +975,199 @@ class ContratosController extends Controller
             return back()->with('status', 'El contrato ya no existe.');
         }
 
-        abort_if((int) $contratoModel->colaborador_id !== (int) $colaborador->id, 403);
+        $this->asegurarPertenece($colaborador, $contratoModel);
+        $this->authorize('deleteContractHistory', [$colaborador, $contratoModel]);
+        $this->registrarCorreccionHistorial($colaborador, $contratoModel, 'eliminar_contrato');
 
-        $rutasDocumentos = $contratoModel->documentos()
-            ->whereNotNull('path')
-            ->pluck('path')
-            ->merge(
-                $contratoModel->prorrogas()
-                    ->whereNotNull('documento_path')
-                    ->pluck('documento_path'),
-            )
-            ->unique();
+        $contratoVigencia->eliminarContrato($colaborador, $contratoModel);
 
-        DB::transaction(function () use ($contratoModel, $colaborador, $contratoVigencia): void {
-            // 1. Eliminar preavisos asociados a este contrato
-            $contratoModel->preavisos()->delete();
+        return back()->with('status', 'Contrato y sus registros asociados eliminados definitivamente.');
+    }
 
-            // 2. Eliminar prórrogas asociadas a este contrato en la base de datos
-            $contratoModel->prorrogas()->delete();
+    /* ─────────────────────────────── PDF ─────────────────────────────── */
 
-            // 3. Eliminar documentos asociados a este contrato en la base de datos
-            $contratoModel->documentos()->delete();
+    /** Carta de prórroga. ?fecha=YYYY-MM-DD permite forzar la nueva fecha de finalización. */
+    public function exportarProrrogaPdf(Request $request, Colaborador $colaborador): HttpResponse
+    {
+        $this->authorize('viewContract', $colaborador);
 
-            // 4. Eliminar el contrato de la base de datos
-            $contratoModel->delete();
+        $request->validate(['fecha' => ['nullable', 'date']]);
 
-            // 5. Recalcular el contrato activo del colaborador
-            $colaborador->refresh();
-            $siguienteContrato = $contratoVigencia->contratoActual($colaborador);
+        $fechaFinEfectiva = $request->input('fecha')
+            ?: $this->fechaFinVigente($this->ultimoContrato($colaborador));
 
-            if ($siguienteContrato) {
-                $ultimaProrrogaSiguiente = $siguienteContrato->prorrogas()
-                    ->where('tipo', 'prorroga')
-                    ->orderByDesc('fecha_nueva')
-                    ->orderByDesc('id')
-                    ->first();
+        return $this->descargarPdf('prorroga-contrato', $colaborador, [
+            'nuevaFechaFinalizacion' => $this->fechaLarga($fechaFinEfectiva) ?? '—',
+            'fechaEmision' => $this->fechaLarga(now()),
+        ]);
+    }
 
-                $colaborador->update([
-                    'fecha_ingreso_empresa' => $siguienteContrato->fecha_inicio,
-                    'fecha_retiro_empresa' => $ultimaProrrogaSiguiente?->fecha_nueva ?? $siguienteContrato->fecha_fin,
-                    'tipo_contrato' => $siguienteContrato->tipo_contrato,
-                    'tipo_contrato_otro' => $siguienteContrato->tipo_contrato_otro,
-                ]);
-            } else {
-                // Ya no quedan contratos: limpiar datos y eliminar prórrogas huérfanas
-                $colaborador->prorrogas()->delete();
+    public function exportarCertificadoLaboralPdf(Colaborador $colaborador): HttpResponse
+    {
+        $this->authorize('viewContract', $colaborador);
 
-                $colaborador->update([
-                    'fecha_ingreso_empresa' => null,
-                    'fecha_retiro_empresa' => null,
-                    'tipo_contrato' => null,
-                    'tipo_contrato_otro' => null,
-                ]);
-            }
-        });
+        return $this->descargarPdf('certificado-laboral', $colaborador, $this->datosCertificado($colaborador, now()));
+    }
 
-        foreach ($rutasDocumentos as $ruta) {
-            if (Storage::disk('public')->exists($ruta)) {
-                Storage::disk('public')->delete($ruta);
-            }
+    /** Igual que el certificado simple, más las funciones de cada cargo ocupado. */
+    public function exportarCertificadoLaboralConFuncionesPdf(Colaborador $colaborador): HttpResponse
+    {
+        $this->authorize('viewContract', $colaborador);
+
+        $hoy = now();
+
+        $cargos = $colaborador->cargos()
+            ->reorder()
+            ->orderBy('fecha_inicio')
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($c) => [
+                ...$c->only(['cargo', 'area', 'perfil', 'estado']),
+                'fecha_inicio' => $this->fechaLarga($c->fecha_inicio),
+                'fecha_fin' => $this->fechaLarga($this->fechaFinalParaDescarga($c->fecha_fin, $hoy)),
+            ]);
+
+        return $this->descargarPdf('certificado-laboral-con-funciones', $colaborador, [
+            ...$this->datosCertificado($colaborador, $hoy),
+            'cargos' => $cargos,
+        ]);
+    }
+
+    /** Fecha inicio del primer contrato y fecha fin vigente del último. */
+    private function datosCertificado(Colaborador $colaborador, Carbon $hoy): array
+    {
+        $primerContrato = $colaborador->contratos()->orderBy('fecha_inicio')->orderBy('id')->first();
+        $fechaFinRaw = $this->fechaFinVigente($this->ultimoContrato($colaborador));
+        $hoyEs = $hoy->copy()->locale('es');
+
+        return [
+            'fechaInicio' => $this->fechaLarga($primerContrato?->fecha_inicio) ?? '—',
+            'fechaFin' => $this->fechaLarga($this->fechaFinalParaDescarga($fechaFinRaw, $hoy)) ?? '—',
+            'fechaEmision' => $this->fechaLarga($hoy),
+            'diaFirma' => $hoyEs->day,
+            'mesFirma' => $hoyEs->isoFormat('MMMM'),
+            'anioFirma' => $hoyEs->year,
+        ];
+    }
+
+    /** La vista y el nombre del archivo comparten el mismo prefijo. */
+    private function descargarPdf(string $tipo, Colaborador $colaborador, array $datos): HttpResponse
+    {
+        return Pdf::loadView("gente.{$tipo}-pdf", ['colaborador' => $colaborador, ...$datos])
+            ->setPaper('a4', 'portrait')
+            ->download("{$tipo}-".str($colaborador->nombre_completo)->slug().'.pdf');
+    }
+
+    /** Nunca devuelve una fecha posterior a la fecha de descarga. */
+    private function fechaFinalParaDescarga(
+        CarbonInterface|string|null $fechaFinal,
+        Carbon $fechaDescarga,
+    ): ?Carbon {
+        return $fechaFinal === null
+            ? null
+            : Carbon::parse($fechaFinal)->startOfDay()->min($fechaDescarga->copy()->startOfDay());
+    }
+
+    /* ───────────────────────────── Auxiliares ────────────────────────── */
+
+    /** Bloquea la escritura si hay finalización confirmada o el colaborador está inactivo. */
+    private function asegurarEditable(Colaborador $colaborador): void
+    {
+        abort_if($colaborador->tieneFinalizacionConfirmada(), 403, 'El contrato ya fue finalizado y no se puede modificar.');
+        abort_if(! $colaborador->is_active, 403, 'El colaborador está inactivo y no se puede modificar. Actívelo primero.');
+    }
+
+    private function asegurarPertenece(Colaborador $colaborador, Model $registro): void
+    {
+        abort_if((int) $registro->colaborador_id !== (int) $colaborador->id, 403);
+
+        $contratoId = match (true) {
+            $registro instanceof ContratoProrroga,
+            $registro instanceof ColaboradorDocumento,
+            $registro instanceof Preaviso => $registro->contrato_id,
+            default => null,
+        };
+
+        abort_if(
+            $contratoId && ! $colaborador->contratos()->whereKey($contratoId)->exists(),
+            403,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private function registrarCorreccionHistorial(
+        Colaborador $colaborador,
+        ?ColaboradorContrato $contrato,
+        string $accion,
+        array $datos = [],
+    ): void {
+        $usuario = request()->user();
+        if (! $contrato || $contrato->estado === 'activo' || ! $usuario?->hasRole(Role::Administrador->value)) {
+            return;
         }
 
-        return back()->with('status', 'Contrato y sus prórrogas eliminados correctamente de la base de datos.');
+        Log::notice('Corrección administrativa del historial contractual', [
+            'usuario_id' => $usuario->id,
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'accion' => $accion,
+            'datos' => $datos,
+        ]);
+    }
+
+    private function ultimoContrato(Colaborador $colaborador): ?ColaboradorContrato
+    {
+        return $colaborador->contratos()->orderByDesc('fecha_inicio')->orderByDesc('id')->first();
+    }
+
+    private function ultimaProrroga(?Relation $prorrogas): ?ContratoProrroga
+    {
+        return $prorrogas?->where('tipo', 'prorroga')->orderByDesc('fecha_nueva')->orderByDesc('id')->first();
+    }
+
+    private function primeraProrroga(Relation $prorrogas): ?ContratoProrroga
+    {
+        return $prorrogas->where('tipo', 'prorroga')->orderBy('fecha_anterior')->orderBy('id')->first();
+    }
+
+    private function inicioProrroga(?ContratoProrroga $prorroga): ?CarbonInterface
+    {
+        return $prorroga?->fechaInicioEfectiva()
+            ?? ($prorroga?->fecha_anterior ? Carbon::parse($prorroga->fecha_anterior)->addDay() : null);
+    }
+
+    /** Última prórroga del contrato o, si no tiene, su fecha_fin. */
+    private function fechaFinVigente(?ColaboradorContrato $contrato)
+    {
+        return $this->ultimaProrroga($contrato?->prorrogas())?->fecha_nueva ?? $contrato?->fecha_fin;
+    }
+
+    private function formatFecha($valor): ?string
+    {
+        return $valor instanceof CarbonInterface
+            ? $valor->format('Y-m-d')
+            : ($valor ? (string) $valor : null);
+    }
+
+    /** Ejemplo: "31 de diciembre de 2025". */
+    private function fechaLarga($fecha): ?string
+    {
+        return $fecha ? Carbon::parse($fecha)->locale('es')->isoFormat('D [de] MMMM [de] YYYY') : null;
+    }
+
+    private function nombreArchivo(?string $path): ?string
+    {
+        return $path ? basename($path) : null;
+    }
+
+    private function eliminarArchivo(?string $path): void
+    {
+        if ($path && Storage::disk('private')->exists($path)) {
+            if (! Storage::disk('private')->delete($path)) {
+                throw new \RuntimeException('No fue posible eliminar el archivo contractual.');
+            }
+        }
     }
 }

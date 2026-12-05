@@ -34,12 +34,16 @@ type HistorialContrato = {
     fecha_inicio: string | null;
     fecha_fin: string | null;
     estado: string;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 };
 
 interface WizardPageProps {
     colaborador: ColaboradorRecord | null;
     currentStep: number;
     esReingreso?: boolean;
+    fechaFinalizacionAnterior?: string | null;
+    estadoSolicitado?: boolean;
     catalogos: WizardCatalogos;
     historialCargos?: HistorialCargo[];
     historialContratos?: HistorialContrato[];
@@ -50,6 +54,8 @@ export default function ColaboradorWizard({
     colaborador,
     currentStep,
     esReingreso = false,
+    fechaFinalizacionAnterior,
+    estadoSolicitado,
     catalogos,
     historialCargos = [],
     historialContratos = [],
@@ -145,6 +151,8 @@ export default function ColaboradorWizard({
                         redirectTo={redirectTo}
                         historialContratos={historialContratos}
                         esReingreso={esReingreso}
+                        fechaFinalizacionAnterior={fechaFinalizacionAnterior}
+                        estadoSolicitado={estadoSolicitado}
                     />
                 )}
                 {visibleStep === 4 && colaborador && <Paso4Archivos colaborador={colaborador} onBack={() => setVisibleStep(3)} />}

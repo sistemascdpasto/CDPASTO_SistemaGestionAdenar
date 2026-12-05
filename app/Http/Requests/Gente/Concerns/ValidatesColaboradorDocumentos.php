@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Gente\Concerns;
 
+use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\Log;
 
@@ -12,7 +13,7 @@ trait ValidatesColaboradorDocumentos
      * imágenes. Se comparte con StoreLlamadoAtencionRequest para que todos
      * los documentos del colaborador acepten exactamente lo mismo.
      */
-    public const MIMES = 'pdf,doc,docx,jpg,jpeg,png';
+    public const MIMES = ColaboradorDocumentoCampos::MIMES;
 
     /**
      * Reglas repetidas para un grupo de campos de documentos multi-archivo

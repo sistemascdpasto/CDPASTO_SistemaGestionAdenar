@@ -2,12 +2,13 @@
 
 namespace App\Http\Requests\Gente;
 
-use App\Http\Requests\Gente\Concerns\ValidatesCargoHistorial;
 use App\Http\Requests\Gente\Concerns\ValidatesCargoArea;
+use App\Http\Requests\Gente\Concerns\ValidatesCargoHistorial;
 use App\Http\Requests\Gente\Concerns\ValidatesColaboradorDocumentos;
 use App\Http\Requests\Seguridad\Concerns\ValidatesFutureDates;
 use App\Models\Gente\OpcionCatalogo;
 use App\Models\Seguridad\Colaborador;
+use App\Support\Gente\ColaboradorPaso3Policy;
 use App\Support\Seguridad\ColaboradorDocumentoCampos;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,205 +16,488 @@ use Illuminate\Validation\Rule;
 
 class UpdateColaboradorPaso3Request extends FormRequest
 {
+    use ValidatesCargoArea;
+    use ValidatesCargoHistorial;
     use ValidatesColaboradorDocumentos;
     use ValidatesFutureDates;
-    use ValidatesCargoHistorial;
-    use ValidatesCargoArea;
 
     public function authorize(): bool
     {
         return true;
     }
 
+    /* -----------------------------------------------------------------
+     |  Preparación de datos
+     | -----------------------------------------------------------------
+     */
+
     protected function prepareForValidation(): void
     {
-        foreach (['area', 'nuevo_area'] as $field) {
-            if (is_string($this->input($field))) {
-                $this->merge([$field => OpcionCatalogo::normalizarArea($this->input($field))]);
-            }
-        }
+        $this->normalizarCamposDeArea();
+        $this->normalizarAreasDeCargosEditados();
+    }
 
-        if (is_string($this->input('cargos_editados'))) {
-            $cargosEditados = json_decode($this->input('cargos_editados'), true);
-
-            if (is_array($cargosEditados)) {
-                foreach ($cargosEditados as &$cargo) {
-                    if (is_array($cargo) && is_string($cargo['area'] ?? null)) {
-                        $cargo['area'] = OpcionCatalogo::normalizarArea($cargo['area']);
-                    }
-                }
-
-                $this->merge(['cargos_editados' => json_encode($cargosEditados)]);
+    private function normalizarCamposDeArea(): void
+    {
+        foreach (['area', 'nuevo_area'] as $campo) {
+            if (is_string($this->input($campo))) {
+                $this->merge([$campo => OpcionCatalogo::normalizarArea($this->input($campo))]);
             }
         }
     }
+
+    private function normalizarAreasDeCargosEditados(): void
+    {
+        if (! is_string($this->input('cargos_editados'))) {
+            return;
+        }
+
+        $cargos = json_decode($this->input('cargos_editados'), true);
+
+        if (! is_array($cargos)) {
+            return;
+        }
+
+        $this->merge([
+            'cargos_editados' => json_encode(array_map($this->normalizarAreaDeCargo(...), $cargos)),
+        ]);
+    }
+
+    private function normalizarAreaDeCargo(mixed $cargo): mixed
+    {
+        if (is_array($cargo) && is_string($cargo['area'] ?? null)) {
+            $cargo['area'] = OpcionCatalogo::normalizarArea($cargo['area']);
+        }
+
+        return $cargo;
+    }
+
+    /* -----------------------------------------------------------------
+     |  Reglas
+     | -----------------------------------------------------------------
+     */
 
     /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
-        $colaborador = $this->route('colaborador');
+        return [
+            ...$this->reglasCargo(),
+            ...$this->reglasSena(),
+            ...$this->reglasVinculacion(),
+            ...$this->reglasNuevoContrato(),
+            ...$this->reglasEdicionYEstado(),
+            ...$this->reglasVacaciones(),
+            ...$this->documentoRules(ColaboradorDocumentoCampos::paso3()),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasCargo(): array
+    {
+        $requeridoSiHayCargoInicial = Rule::requiredIf(fn () => $this->necesitaCargoInicial());
 
         return [
-            'area'      => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('area'))],
+            'area' => ['nullable', $this->reglaAreaValida()],
             'area_otro' => ['nullable', 'string', 'max:100'],
-            'cargo' => [
-                'nullable',
-                Rule::requiredIf(fn () => $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial')),
-                'string',
-                'max:100',
-            ],
+            'cargo' => ['nullable', $requeridoSiHayCargoInicial, 'string', 'max:100'],
             'perfil_nombre' => ['nullable', 'string', 'max:150'],
             'perfil' => ['nullable', 'string'],
-            'guardar_historial_cargo' => ['nullable', Rule::in(['si', 'no'])],
             'registrar_cargo_inicial' => ['nullable', 'boolean'],
-            'forzar_nuevo_cargo'      => ['nullable', 'boolean'],
-            'cargo_fecha_inicio' => [
-                'nullable',
-                Rule::requiredIf(fn () => $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial')),
-                'date',
-            ],
+            'forzar_nuevo_cargo' => ['nullable', 'boolean'],
+            'cargo_fecha_inicio' => ['nullable', $requeridoSiHayCargoInicial, 'date'],
+        ];
+    }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasSena(): array
+    {
+        return [
             'sena_especialidad' => ['nullable', 'string', 'max:150'],
             'sena_numero_grupo' => ['nullable', 'integer'],
             'sena_institucion' => ['nullable', 'string', 'max:150'],
             'sena_nit' => ['nullable', 'string', 'max:30'],
             'sena_centro_formacion' => ['nullable', 'string', 'max:150'],
+        ];
+    }
 
-            'centro'         => ['nullable', 'string', 'max:100'],
-            'centro_otro'    => ['nullable', 'string', 'max:100'],
-            'centro_trabajo'      => ['nullable', 'string', 'max:100'],
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasVinculacion(): array
+    {
+        return [
+            'centro' => ['nullable', 'string', 'max:100'],
+            'centro_otro' => ['nullable', 'string', 'max:100'],
+            'centro_trabajo' => ['nullable', 'string', 'max:100'],
             'centro_trabajo_otro' => ['nullable', 'string', 'max:100'],
             'fecha_ingreso_empresa' => ['nullable', 'date'],
             'fecha_retiro_empresa' => ['nullable', 'date'],
+            'fecha_finalizacion' => [
+                'nullable',
+                Rule::requiredIf(fn () => $this->finalizaContrato()),
+                'date',
+            ],
             'motivo_retiro' => ['nullable', Rule::in(config('gente.colaboradores.motivos_retiro'))],
             'motivo_retiro_observaciones' => ['nullable', 'string', 'max:2000'],
             'tipo_contrato' => ['nullable', 'string', 'max:100'],
             'tipo_contrato_otro' => ['nullable', 'string', 'max:100'],
-            'es_nuevo_contrato' => ['nullable', 'boolean', Rule::requiredIf(fn () => $this->cambiaEstado())],
-            'nuevo_tipo_contrato' => [
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasNuevoContrato(): array
+    {
+        $requeridoSiHayContratoYCargo = Rule::requiredIf(fn () => $this->requiereContratoYCargo());
+
+        return [
+            'es_nuevo_contrato' => [
                 'nullable',
-                Rule::requiredIf(fn () => $this->cambiaEstado() || $this->route('colaborador')?->esReingreso()),
-                'string',
-                'max:100',
+                'boolean',
+                Rule::requiredIf(fn () => $this->reactivaColaborador()),
             ],
+            'nuevo_tipo_contrato' => ['nullable', $requeridoSiHayContratoYCargo, 'string', 'max:100'],
             'nuevo_tipo_contrato_otro' => [
                 'nullable',
                 Rule::requiredIf(fn () => $this->input('nuevo_tipo_contrato') === 'Otro'),
                 'string',
                 'max:100',
             ],
-            'nuevo_cargo' => ['nullable', Rule::requiredIf(fn () => $this->cambiaEstado()), 'string', 'max:100'],
-            'nuevo_area'      => ['nullable', Rule::in(OpcionCatalogo::opcionesDe('area'))],
+            'nuevo_cargo' => ['nullable', $requeridoSiHayContratoYCargo, 'string', 'max:100'],
+            'nuevo_area' => ['nullable', $this->reglaAreaValida()],
             'nuevo_area_otro' => ['nullable', 'string', 'max:100'],
             'nuevo_fecha_inicio' => [
                 'nullable',
-                'required_if:es_nuevo_contrato,1',
-                Rule::requiredIf(fn () => $this->cambiaEstado() || $this->route('colaborador')?->esReingreso()),
+                Rule::requiredIf(fn () => $this->boolean('es_nuevo_contrato') || $this->requiereContratoYCargo()),
                 'date',
             ],
-            'nuevo_fecha_fin' => ['nullable', Rule::requiredIf(fn () => $this->cambiaEstado()), 'date', 'after_or_equal:nuevo_fecha_inicio'],
-            'contratos_editados' => ['nullable', 'json'],
-            'cargos_editados' => ['nullable', 'json'],
-            'is_active' => ['nullable', 'boolean'],
-
-            'codigo_qr_skap' => ['nullable', 'string', 'max:100'],
-
-            'vacaciones_aplica' => ['nullable', Rule::in(['no_aplica', 'aplica'])],
-            'vacaciones_fecha_desde' => ['nullable', 'date', $this->futureUnlessUnchanged($colaborador, 'vacaciones_fecha_desde')],
-            'vacaciones_fecha_hasta' => ['nullable', 'date', 'after_or_equal:vacaciones_fecha_desde', $this->futureUnlessUnchanged($colaborador, 'vacaciones_fecha_hasta')],
-            'vacaciones_pagadas_fecha_desde' => ['nullable', 'date', $this->futureUnlessUnchanged($colaborador, 'vacaciones_pagadas_fecha_desde')],
-            'vacaciones_pagadas_fecha_hasta' => ['nullable', 'date', 'after_or_equal:vacaciones_pagadas_fecha_desde', $this->futureUnlessUnchanged($colaborador, 'vacaciones_pagadas_fecha_hasta')],
-
-            ...$this->documentoRules(ColaboradorDocumentoCampos::paso3()),
+            'nuevo_fecha_fin' => ['nullable', 'date', 'after_or_equal:nuevo_fecha_inicio'],
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasEdicionYEstado(): array
+    {
+        return [
+            'contratos_editados' => ['nullable', 'json'],
+            'cargos_editados' => ['nullable', 'json'],
+            'is_active' => ['nullable', 'boolean'],
+            'codigo_qr_skap' => ['nullable', 'string', 'max:100'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasVacaciones(): array
+    {
+        return [
+            'vacaciones_aplica' => ['nullable', Rule::in(['no_aplica', 'aplica'])],
+            ...$this->reglasRangoVacaciones('vacaciones'),
+            ...$this->reglasRangoVacaciones('vacaciones_pagadas'),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reglasRangoVacaciones(string $prefijo): array
+    {
+        $colaborador = $this->route('colaborador');
+        $desde = "{$prefijo}_fecha_desde";
+        $hasta = "{$prefijo}_fecha_hasta";
+
+        return [
+            $desde => ['nullable', 'date', $this->futureUnlessUnchanged($colaborador, $desde)],
+            $hasta => ['nullable', 'date', "after_or_equal:{$desde}", $this->futureUnlessUnchanged($colaborador, $hasta)],
+        ];
+    }
+
+    private function reglaAreaValida(): mixed
+    {
+        return Rule::in(OpcionCatalogo::opcionesDe('area'));
+    }
+
+    /* -----------------------------------------------------------------
+     |  Validaciones posteriores
+     | -----------------------------------------------------------------
+     */
+
     public function withValidator(Validator $validator): void
     {
-        $validator->after(fn () => $this->logArchivosDocumentoRechazados($validator, ColaboradorDocumentoCampos::paso3()));
-
-        $validator->after(function (Validator $v) {
-            $necesitaFecha = $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial');
-            if ($necesitaFecha && empty($this->input('cargo_fecha_inicio'))) {
-                $v->errors()->add(
-                    'cargo_fecha_inicio',
-                    'No puedes dejar este campo sin fecha. La fecha de inicio del cargo es obligatoria.',
-                );
-            }
-        });
-
-        $validator->after(fn (Validator $v) => $this->validarFechaInicioCargo(
-            $v,
-            $this->cambiaEstado() || $this->boolean('registrar_cargo_inicial'),
-        ));
-
+        $validator->after(fn (Validator $v) => $this->logArchivosDocumentoRechazados($v, ColaboradorDocumentoCampos::paso3()));
+        $validator->after(fn (Validator $v) => $this->validarTipoContratoParaFechas($v));
+        $validator->after(fn (Validator $v) => $this->validarFechaCargoObligatoria($v));
+        $validator->after(fn (Validator $v) => $this->validarFechaInicioCargo($v, $this->necesitaCargoInicial()));
         $validator->after(fn (Validator $v) => $this->validarRelacionesCargoArea($v));
+        $validator->after(fn (Validator $v) => $this->validarFechasContrato($v));
     }
+
+    private function validarTipoContratoParaFechas(Validator $validator): void
+    {
+        $colaborador = $this->colaborador();
+
+        if (! $colaborador || $colaborador->contratos()->exists() || $this->boolean('es_nuevo_contrato')) {
+            return;
+        }
+
+        $enviaFechas = $this->filled('fecha_ingreso_empresa') || $this->filled('fecha_retiro_empresa');
+
+        $this->errorSi(
+            $validator,
+            $enviaFechas && blank($this->input('tipo_contrato', $colaborador->tipo_contrato)),
+            'tipo_contrato',
+            'Selecciona el tipo de contrato para guardar las fechas.',
+        );
+    }
+
+    private function validarFechaCargoObligatoria(Validator $validator): void
+    {
+        $this->errorSi(
+            $validator,
+            $this->necesitaCargoInicial() && empty($this->input('cargo_fecha_inicio')),
+            'cargo_fecha_inicio',
+            'No puedes dejar este campo sin fecha. La fecha de inicio del cargo es obligatoria.',
+        );
+    }
+
+    /* -----------------------------------------------------------------
+     |  Cargo y área
+     | -----------------------------------------------------------------
+     */
 
     private function validarRelacionesCargoArea(Validator $validator): void
     {
-        $colaborador = $this->route('colaborador');
-        if (! $colaborador instanceof Colaborador) {
+        $colaborador = $this->colaborador();
+
+        if (! $colaborador || $this->finalizaContrato()) {
             return;
         }
 
-        $creaContrato = $this->boolean('es_nuevo_contrato') || $this->cambiaEstado() || $colaborador->esReingreso();
-        if ($creaContrato) {
-            $this->validarCargoAreaAsignacion(
-                $validator,
-                $this->input('nuevo_cargo') ?: $this->input('cargo'),
-                $this->input('nuevo_area') ?: $this->input('area'),
-                $colaborador->cargo,
-                $colaborador->area,
-                'cargo',
-                true,
-            );
-        } else {
-            $this->validarCargoAreaAsignacion(
-                $validator,
-                $this->input('cargo'),
-                $this->input('area'),
-                $colaborador->cargo,
-                $colaborador->area,
-                'cargo',
-                $this->boolean('registrar_cargo_inicial'),
-            );
-        }
+        $this->validarCargoAreaPrincipal($validator, $colaborador);
+        $this->validarCargoAreaEditados($validator, $colaborador);
+    }
 
-        $cargosEditados = json_decode((string) $this->input('cargos_editados', '[]'), true);
-        if (! is_array($cargosEditados)) {
-            return;
-        }
+    private function validarCargoAreaPrincipal(Validator $validator, Colaborador $colaborador): void
+    {
+        $creaContrato = ColaboradorPaso3Policy::debeCrearContrato(
+            $colaborador,
+            $this->boolean('es_nuevo_contrato'),
+            $this->cambiaEstado(),
+            $this->estadoSolicitado($colaborador),
+        );
 
-        foreach ($cargosEditados as $cargoData) {
-            if (! is_array($cargoData)) {
+        $this->validarCargoAreaAsignacion(
+            $validator,
+            $creaContrato ? ($this->input('nuevo_cargo') ?: $this->input('cargo')) : $this->input('cargo'),
+            $creaContrato ? ($this->input('nuevo_area') ?: $this->input('area')) : $this->input('area'),
+            $colaborador->cargo,
+            $colaborador->area,
+            'cargo',
+            $creaContrato || $this->boolean('registrar_cargo_inicial'),
+        );
+    }
+
+    private function validarCargoAreaEditados(Validator $validator, Colaborador $colaborador): void
+    {
+        foreach ($this->listaJson('cargos_editados') as $datos) {
+            if (! is_array($datos)) {
                 continue;
             }
 
-            $cargoActual = $colaborador->cargos()->find($cargoData['id'] ?? null);
-            if (! $cargoActual) {
+            $cargo = $colaborador->cargos()->find($datos['id'] ?? null);
+
+            if (! $cargo) {
                 continue;
             }
 
             $this->validarCargoAreaAsignacion(
                 $validator,
-                $cargoData['cargo'] ?? $cargoActual->cargo,
-                $cargoData['area'] ?? $cargoActual->area,
-                $cargoActual->cargo,
-                $cargoActual->area,
+                $datos['cargo'] ?? $cargo->cargo,
+                $datos['area'] ?? $cargo->area,
+                $cargo->cargo,
+                $cargo->area,
                 'cargos_editados',
             );
         }
     }
 
-    private function cambiaEstado(): bool
+    /* -----------------------------------------------------------------
+     |  Fechas de contrato
+     | -----------------------------------------------------------------
+     */
+
+    private function validarFechasContrato(Validator $validator): void
+    {
+        $colaborador = $this->colaborador();
+
+        if (! $colaborador) {
+            return;
+        }
+
+        $this->validarRangoContratoPrincipal($validator, $colaborador);
+        $this->validarRangoContratosEditados($validator);
+
+        if (! $this->cambiaEstado()) {
+            return;
+        }
+
+        $this->estadoSolicitado($colaborador)
+            ? $this->validarReingreso($validator, $colaborador)
+            : $this->validarFinalizacion($validator, $colaborador);
+    }
+
+    private function validarRangoContratoPrincipal(Validator $validator, Colaborador $colaborador): void
+    {
+        $this->errorSi(
+            $validator,
+            $this->rangoInvertido(
+                $this->input('fecha_ingreso_empresa', $colaborador->fecha_ingreso_empresa?->toDateString()),
+                $this->input('fecha_retiro_empresa'),
+            ),
+            'fecha_retiro_empresa',
+            'La fecha fin no puede ser anterior a la fecha de inicio.',
+        );
+    }
+
+    private function validarRangoContratosEditados(Validator $validator): void
+    {
+        foreach ($this->listaJson('contratos_editados') as $contrato) {
+            $this->errorSi(
+                $validator,
+                is_array($contrato)
+                    && $this->rangoInvertido($contrato['fecha_inicio'] ?? null, $contrato['fecha_fin'] ?? null),
+                'contratos_editados',
+                'La fecha fin no puede ser anterior a la fecha de inicio.',
+            );
+        }
+    }
+
+    private function validarFinalizacion(Validator $validator, Colaborador $colaborador): void
+    {
+        $fechaReal = $this->input('fecha_finalizacion');
+        $contrato = $colaborador->contratos()->where('estado', 'activo')->orderByDesc('id')->first();
+
+        $this->errorSi(
+            $validator,
+            $fechaReal && $fechaReal > today()->toDateString(),
+            'fecha_finalizacion',
+            'La fecha real de finalización no puede ser futura.',
+        );
+
+        $this->errorSi(
+            $validator,
+            $fechaReal && $contrato?->fecha_inicio && $fechaReal < $contrato->fecha_inicio->toDateString(),
+            'fecha_finalizacion',
+            'La fecha real de finalización no puede ser anterior al inicio del contrato.',
+        );
+
+        $this->errorSi(
+            $validator,
+            $this->boolean('es_nuevo_contrato'),
+            'es_nuevo_contrato',
+            'Finalizar un contrato no crea otro contrato.',
+        );
+    }
+
+    private function validarReingreso(Validator $validator, Colaborador $colaborador): void
+    {
+        if (! $colaborador->tieneFinalizacionConfirmada()) {
+            $validator->errors()->add('is_active', 'Solo puede reingresar si existe un contrato previamente finalizado.');
+
+            return;
+        }
+
+        $inicioNuevo = $this->input('nuevo_fecha_inicio');
+        $finalizacionAnterior = $colaborador->prorrogas()
+            ->where('tipo', 'finalizacion')
+            ->orderByDesc('id')
+            ->first(['fecha_nueva'])
+            ?->fecha_nueva
+            ?->toDateString();
+
+        $this->errorSi(
+            $validator,
+            $inicioNuevo && $finalizacionAnterior && $inicioNuevo <= $finalizacionAnterior,
+            'nuevo_fecha_inicio',
+            'El nuevo contrato debe iniciar después de la fecha de finalización anterior.',
+        );
+    }
+
+    /* -----------------------------------------------------------------
+     |  Estado y utilidades
+     | -----------------------------------------------------------------
+     */
+
+    private function colaborador(): ?Colaborador
     {
         $colaborador = $this->route('colaborador');
 
-        return $colaborador instanceof Colaborador
+        return $colaborador instanceof Colaborador ? $colaborador : null;
+    }
+
+    private function cambiaEstado(): bool
+    {
+        $colaborador = $this->colaborador();
+
+        return $colaborador
             && $this->has('is_active')
-            && $this->boolean('is_active') !== (bool) $colaborador->is_active;
+            && ColaboradorPaso3Policy::cambiaEstado($colaborador, $this->boolean('is_active'));
+    }
+
+    private function estadoSolicitado(Colaborador $colaborador): bool
+    {
+        return $this->boolean('is_active', (bool) $colaborador->is_active);
+    }
+
+    private function finalizaContrato(): bool
+    {
+        return $this->cambiaEstado() && ! $this->boolean('is_active');
+    }
+
+    private function reactivaColaborador(): bool
+    {
+        return $this->cambiaEstado() && $this->boolean('is_active');
+    }
+
+    private function requiereContratoYCargo(): bool
+    {
+        return $this->boolean('es_nuevo_contrato') || $this->reactivaColaborador();
+    }
+
+    private function necesitaCargoInicial(): bool
+    {
+        return $this->requiereContratoYCargo() || $this->boolean('registrar_cargo_inicial');
+    }
+
+    private function rangoInvertido(mixed $inicio, mixed $fin): bool
+    {
+        return ! empty($inicio) && ! empty($fin) && $fin < $inicio;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function listaJson(string $campo): array
+    {
+        $lista = json_decode((string) $this->input($campo, '[]'), true);
+
+        return is_array($lista) ? $lista : [];
+    }
+
+    private function errorSi(Validator $validator, bool $condicion, string $campo, string $mensaje): void
+    {
+        if ($condicion) {
+            $validator->errors()->add($campo, $mensaje);
+        }
     }
 }

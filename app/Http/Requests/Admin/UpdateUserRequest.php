@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Support\ModuleAccessRegistry;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -44,6 +45,19 @@ class UpdateUserRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            $user = $this->route('user');
+            if (
+                $user instanceof User
+                && $this->has('is_active')
+                && $user->colaborador()->exists()
+                && $this->boolean('is_active') !== (bool) $user->is_active
+            ) {
+                $validator->errors()->add(
+                    'is_active',
+                    'El estado laboral debe cambiarse desde el flujo de contratos del colaborador.',
+                );
+            }
+
             foreach ((array) $this->input('submodulos', []) as $moduleSlug => $keys) {
                 foreach ((array) $keys as $key) {
                     if (! ModuleAccessRegistry::exists((string) $moduleSlug, (string) $key)) {

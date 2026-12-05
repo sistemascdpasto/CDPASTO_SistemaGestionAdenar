@@ -17,7 +17,10 @@ class UpdateContratoProrrogaRequest extends FormRequest
 
         return $colaborador instanceof Colaborador
             && $prorroga instanceof ContratoProrroga
-            && $prorroga->colaborador_id === $colaborador->id;
+            && (int) $prorroga->colaborador_id === (int) $colaborador->id
+            && (! $prorroga->contrato_id
+                || $colaborador->contratos()->whereKey($prorroga->contrato_id)->exists())
+            && $this->user()?->can('updateContract', [$colaborador, $prorroga->contrato]) === true;
     }
 
     /**
@@ -63,6 +66,10 @@ class UpdateContratoProrrogaRequest extends FormRequest
 
                 if ($fechaInicio && $fechaFin && $fechaFin->lessThan($fechaInicio)) {
                     $validator->errors()->add('fecha_nueva', 'La fecha nueva debe ser igual o posterior al inicio de la prórroga.');
+                }
+
+                if ($fechaAnterior && $fechaFin && $fechaFin->lessThanOrEqualTo($fechaAnterior)) {
+                    $validator->errors()->add('fecha_nueva', 'La prórroga debe ampliar la fecha vigente del contrato.');
                 }
 
                 $this->validarInicioAnual($validator, $fechaInicio, $fechaFin);

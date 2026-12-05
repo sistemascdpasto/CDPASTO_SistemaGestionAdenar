@@ -3,6 +3,8 @@
 namespace Tests\Feature\Gente;
 
 use App\Models\Gente\Cargo;
+use App\Models\Gente\ColaboradorContrato;
+use App\Models\Gente\ColaboradorContratoAuditoria;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\Entrenamiento;
@@ -10,7 +12,9 @@ use App\Services\Gente\ContratoVigenciaService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -40,22 +44,62 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ]);
     }
 
-    public function test_it_accepts_any_contract_end_date_when_extending_a_contract(): void
+    private function crearContrato(Colaborador $colaborador, array $attributes = []): ColaboradorContrato
+    {
+        return $colaborador->contratos()->create(array_merge([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'estado' => 'activo',
+        ], $attributes));
+    }
+
+    public function test_a_prorroga_cannot_reduce_the_current_contract_vigency(): void
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
         $colaborador->update(['fecha_retiro_empresa' => '2026-12-31']);
 
         $this->actingAs($user)->patch(
             route('gente.colaboradores.prorrogar-contrato', $colaborador),
             ['fecha_retiro_empresa' => '2023-04-06'],
-        )->assertRedirect();
+        )->assertSessionHasErrors(['fecha_retiro_empresa']);
 
-        $this->assertSame('2023-04-06', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
-        $this->assertSame('2023-04-06', $colaborador->prorrogas()->firstOrFail()->fecha_nueva->toDateString());
+        $this->assertSame('2026-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
+        $this->assertSame(0, $colaborador->prorrogas()->count());
     }
 
-    public function test_it_clears_current_contract_data_without_deleting_the_colaborador_or_history(): void
+    public function test_it_rejects_a_prorroga_when_no_persisted_contract_exists(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->update([
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2026-12-31',
+        ]);
+
+        $this->actingAs($user)->patch(
+            route('gente.colaboradores.prorrogar-contrato', $colaborador),
+            [
+                'fecha_inicio_prorroga' => '2027-01-01',
+                'fecha_retiro_empresa' => '2027-12-31',
+            ],
+        )->assertSessionHasErrors('contrato_id');
+
+        $this->assertSame(0, $colaborador->prorrogas()->count());
+    }
+
+    public function test_prorroga_contract_id_is_not_nullable_in_the_database(): void
+    {
+        $columns = collect(DB::select("PRAGMA table_info('contrato_prorrogas')"));
+        $contratoId = $columns->firstWhere('name', 'contrato_id');
+
+        $this->assertNotNull($contratoId);
+        $this->assertSame(1, (int) $contratoId->notnull);
+    }
+
+    public function test_it_removes_the_current_contract_and_its_extensions_without_deleting_the_colaborador(): void
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
@@ -67,8 +111,10 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_retiro_empresa' => '2026-12-31',
             'centro' => 'SUR',
         ]);
+        $contrato = $this->crearContrato($colaborador);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-12-31',
             'fecha_nueva' => '2027-12-31',
@@ -93,7 +139,9 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertNull($colaboradorActualizado->tipo_contrato);
         $this->assertNull($colaboradorActualizado->tipo_contrato_otro);
         $this->assertSame('SUR', $colaboradorActualizado->centro);
-        $this->assertSame(1, $colaboradorActualizado->prorrogas()->count());
+        $this->assertDatabaseMissing('colaborador_contratos', ['id' => $contrato->id]);
+        $this->assertDatabaseMissing('contrato_prorrogas', ['contrato_id' => $contrato->id]);
+        $this->assertSame(0, $colaboradorActualizado->prorrogas()->count());
     }
 
     public function test_it_deletes_only_the_selected_contract_extension_and_its_document(): void
@@ -105,12 +153,14 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_retiro_empresa' => '2027-12-31',
             'is_active' => true,
         ]);
-        Storage::fake('public');
+        $contrato = $this->crearContrato($colaborador, ['fecha_fin' => '2027-12-31']);
+        Storage::fake('private');
         $documentoPath = 'colaboradores/prorrogas/soporte.pdf';
-        Storage::disk('public')->put($documentoPath, 'contenido');
+        Storage::disk('private')->put($documentoPath, 'contenido');
 
         $prorroga = ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-12-31',
             'fecha_inicio' => '2027-01-01',
@@ -121,21 +171,23 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ]);
         $otroRegistro = ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2027-12-31',
             'fecha_nueva' => '2027-12-31',
-            'tipo' => 'finalizacion',
+            'tipo' => 'prorroga',
         ]);
 
         $this->actingAs($user)
             ->delete(route('gente.contratos.prorrogas.destroy', [$colaborador, $prorroga]))
             ->assertRedirect();
 
-        $this->assertModelMissing($prorroga);
+        $this->assertSoftDeleted('contrato_prorrogas', ['id' => $prorroga->id]);
+        $this->assertSoftDeleted('preavisos', ['prorroga_id' => $prorroga->id]);
         $this->assertModelExists($otroRegistro);
         $this->assertSame('2027-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
         $this->assertTrue($colaborador->fresh()->is_active);
-        Storage::disk('public')->assertMissing($documentoPath);
+        Storage::disk('private')->assertExists($documentoPath);
     }
 
     public function test_it_deletes_previous_employment_history_without_changing_current_contract_data(): void
@@ -175,8 +227,10 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_retiro_empresa' => '2026-12-31',
             'is_active' => false,
         ]);
+        $contrato = $this->crearContrato($colaborador, ['estado' => 'finalizado']);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-12-31',
             'fecha_nueva' => '2026-12-31',
@@ -194,6 +248,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
+        $this->crearContrato($colaborador);
         $colaborador->update(['fecha_retiro_empresa' => '2026-12-31']);
 
         $this->actingAs($user)->patch(
@@ -219,10 +274,144 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertSame(1, $colaborador->prorrogas()->count());
     }
 
+    public function test_updating_and_deleting_the_latest_extension_recalculates_the_current_end_date(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, ['fecha_fin' => '2026-12-31']);
+        $colaborador->update(['fecha_retiro_empresa' => '2026-12-31']);
+        $prorroga = app(ContratoVigenciaService::class)->agregarProrroga($colaborador, [
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_inicio' => '2027-01-01',
+            'fecha_nueva' => '2027-12-31',
+            'tipo' => 'prorroga',
+        ], $contrato);
+
+        $this->assertSame('2027-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
+
+        $this->actingAs($user)->patch(
+            route('gente.contratos.prorrogas.update', [$colaborador, $prorroga]),
+            [
+                'tipo' => 'prorroga',
+                'fecha_anterior' => '2026-12-31',
+                'fecha_inicio' => '2027-01-01',
+                'fecha_nueva' => '2028-12-31',
+            ],
+        )->assertRedirect();
+
+        $this->assertSame('2028-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
+
+        $this->actingAs($user)
+            ->delete(route('gente.contratos.prorrogas.destroy', [$colaborador, $prorroga]))
+            ->assertRedirect();
+
+        $this->assertSame('2026-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
+    }
+
+    public function test_contract_finalization_rejects_a_future_date(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+
+        $this->actingAs($user)->patch(
+            route('gente.colaboradores.prorrogar-contrato', $colaborador),
+            [
+                'fecha_retiro_empresa' => now()->addDay()->toDateString(),
+                'tipo' => 'finalizacion',
+            ],
+        )->assertSessionHasErrors(['fecha_retiro_empresa']);
+
+        try {
+            app(ContratoVigenciaService::class)->finalizarContrato(
+                $colaborador,
+                $contrato,
+                now()->addDay(),
+                null,
+                $user->id,
+            );
+            $this->fail('No debe permitir finalizar un contrato con una fecha futura.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                'La fecha real de finalización no puede ser futura.',
+                $exception->errors()['fecha_finalizacion'][0],
+            );
+        }
+
+        $this->assertSame('activo', $contrato->fresh()->estado);
+        $this->assertTrue($colaborador->fresh()->is_active);
+        $this->assertDatabaseCount('contrato_prorrogas', 0);
+    }
+
+    public function test_updating_a_prorroga_must_extend_its_previous_vigency(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, ['fecha_fin' => '2026-12-31']);
+        $prorroga = ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_nueva' => '2027-01-31',
+            'tipo' => 'prorroga',
+        ]);
+
+        $this->actingAs($user)->patch(
+            route('gente.contratos.prorrogas.update', [$colaborador, $prorroga]),
+            [
+                'tipo' => 'prorroga',
+                'fecha_anterior' => '2026-12-31',
+                'fecha_nueva' => '2026-12-31',
+            ],
+        )->assertSessionHasErrors(['fecha_nueva']);
+
+        $this->assertSame('2027-01-31', $prorroga->fresh()->fecha_nueva->toDateString());
+    }
+
+    public function test_creating_a_new_current_contract_keeps_only_one_active_and_syncs_copied_dates(): void
+    {
+        $colaborador = $this->colaboradorCompleto();
+        $service = app(ContratoVigenciaService::class);
+        $primero = $service->crearContratoActual($colaborador, [
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+        ]);
+
+        try {
+            $service->crearContratoActual($colaborador, [
+                'tipo_contrato' => 'Indefinido',
+                'fecha_inicio' => '2026-01-01',
+                'fecha_fin' => null,
+            ]);
+            $this->fail('No debe crearse un segundo contrato activo.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('nuevo_fecha_inicio', $exception->errors());
+        }
+
+        $usuario = User::factory()->create();
+        $service->finalizarContrato($colaborador, $primero, '2025-12-31', registradoPor: $usuario->id);
+        $segundo = $service->crearContratoActual($colaborador, [
+            'tipo_contrato' => 'Indefinido',
+            'fecha_inicio' => '2026-01-01',
+            'fecha_fin' => null,
+        ]);
+
+        $this->assertSame('finalizado', $primero->fresh()->estado);
+        $this->assertSame('2025-12-31', $primero->fresh()->fecha_finalizacion->toDateString());
+        $this->assertSame(1, $colaborador->contratos()->where('estado', 'activo')->count());
+        $this->assertSame('2026-01-01', $colaborador->fresh()->fecha_ingreso_empresa->toDateString());
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
+        $this->assertSame($segundo->id, $service->contratoActual($colaborador->fresh())?->id);
+    }
+
     public function test_fourth_and_later_extensions_must_cover_one_full_year(): void
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, ['fecha_fin' => '2027-03-31']);
         $colaborador->update(['fecha_retiro_empresa' => '2027-03-31']);
 
         foreach ([
@@ -232,6 +421,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ] as [$anterior, $inicio, $fin]) {
             ContratoProrroga::create([
                 'colaborador_id' => $colaborador->id,
+                'contrato_id' => $contrato->id,
                 'registrado_por' => $user->id,
                 'fecha_anterior' => $anterior,
                 'fecha_inicio' => $inicio,
@@ -403,7 +593,6 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_fin' => '2025-12-31',
             'estado' => 'activo',
         ]);
-
         foreach ([
             ['2025-12-31', '2026-01-01', '2026-06-30'],
             ['2026-06-30', '2026-07-01', '2026-12-31'],
@@ -420,7 +609,15 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             ]);
         }
 
+        app(ContratoVigenciaService::class)->finalizarContrato(
+            $colaborador,
+            $contratoAprendiz,
+            '2028-03-31',
+            registradoPor: $user->id,
+        );
+
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'is_active' => true,
             'tipo_contrato' => 'Término fijo',
             'fecha_ingreso_empresa' => '2025-01-01',
             'fecha_retiro_empresa' => '2028-03-31',
@@ -430,6 +627,9 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'nuevo_area' => 'OPERATIVA',
             'nuevo_fecha_inicio' => '2028-04-01',
             'nuevo_fecha_fin' => '2028-04-30',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'OPERATIVA',
+            'cargo_fecha_inicio' => '2028-04-01',
             'contratos_editados' => '[]',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -513,7 +713,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_it_stores_contract_documents_and_rejects_an_empty_upload(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
         $contrato = $colaborador->contratos()->create([
@@ -532,7 +732,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $registro = $colaborador->documentos()->where('campo', 'documento_contrato')->firstOrFail();
         $this->assertSame($contrato->id, $registro->contrato_id);
         $this->assertSame('2026-01-01', $registro->fecha_documento->toDateString());
-        Storage::disk('public')->assertExists($registro->path);
+        Storage::disk('private')->assertExists($registro->path);
 
         $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [])
             ->assertSessionHasErrors('documentos');
@@ -540,11 +740,11 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_it_removes_a_contract_document_file_without_deleting_its_record(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
         $archivo = UploadedFile::fake()->create('contrato.pdf', 100, 'application/pdf');
-        $path = $archivo->store('colaboradores/documentos', 'public');
+        $path = $archivo->store('colaboradores/documentos', 'private');
         $documento = $colaborador->documentos()->create([
             'campo' => 'documento_contrato',
             'path' => $path,
@@ -560,12 +760,12 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertModelExists($documento);
         $this->assertNull($documento->path);
         $this->assertNull($documento->nombre_original);
-        Storage::disk('public')->assertMissing($path);
+        Storage::disk('private')->assertMissing($path);
     }
 
     public function test_contract_document_uses_the_same_dates_as_its_contract_history(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
         $contrato = $colaborador->contratos()->create([
@@ -575,7 +775,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'estado' => 'activo',
         ]);
         $path = UploadedFile::fake()->create('contrato.pdf', 100, 'application/pdf')
-            ->store('colaboradores/documentos', 'public');
+            ->store('colaboradores/documentos', 'private');
         $documento = $colaborador->documentos()->create([
             'contrato_id' => $contrato->id,
             'campo' => 'documento_contrato',
@@ -595,13 +795,18 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('gente.contratos.show', $colaborador))
+            ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('colaborador.historial_contratos.0.id', $contrato->id)
                 ->where('colaborador.historial_contratos.0.tipo_contrato', 'Indefinido')
                 ->where('colaborador.historial_contratos.0.fecha_inicio', '2026-02-01')
                 ->where('colaborador.historial_contratos.0.fecha_fin', '2027-01-31')
                 ->where('documentos.documento_contrato.0.contrato_id', $contrato->id)
-                ->where('documentos.documento_contrato.0.path', Storage::url($path))
+                ->where('documentos.documento_contrato.0.path', route('gente.contratos.archivos.download', [
+                    $colaborador,
+                    'documento',
+                    $documento,
+                ]))
             );
 
         $this->assertSame($contrato->id, $documento->fresh()->contrato_id);
@@ -609,7 +814,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_deleting_the_last_contract_removes_its_document_and_clears_current_contract_data(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
         $colaborador->update([
@@ -624,23 +829,68 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'estado' => 'activo',
         ]);
         $path = UploadedFile::fake()->create('contrato.pdf', 100, 'application/pdf')
-            ->store('colaboradores/documentos', 'public');
+            ->store('colaboradores/documentos', 'private');
         $documento = $colaborador->documentos()->create([
             'contrato_id' => $contrato->id,
             'campo' => 'documento_contrato',
             'path' => $path,
             'nombre_original' => 'contrato.pdf',
         ]);
+        $rutaPreaviso = 'colaboradores/preavisos/preaviso.pdf';
+        Storage::disk('private')->put($rutaPreaviso, 'preaviso');
+        $preaviso = $contrato->preavisos()->whereNull('prorroga_id')->firstOrFail();
+        $preaviso->update(['documento_path' => $rutaPreaviso]);
+        $rutaProrroga = 'colaboradores/prorrogas/prorroga.pdf';
+        Storage::disk('private')->put($rutaProrroga, 'prorroga');
+        $prorroga = $contrato->prorrogas()->create([
+            'colaborador_id' => $colaborador->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_inicio' => '2027-01-01',
+            'fecha_nueva' => '2027-12-31',
+            'tipo' => 'prorroga',
+            'documento_path' => $rutaProrroga,
+            'documento_nombre' => 'prorroga.pdf',
+        ]);
+        $rutaDocumentoProrroga = 'colaboradores/documentos/preaviso-prorroga.pdf';
+        Storage::disk('private')->put($rutaDocumentoProrroga, 'documento preaviso');
+        $documentoProrroga = $colaborador->documentos()->create([
+            'contrato_id' => $contrato->id,
+            'campo' => 'documento_preaviso_terminacion',
+            'path' => $rutaDocumentoProrroga,
+            'nombre_original' => 'preaviso-prorroga.pdf',
+            'fecha_documento' => '2027-12-31',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.historial_contratos.0.cantidad_prorrogas', 1)
+                ->where('colaborador.historial_contratos.0.cantidad_archivos', 4)
+                ->where('colaborador.cantidad_archivos_contrato_actual', 4)
+            );
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.wizard', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('historialContratos.0.cantidad_prorrogas', 1)
+                ->where('historialContratos.0.cantidad_archivos', 4)
+            );
 
         $this->actingAs($user)
             ->delete(route('gente.contratos.historial.destroy', [$colaborador, $contrato]))
             ->assertRedirect();
 
-        $this->assertModelMissing($contrato);
-        $this->assertModelMissing($documento);
+        $this->assertDatabaseMissing('colaborador_contratos', ['id' => $contrato->id]);
+        $this->assertDatabaseMissing('colaborador_documentos', ['id' => $documento->id]);
+        $this->assertDatabaseMissing('colaborador_documentos', ['id' => $documentoProrroga->id]);
+        $this->assertDatabaseMissing('contrato_prorrogas', ['id' => $prorroga->id]);
+        $this->assertDatabaseMissing('preavisos', ['id' => $preaviso->id]);
         $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
         $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
-        Storage::disk('public')->assertMissing($path);
+        Storage::disk('private')->assertMissing($path);
+        Storage::disk('private')->assertMissing($rutaPreaviso);
+        Storage::disk('private')->assertMissing($rutaProrroga);
+        Storage::disk('private')->assertMissing($rutaDocumentoProrroga);
 
         $this->actingAs($user)
             ->get(route('gente.contratos.show', $colaborador))
@@ -648,11 +898,455 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
                 ->where('colaborador.historial_contratos', [])
                 ->where('documentos.documento_contrato', [])
             );
+
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.wizard', $colaborador))
+            ->assertInertia(fn ($page) => $page->where('historialContratos', []));
+
+        $contratoNuevo = app(ContratoVigenciaService::class)->crearContratoActual($colaborador, [
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2026-01-01',
+            'fecha_fin' => '2026-12-31',
+        ]);
+        $this->assertDatabaseHas('colaborador_contratos', [
+            'id' => $contratoNuevo->id,
+            'fecha_inicio' => '2026-01-01',
+        ]);
+        $this->assertSame('2026-01-01', $colaborador->fresh()->fecha_ingreso_empresa->toDateString());
     }
 
-    public function test_it_accepts_contract_documents_larger_than_five_megabytes(): void
+    public function test_clearing_active_contract_start_date_permanently_deletes_the_contract_and_related_records(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+        $prorroga = $contrato->prorrogas()->create([
+            'colaborador_id' => $colaborador->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_inicio' => '2027-01-01',
+            'fecha_nueva' => '2027-12-31',
+            'tipo' => 'prorroga',
+        ]);
+        $path = 'colaboradores/documentos/preaviso-prorroga.pdf';
+        Storage::disk('private')->put($path, 'documento');
+        $documento = $colaborador->documentos()->create([
+            'contrato_id' => $contrato->id,
+            'campo' => 'documento_preaviso_terminacion',
+            'path' => $path,
+            'nombre_original' => 'preaviso-prorroga.pdf',
+            'fecha_documento' => '2027-12-31',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.contratos.datos.update', $colaborador), [
+                'fecha_ingreso_empresa' => null,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('colaborador_contratos', ['id' => $contrato->id]);
+        $this->assertDatabaseMissing('contrato_prorrogas', ['id' => $prorroga->id]);
+        $this->assertDatabaseMissing('colaborador_documentos', ['id' => $documento->id]);
+        $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
+        Storage::disk('private')->assertMissing($path);
+    }
+
+    public function test_clearing_active_contract_start_date_from_the_wizard_permanently_deletes_the_contract(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->update([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2026-12-31',
+        ]);
+        $contrato = $this->crearContrato($colaborador);
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+                'tipo_contrato' => 'Término fijo',
+                'fecha_ingreso_empresa' => '',
+                'fecha_retiro_empresa' => '2026-12-31',
+                'es_nuevo_contrato' => '0',
+                'contratos_editados' => json_encode([[
+                    'id' => $contrato->id,
+                    'tipo_contrato' => 'Término fijo',
+                    'fecha_inicio' => '',
+                    'fecha_fin' => '2026-12-31',
+                ]]),
+                'cargos_editados' => '[]',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('colaborador_contratos', ['id' => $contrato->id]);
+        $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
+    }
+
+    public function test_only_administrators_can_delete_a_finalized_contract_but_cannot_edit_it(): void
+    {
+        $gente = $this->genteUser();
+        Role::create(['name' => 'Administrador', 'guard_name' => 'web']);
+        $admin = User::factory()->create();
+        $admin->assignRole('Administrador');
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+        $finalizacion = ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'registrado_por' => $admin->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_nueva' => '2026-06-30',
+            'tipo' => 'finalizacion',
+        ]);
+        $colaborador->update(['is_active' => false]);
+        $cargo = $colaborador->cargos()->create([
+            'cargo' => 'Conductor',
+            'fecha_inicio' => '2025-01-01',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.historial_contratos.0.puede_editar', false)
+                ->where('colaborador.historial_contratos.0.puede_eliminar', true)
+                ->where('colaborador.historial_cargos.0.puede_editar', false)
+                ->where('colaborador.historial_cargos.0.puede_eliminar', false)
+            );
+
+        $this->actingAs($admin)
+            ->patch(route('gente.colaboradores.cargos.update', [$colaborador, $cargo]))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->delete(route('gente.colaboradores.cargos.destroy', [$colaborador, $cargo]))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->patch(route('gente.contratos.historial.update', [$colaborador, $contrato]), [
+                'fecha_inicio' => '2025-02-01',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($gente)
+            ->delete(route('gente.contratos.historial.destroy', [$colaborador, $contrato]))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->delete(route('gente.contratos.historial.destroy', [$colaborador, $contrato]))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('colaborador_contratos', ['id' => $contrato->id]);
+        $this->assertDatabaseMissing('contrato_prorrogas', ['id' => $finalizacion->id]);
+        $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
+        $this->assertDatabaseHas('colaborador_cargos', [
+            'id' => $cargo->id,
+            'cargo' => 'CONDUCTOR',
+        ]);
+    }
+
+    public function test_cargos_from_finalized_contracts_stay_locked_after_reentry(): void
+    {
+        $this->genteUser();
+        Role::create(['name' => 'Administrador', 'guard_name' => 'web']);
+        $admin = User::factory()->create();
+        $admin->assignRole('Administrador');
+        $colaborador = $this->colaboradorCompleto();
+        $contratoFinalizado = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'fecha_finalizacion' => '2026-06-30',
+            'estado' => 'finalizado',
+        ]);
+        ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contratoFinalizado->id,
+            'registrado_por' => $admin->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_nueva' => '2026-06-30',
+            'tipo' => 'finalizacion',
+        ]);
+        $contratoActual = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2027-01-01',
+            'fecha_fin' => '2027-12-31',
+        ]);
+        $cargoFinalizado = $colaborador->cargos()->create([
+            'cargo' => 'Conductor anterior',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-06-30',
+            'estado' => 'INACTIVO',
+        ]);
+        $colaborador->cargos()->create([
+            'cargo' => 'Conductor actual',
+            'fecha_inicio' => '2027-01-01',
+            'estado' => 'ACTIVO',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.historial_cargos.0.puede_editar', true)
+                ->where('colaborador.historial_cargos.1.puede_editar', false)
+                ->where('colaborador.historial_cargos.1.puede_eliminar', false)
+            );
+
+        $this->actingAs($admin)
+            ->delete(route('gente.colaboradores.cargos.destroy', [$colaborador, $cargoFinalizado]))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('colaborador_contratos', ['id' => $contratoActual->id]);
+        $this->assertDatabaseHas('colaborador_cargos', ['id' => $cargoFinalizado->id]);
+    }
+
+    public function test_contract_lifecycle_actions_are_audited_with_the_actor(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $this->actingAs($user);
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+        $preavisoContrato = $contrato->preavisos()->whereNull('prorroga_id')->firstOrFail();
+        $service = app(ContratoVigenciaService::class);
+
+        $service->actualizarContrato($colaborador, $contrato, [
+            'fecha_fin' => '2026-12-30',
+            'observaciones' => 'Ajuste auditado',
+        ]);
+        $this->assertDatabaseHas('colaborador_contrato_auditorias', [
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'usuario_id' => $user->id,
+            'entidad' => 'preaviso',
+            'entidad_id' => $preavisoContrato->id,
+            'accion' => 'editar',
+        ]);
+
+        $prorroga = $contrato->prorrogas()->create([
+            'colaborador_id' => $colaborador->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-30',
+            'fecha_inicio' => '2026-12-31',
+            'fecha_nueva' => '2027-12-31',
+            'tipo' => 'prorroga',
+        ]);
+        $preavisoProrroga = $prorroga->preaviso()->firstOrFail();
+        $preavisoProrroga->update(['fecha_hasta' => '2027-12-30']);
+        $prorroga->update(['observaciones' => 'Prórroga auditada']);
+        $documento = $colaborador->documentos()->create([
+            'contrato_id' => $contrato->id,
+            'campo' => 'documento_contrato',
+            'path' => 'colaboradores/documentos/auditado.pdf',
+            'nombre_original' => 'auditado.pdf',
+            'fecha_documento' => '2025-01-01',
+        ]);
+        $documento->update(['nombre_original' => 'actualizado.pdf']);
+
+        $service->finalizarContrato($colaborador, $contrato, '2027-12-01', 'Finalización auditada', $user->id);
+        $finalizacion = $contrato->prorrogas()->where('tipo', 'finalizacion')->firstOrFail();
+        $service->eliminarContrato($colaborador, $contrato);
+
+        foreach ([
+            ['contrato', $contrato->id, 'crear'],
+            ['contrato', $contrato->id, 'editar'],
+            ['contrato', $contrato->id, 'eliminar'],
+            ['prorroga', $prorroga->id, 'crear'],
+            ['prorroga', $prorroga->id, 'editar'],
+            ['prorroga', $prorroga->id, 'eliminar'],
+            ['prorroga', $finalizacion->id, 'finalizar'],
+            ['preaviso', $preavisoContrato->id, 'crear'],
+            ['preaviso', $preavisoProrroga->id, 'crear'],
+            ['preaviso', $preavisoContrato->id, 'eliminar'],
+            ['preaviso', $preavisoProrroga->id, 'editar'],
+            ['preaviso', $preavisoProrroga->id, 'eliminar'],
+            ['documento', $documento->id, 'crear'],
+            ['documento', $documento->id, 'editar'],
+            ['documento', $documento->id, 'eliminar'],
+        ] as [$entidad, $entidadId, $accion]) {
+            $this->assertDatabaseHas('colaborador_contrato_auditorias', [
+                'colaborador_id' => $colaborador->id,
+                'contrato_id' => null,
+                'usuario_id' => $user->id,
+                'entidad' => $entidad,
+                'entidad_id' => $entidadId,
+                'accion' => $accion,
+            ]);
+        }
+    }
+
+    public function test_contract_documents_are_downloaded_only_after_authorization_and_ownership_checks(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $otroColaborador = Colaborador::create([
+            'cedula' => '800100201',
+            'nombres' => 'Laura',
+            'apellidos' => 'Gómez',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $path = 'colaboradores/documentos/contrato.pdf';
+        Storage::disk('private')->put($path, 'documento confidencial');
+        $documento = $colaborador->documentos()->create([
+            'campo' => 'documento_contrato',
+            'path' => $path,
+            'nombre_original' => 'contrato.pdf',
+        ]);
+
+        $url = route('gente.contratos.archivos.download', [
+            $colaborador,
+            'documento',
+            $documento,
+        ]);
+
+        $respuesta = $this->actingAs($user)->get($url)->assertOk();
+        $this->assertStringStartsWith('inline;', $respuesta->headers->get('content-disposition'));
+        $this->actingAs($user)->get(route('gente.contratos.archivos.download', [
+            $otroColaborador,
+            'documento',
+            $documento,
+        ]))->assertNotFound();
+
+        $sinPermiso = User::factory()->create();
+        $this->actingAs($sinPermiso)->get($url)->assertForbidden();
+    }
+
+    public function test_contract_document_migration_copies_and_verifies_before_removing_public_files(): void
     {
         Storage::fake('public');
+        Storage::fake('private');
+        $colaborador = $this->colaboradorCompleto();
+        $path = 'colaboradores/documentos/contrato.pdf';
+        Storage::disk('public')->put($path, 'contenido contractual');
+        $documento = $colaborador->documentos()->create([
+            'campo' => 'documento_contrato',
+            'path' => $path,
+            'nombre_original' => 'contrato.pdf',
+        ]);
+        $documento->delete();
+
+        $this->artisan('gente:migrar-documentos-contratos-privados --dry-run')
+            ->assertExitCode(0);
+        Storage::disk('public')->assertExists($path);
+        Storage::disk('private')->assertMissing($path);
+
+        $this->artisan('gente:migrar-documentos-contratos-privados')
+            ->assertExitCode(0);
+
+        Storage::disk('public')->assertMissing($path);
+        Storage::disk('private')->assertExists($path);
+        $this->assertSame(
+            hash('sha256', 'contenido contractual'),
+            hash_file('sha256', Storage::disk('private')->path($path)),
+        );
+    }
+
+    public function test_only_administrators_can_correct_historical_cargos(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+            'estado' => 'activo',
+        ]);
+        $cargoHistorico = $colaborador->cargos()->create([
+            'cargo' => 'Auxiliar anterior',
+            'fecha_inicio' => '2024-01-01',
+            'fecha_fin' => '2024-12-31',
+            'estado' => 'INACTIVO',
+        ]);
+
+        $this->actingAs($user)->patch(route('gente.colaboradores.cargos.update', [
+            $colaborador,
+            $cargoHistorico,
+        ]))->assertForbidden();
+        $this->actingAs($user)->delete(route('gente.colaboradores.cargos.destroy', [
+            $colaborador,
+            $cargoHistorico,
+        ]))->assertForbidden();
+
+        Role::create(['name' => 'Administrador', 'guard_name' => 'web']);
+        $administrador = User::factory()->create();
+        $administrador->assignRole('Administrador');
+
+        $this->actingAs($administrador)->delete(route('gente.colaboradores.cargos.destroy', [
+            $colaborador,
+            $cargoHistorico,
+        ]))->assertRedirect();
+    }
+
+    public function test_contract_views_use_the_server_configured_expiration_threshold(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $fechaFin = now()->startOfDay()->addDays(12)->toDateString();
+        config(['gente.dias_alerta_vencimiento_contrato' => 12]);
+        $colaborador->update([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => now()->toDateString(),
+            'fecha_retiro_empresa' => $fechaFin,
+        ]);
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => now()->toDateString(),
+            'fecha_fin' => $fechaFin,
+            'estado' => 'activo',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.index'))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores.data.0.estado_contrato', 'por_vencer')
+                ->where('colaboradores.data.0.dias_para_vencimiento', 12)
+            );
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.estado_contrato', 'por_vencer')
+                ->where('colaborador.dias_para_vencimiento', 12)
+            );
+    }
+
+    public function test_contract_show_displays_legacy_dates_when_no_contract_history_record_exists(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->update([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => '2025-03-10',
+            'fecha_retiro_empresa' => '2025-12-31',
+        ]);
+        $actualizadoAntes = $colaborador->fresh()->updated_at->toDateTimeString();
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.historial_contratos.0.id', 0)
+                ->where('colaborador.historial_contratos.0.es_legacy', true)
+                ->where('colaborador.historial_contratos.0.fecha_inicio', '2025-03-10')
+                ->where('colaborador.historial_contratos.0.fecha_fin', '2025-12-31')
+                ->where('colaborador.fecha_vencimiento_vigente', '2025-12-31')
+                ->where('colaborador.historial_contratos.0.puede_editar', false)
+                ->where('colaborador.historial_contratos.0.puede_eliminar', false)
+            );
+
+        $this->assertSame(0, $colaborador->contratos()->count());
+        $this->assertSame($actualizadoAntes, $colaborador->fresh()->updated_at->toDateTimeString());
+    }
+
+    public function test_it_rejects_contract_documents_larger_than_five_megabytes(): void
+    {
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
         $contrato = $colaborador->contratos()->create([
@@ -666,10 +1360,29 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [
             'contrato_id' => $contrato->id,
             'documento_contrato' => [$documento],
-        ])->assertRedirect();
+        ])->assertSessionHasErrors('documento_contrato.0');
 
-        $registro = $colaborador->documentos()->where('campo', 'documento_contrato')->firstOrFail();
-        Storage::disk('public')->assertExists($registro->path);
+        $this->assertSame(
+            0,
+            $colaborador->documentos()->where('campo', 'documento_contrato')->count(),
+        );
+        $this->assertSame([], Storage::disk('private')->allFiles('colaboradores/documentos'));
+    }
+
+    public function test_contract_table_requires_a_type_when_registering_the_first_contract(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->update(['tipo_contrato' => null]);
+
+        $this->actingAs($user)->patch(route('gente.contratos.datos.update', $colaborador), [
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2025-12-31',
+        ])->assertRedirect()->assertSessionHasErrors('tipo_contrato');
+
+        $this->assertDatabaseMissing('colaborador_contratos', ['colaborador_id' => $colaborador->id]);
+        $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
     }
 
     public function test_it_updates_the_current_contract_details_from_the_contract_table(): void
@@ -697,6 +1410,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertSame('CONDUCTOR', $colaborador->cargo);
         $this->assertSame('Contrato a término fijo', $colaborador->tipo_contrato);
         $this->assertTrue($colaborador->is_active);
+        $this->assertSame('2018-03-04', $colaborador->contratos()->firstOrFail()->fecha_inicio->toDateString());
     }
 
     public function test_updating_the_current_contract_rejects_invalid_dates(): void
@@ -784,9 +1498,14 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2027-12-31',
+        ]);
         $colaborador->update(['fecha_retiro_empresa' => '2026-12-31']);
         $prorroga = ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-06-30',
             'fecha_nueva' => '2026-12-31',
@@ -818,9 +1537,14 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
     {
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2027-12-31',
+        ]);
         $colaborador->update(['fecha_retiro_empresa' => '2027-12-31']);
         $anterior = ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-01-01',
             'fecha_nueva' => '2026-06-30',
@@ -828,6 +1552,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ]);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-06-30',
             'fecha_nueva' => '2027-12-31',
@@ -930,6 +1655,10 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_ingreso_empresa' => '2025-01-01',
             'fecha_retiro_empresa' => '2027-12-31',
         ]);
+        $contrato = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2027-12-31',
+        ]);
 
         foreach ([
             ['fecha_anterior' => '2025-12-31', 'fecha_inicio' => '2026-01-01', 'fecha_nueva' => '2026-12-31'],
@@ -937,6 +1666,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         ] as $prorroga) {
             ContratoProrroga::create([
                 'colaborador_id' => $colaborador->id,
+                'contrato_id' => $contrato->id,
                 'registrado_por' => $user->id,
                 ...$prorroga,
                 'tipo' => 'prorroga',
@@ -967,6 +1697,10 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_retiro_empresa' => '2026-12-31',
             'is_active' => false,
         ]);
+        $contrato = $this->crearContrato($colaborador, [
+            'fecha_inicio' => '2026-01-01',
+            'fecha_fin' => '2026-12-31',
+        ]);
 
         $this->actingAs($user)
             ->get(route('gente.contratos.show', $colaborador))
@@ -979,7 +1713,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->actingAs($user)->patch(
             route('gente.colaboradores.prorrogar-contrato', $colaborador),
             [
-                'fecha_retiro_empresa' => '2026-12-31',
+                'fecha_retiro_empresa' => '2026-11-30',
                 'tipo' => 'finalizacion',
                 'observaciones' => 'Renuncia por parte del trabajador',
             ],
@@ -987,6 +1721,10 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
         $this->assertFalse($colaborador->fresh()->is_active);
         $this->assertTrue($colaborador->fresh()->tieneFinalizacionConfirmada());
+        $contrato->refresh();
+        $this->assertSame('2026-11-30', $contrato->fecha_finalizacion->toDateString());
+        $this->assertSame('2026-12-31', $contrato->fecha_fin->toDateString());
+        $this->assertSame('2026-12-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
 
         $this->actingAs($user)
             ->get(route('gente.contratos.show', $colaborador))
@@ -1008,5 +1746,59 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             route('gente.colaboradores.prorrogar-contrato', $colaborador),
             ['fecha_retiro_empresa' => '2027-12-31'],
         )->assertForbidden();
+    }
+
+    public function test_contract_finalization_date_is_backfilled_from_one_linked_finalization_record(): void
+    {
+        $user = User::factory()->create();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador);
+        ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_nueva' => '2026-11-15',
+            'tipo' => 'finalizacion',
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_12_04_160000_add_fecha_finalizacion_and_soft_deletes_to_contract_tables.php',
+        );
+        $migration->up();
+
+        $this->assertSame('2026-11-15', $contrato->fresh()->fecha_finalizacion->toDateString());
+    }
+
+    public function test_administrator_and_contracts_role_can_finalize_an_active_contract(): void
+    {
+        $this->genteUser();
+        Role::firstOrCreate(['name' => 'Administrador', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'Contratos', 'guard_name' => 'web']);
+
+        foreach (['Administrador', 'Contratos'] as $index => $roleName) {
+            $user = User::factory()->create();
+            $user->assignRole($roleName);
+            $colaborador = Colaborador::create([
+                'cedula' => (string) (950100300 + $index),
+                'nombres' => 'Finalización',
+                'apellidos' => $roleName,
+                'is_active' => true,
+                'estado_registro' => 'completo',
+                'wizard_step' => 4,
+            ]);
+            $contrato = $this->crearContrato($colaborador);
+
+            $this->actingAs($user)
+                ->patch(route('gente.colaboradores.prorrogar-contrato', $colaborador), [
+                    'fecha_retiro_empresa' => '2026-11-30',
+                    'tipo' => 'finalizacion',
+                ])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+
+            $this->assertFalse($colaborador->fresh()->is_active);
+            $this->assertSame('finalizado', $contrato->fresh()->estado);
+        }
     }
 }

@@ -9,6 +9,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Eye, FileSpreadsheet, FileStack, Search, Users, X } from 'lucide-react';
 import { useState } from 'react';
+import { presentarEstadoContrato, type EstadoContrato } from './estado-contrato';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -29,6 +30,8 @@ interface ContratoRow {
     cantidad_prorrogas: number;
     is_active: boolean;
     tiene_finalizacion?: boolean;
+    estado_contrato: EstadoContrato;
+    dias_para_vencimiento: number | null;
 }
 
 interface PaginatedData<T> {
@@ -59,20 +62,6 @@ function formatFecha(fecha: string | null): string {
     if (!fecha) return '—';
     const [year, month, day] = fecha.split('-');
     return `${day}/${month}/${year}`;
-}
-
-function calcularEstadoContrato(
-    fechaRetiro: string | null,
-    tieneFinalizacion = false,
-): { label: string; variant: 'default' | 'destructive' | 'secondary' | 'outline' } {
-    if (tieneFinalizacion) return { label: 'Inactivo', variant: 'secondary' };
-    if (!fechaRetiro)      return { label: 'Sin fecha fin', variant: 'secondary' };
-    const hoy    = new Date();
-    const retiro = new Date(fechaRetiro);
-    const dias   = Math.ceil((retiro.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
-    if (dias < 0)   return { label: 'Vencido', variant: 'destructive' };
-    if (dias <= 35) return { label: `Vence en ${dias}d`, variant: 'outline' };
-    return { label: 'Vigente', variant: 'default' };
 }
 
 /** X posicionada en la esquina derecha del contenedor relativo */
@@ -108,7 +97,7 @@ function FilterCol({ label, hasValue, onClear, children }: {
 
 export default function ContratosIndex({ colaboradores, filters }: Props) {
     const [search,           setSearch]           = useState(filters?.search             || '');
-    const [estado,           setEstado]           = useState(filters?.estado             || 'activo');
+    const [estado,           setEstado]           = useState(filters?.estado             || 'todos');
     const [estadoContrato,   setEstadoContrato]   = useState(filters?.estado_contrato    || 'todos');
     const [fechaInicioDesde, setFechaInicioDesde] = useState(filters?.fecha_inicio_desde || '');
     const [fechaInicioHasta, setFechaInicioHasta] = useState(filters?.fecha_inicio_hasta || '');
@@ -340,7 +329,10 @@ export default function ContratosIndex({ colaboradores, filters }: Props) {
                                     ) : (
                                         rows.map((row) => {
                                             const fechaFinContrato = row.ultima_fecha_prorroga ?? row.fecha_retiro_empresa;
-                                            const { label, variant } = calcularEstadoContrato(fechaFinContrato, Boolean(row.tiene_finalizacion));
+                                            const { label, variant } = presentarEstadoContrato(
+                                                row.estado_contrato,
+                                                row.dias_para_vencimiento,
+                                            );
                                             return (
                                                 <TableRow key={row.id}>
                                                     <TableCell className="text-center text-sm">{row.cantidad_prorrogas}</TableCell>

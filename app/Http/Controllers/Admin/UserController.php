@@ -104,7 +104,7 @@ class UserController extends Controller
     {
         $user->update([
             ...$request->safe()->except(['roles', 'submodulos', 'alertas_contratos_tres_veces_dia']),
-            'is_active' => $request->boolean('is_active', true),
+            'is_active' => $request->boolean('is_active', (bool) $user->is_active),
             'modulos_personalizados' => $request->boolean('modulos_personalizados'),
             'alertas_contratos_tres_veces_dia' => $request->boolean('alertas_contratos_tres_veces_dia'),
         ]);
@@ -168,6 +168,26 @@ class UserController extends Controller
 
     public function toggleStatus(User $user): RedirectResponse
     {
+        $colaborador = $user->colaborador;
+        if ($colaborador) {
+            $estadoSolicitado = ! $colaborador->is_active;
+            if ($estadoSolicitado) {
+                abort_unless(
+                    $colaborador->tieneFinalizacionConfirmada(),
+                    403,
+                    'El reingreso requiere un contrato previamente finalizado.',
+                );
+            }
+
+            $this->authorize($estadoSolicitado ? 'reenterContract' : 'finalizeContract', $colaborador);
+
+            return to_route('gente.colaboradores.edit', [
+                'colaborador' => $colaborador,
+                'paso' => 3,
+                'estado_solicitado' => $estadoSolicitado,
+            ]);
+        }
+
         $user->update(['is_active' => ! $user->is_active]);
 
         return back()->with('status', $user->is_active ? 'Usuario activado.' : 'Usuario desactivado.');

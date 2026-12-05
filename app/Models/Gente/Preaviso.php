@@ -5,10 +5,13 @@ namespace App\Models\Gente;
 use App\Models\Seguridad\Colaborador;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 
 class Preaviso extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'preavisos';
 
     protected $fillable = [
@@ -31,8 +34,10 @@ class Preaviso extends Model
     protected static function booted(): void
     {
         static::deleting(function (Preaviso $preaviso): void {
-            if ($preaviso->documento_path && Storage::disk('public')->exists($preaviso->documento_path)) {
-                Storage::disk('public')->delete($preaviso->documento_path);
+            if ($preaviso->isForceDeleting()
+                && $preaviso->documento_path
+                && Storage::disk('private')->exists($preaviso->documento_path)) {
+                Storage::disk('private')->delete($preaviso->documento_path);
             }
         });
     }

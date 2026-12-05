@@ -25,6 +25,7 @@ export interface SelectSimpleConOtroProps {
     error?: string;
     otroError?: string;
     disabled?: boolean;
+    required?: boolean;
 }
 
 export function SelectSimpleConOtro({
@@ -40,12 +41,18 @@ export function SelectSimpleConOtro({
     error,
     otroError,
     disabled,
+    required,
 }: SelectSimpleConOtroProps) {
     return (
         <div className="grid gap-2">
-            {label && <Label htmlFor={id}>{label}</Label>}
+            {label && (
+                <Label htmlFor={id}>
+                    {label}
+                    {required && <span className="text-destructive ml-1" aria-hidden="true">*</span>}
+                </Label>
+            )}
             <Select value={value} onValueChange={onValueChange} disabled={disabled}>
-                <SelectTrigger id={id}>
+                <SelectTrigger id={id} aria-required={required || undefined}>
                     <SelectValue placeholder={placeholder ?? (label ? `Selecciona ${label}` : 'Selecciona una opción')} />
                 </SelectTrigger>
                 <SelectContent>

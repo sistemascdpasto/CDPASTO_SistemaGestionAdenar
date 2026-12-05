@@ -5,15 +5,17 @@ namespace App\Models\Gente;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\ColaboradorDocumento;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use App\Models\Gente\Preaviso;
 
 class ColaboradorContrato extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'colaborador_contratos';
 
     protected $fillable = [
@@ -24,6 +26,7 @@ class ColaboradorContrato extends Model
         'area',
         'fecha_inicio',
         'fecha_fin',
+        'fecha_finalizacion',
         'estado',
         'observaciones',
         'registrado_por',
@@ -32,6 +35,7 @@ class ColaboradorContrato extends Model
     protected $casts = [
         'fecha_inicio' => 'date:Y-m-d',
         'fecha_fin'    => 'date:Y-m-d',
+        'fecha_finalizacion' => 'date:Y-m-d',
     ];
 
     protected function setAreaAttribute(?string $value): void
@@ -60,32 +64,33 @@ class ColaboradorContrato extends Model
 
         static::updated(function (ColaboradorContrato $contrato): void {
             if ($contrato->wasChanged(['fecha_inicio', 'fecha_fin']) && $contrato->fecha_fin) {
-                $contrato->preavisos()->whereNull('prorroga_id')->update([
-                    'fecha'       => $contrato->fecha_fin,
-                    'fecha_desde' => $contrato->fecha_inicio,
-                    'fecha_hasta' => $contrato->fecha_fin,
-                ]);
+                $contrato->preavisos()->whereNull('prorroga_id')->get()->each(
+                    fn (Preaviso $preaviso) => $preaviso->update([
+                        'fecha'       => $contrato->fecha_fin,
+                        'fecha_desde' => $contrato->fecha_inicio,
+                        'fecha_hasta' => $contrato->fecha_fin,
+                    ]),
+                );
             }
         });
 
         static::deleting(function (ColaboradorContrato $contrato): void {
-            // 1. Eliminar preavisos y sus archivos asociados
-            foreach ($contrato->preavisos as $preaviso) {
-                $preaviso->delete();
+            if (! $contrato->isForceDeleting()) {
+                $contrato->prorrogas->each->delete();
+                $contrato->preavisos()->get()->each->delete();
+                ColaboradorDocumento::query()->where('contrato_id', $contrato->id)->get()->each->delete();
+
+                return;
             }
 
-            // 2. Eliminar prórrogas y sus archivos asociados
-            foreach ($contrato->prorrogas as $prorroga) {
-                $prorroga->delete();
-            }
-
-            // 3. Eliminar documentos del contrato y sus archivos físicos
-            $documentos = ColaboradorDocumento::where('contrato_id', $contrato->id)->get();
+            $contrato->preavisos()->withTrashed()->get()->each->forceDelete();
+            $contrato->prorrogas()->withTrashed()->get()->each->forceDelete();
+            $documentos = ColaboradorDocumento::withTrashed()->where('contrato_id', $contrato->id)->get();
             foreach ($documentos as $doc) {
-                if ($doc->path && Storage::disk('public')->exists($doc->path)) {
-                    Storage::disk('public')->delete($doc->path);
+                if ($doc->path && Storage::disk('private')->exists($doc->path)) {
+                    Storage::disk('private')->delete($doc->path);
                 }
-                $doc->delete();
+                $doc->forceDelete();
             }
         });
     }
@@ -114,6 +119,26 @@ class ColaboradorContrato extends Model
     {
         return $this->hasMany(ColaboradorDocumento::class, 'contrato_id')
             ->where('campo', 'documento_contrato');
+    }
+
+    public function archivosAsociados(): HasMany
+    {
+        return $this->hasMany(ColaboradorDocumento::class, 'contrato_id')->whereNotNull('path');
+    }
+
+    public function cantidadArchivosAsociados(): int
+    {
+        $this->loadMissing([
+            'prorrogas:id,contrato_id,documento_path',
+            'preavisos:id,contrato_id,documento_path',
+            'archivosAsociados:id,contrato_id,path',
+        ]);
+
+        return collect([
+            ...$this->prorrogas->pluck('documento_path'),
+            ...$this->preavisos->pluck('documento_path'),
+            ...$this->archivosAsociados->pluck('path'),
+        ])->filter()->unique()->count();
     }
 
     public function esAprendiz(): bool

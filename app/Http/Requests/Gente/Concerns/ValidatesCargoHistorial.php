@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Gente\Concerns;
 
+use App\Models\Seguridad\Colaborador;
+use App\Support\Gente\ColaboradorPaso3Policy;
 use Illuminate\Contracts\Validation\Validator;
 
 /**
@@ -50,8 +52,16 @@ trait ValidatesCargoHistorial
 
         $nuevoContratoDesde = $this->input('nuevo_fecha_inicio');
         $nuevoContratoHasta = $this->input('nuevo_fecha_fin');
+        $estadoSolicitado = $this->has('is_active')
+            ? $this->boolean('is_active')
+            : (bool) $colaborador->is_active;
+        $creaContrato = $colaborador instanceof Colaborador && ColaboradorPaso3Policy::debeCrearContrato(
+            $colaborador,
+            $this->boolean('es_nuevo_contrato'),
+            ColaboradorPaso3Policy::cambiaEstado($colaborador, $estadoSolicitado),
+        );
         if (
-            $this->boolean('es_nuevo_contrato')
+            $creaContrato
             && $nuevoContratoDesde
             && $cargoFechaInicio >= $nuevoContratoDesde
             && (! $nuevoContratoHasta || $cargoFechaInicio <= $nuevoContratoHasta)

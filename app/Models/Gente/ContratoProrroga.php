@@ -8,12 +8,15 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use App\Models\Gente\Preaviso;
+use Illuminate\Validation\ValidationException;
 
 class ContratoProrroga extends Model
 {
+    use SoftDeletes;
+
     public const MAX_PRORROGAS_INICIALES = 3;
 
     protected $table = 'contrato_prorrogas';
@@ -39,62 +42,76 @@ class ContratoProrroga extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (ContratoProrroga $prorroga): void {
+            if (! $prorroga->contrato_id) {
+                throw ValidationException::withMessages([
+                    'contrato_id' => 'Toda prórroga debe pertenecer a un contrato registrado.',
+                ]);
+            }
+        });
+
         static::created(function (ContratoProrroga $prorroga): void {
             if ($prorroga->tipo === 'prorroga' && $prorroga->fecha_nueva) {
-                $contratoId = $prorroga->contrato_id;
-                if (! $contratoId) {
-                    $contratoId = $prorroga->colaborador?->contratos()
-                        ->orderByDesc('fecha_inicio')
-                        ->orderByDesc('id')
-                        ->value('id');
-                }
-
-                if ($contratoId) {
-                    Preaviso::firstOrCreate(
-                        ['prorroga_id' => $prorroga->id],
-                        [
-                            'colaborador_id' => $prorroga->colaborador_id,
-                            'contrato_id'    => $contratoId,
-                            'fecha'          => $prorroga->fecha_nueva,
-                            'fecha_desde'    => $prorroga->fechaInicioEfectiva(),
-                            'fecha_hasta'    => $prorroga->fecha_nueva,
-                        ]
-                    );
-                }
+                Preaviso::firstOrCreate(
+                    ['prorroga_id' => $prorroga->id],
+                    [
+                        'colaborador_id' => $prorroga->colaborador_id,
+                        'contrato_id'    => $prorroga->contrato_id,
+                        'fecha'          => $prorroga->fecha_nueva,
+                        'fecha_desde'    => $prorroga->fechaInicioEfectiva(),
+                        'fecha_hasta'    => $prorroga->fecha_nueva,
+                    ]
+                );
             }
         });
 
         static::updated(function (ContratoProrroga $prorroga): void {
             if ($prorroga->wasChanged(['fecha_nueva', 'fecha_inicio', 'fecha_anterior']) && $prorroga->fecha_nueva) {
-                $prorroga->preaviso()->update([
-                    'fecha'       => $prorroga->fecha_nueva,
-                    'fecha_desde' => $prorroga->fechaInicioEfectiva(),
-                    'fecha_hasta' => $prorroga->fecha_nueva,
-                ]);
+                if ($preaviso = $prorroga->preaviso) {
+                    $preaviso->update([
+                        'fecha'       => $prorroga->fecha_nueva,
+                        'fecha_desde' => $prorroga->fechaInicioEfectiva(),
+                        'fecha_hasta' => $prorroga->fecha_nueva,
+                    ]);
+                }
             }
         });
 
         static::deleting(function (ContratoProrroga $prorroga): void {
-            // 1. Eliminar archivo físico de la prórroga
-            if ($prorroga->documento_path && Storage::disk('public')->exists($prorroga->documento_path)) {
-                Storage::disk('public')->delete($prorroga->documento_path);
+            if (! $prorroga->isForceDeleting()) {
+                $prorroga->preaviso?->delete();
+                if ($prorroga->fecha_nueva) {
+                    ColaboradorDocumento::query()
+                        ->where('colaborador_id', $prorroga->colaborador_id)
+                        ->where('contrato_id', $prorroga->contrato_id)
+                        ->where('campo', 'documento_preaviso_terminacion')
+                        ->whereDate('fecha_documento', $prorroga->fecha_nueva)
+                        ->get()
+                        ->each
+                        ->delete();
+                }
+
+                return;
             }
 
-            // 2. Eliminar preaviso asociado (y su archivo físico mediante Preaviso::deleting)
-            $prorroga->preaviso?->delete();
+            if ($prorroga->documento_path && Storage::disk('private')->exists($prorroga->documento_path)) {
+                Storage::disk('private')->delete($prorroga->documento_path);
+            }
 
-            // 3. Eliminar preaviso en colaborador_documentos si existiera para esta prórroga
+            $prorroga->preaviso()->withTrashed()->first()?->forceDelete();
             if ($prorroga->fecha_nueva) {
-                $docPreaviso = ColaboradorDocumento::where('colaborador_id', $prorroga->colaborador_id)
+                $docPreaviso = ColaboradorDocumento::withTrashed()
+                    ->where('colaborador_id', $prorroga->colaborador_id)
+                    ->where('contrato_id', $prorroga->contrato_id)
                     ->where('campo', 'documento_preaviso_terminacion')
                     ->whereDate('fecha_documento', $prorroga->fecha_nueva)
                     ->first();
 
                 if ($docPreaviso) {
-                    if ($docPreaviso->path && Storage::disk('public')->exists($docPreaviso->path)) {
-                        Storage::disk('public')->delete($docPreaviso->path);
+                    if ($docPreaviso->path && Storage::disk('private')->exists($docPreaviso->path)) {
+                        Storage::disk('private')->delete($docPreaviso->path);
                     }
-                    $docPreaviso->delete();
+                    $docPreaviso->forceDelete();
                 }
             }
         });

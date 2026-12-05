@@ -416,7 +416,9 @@ export default function ColaboradorShow({
                     {canManageColaboradores && !colaborador.tiene_finalizacion && (
                         <Button
                             variant={colaborador.is_active ? 'destructive' : 'default'}
-                            onClick={() => router.patch(route('gente.colaboradores.toggle-activo', colaborador.id))}
+                            onClick={() => router.visit(
+                                `${route('gente.colaboradores.edit', colaborador.id)}?paso=3&estado_solicitado=${colaborador.is_active ? '0' : '1'}`,
+                            )}
                         >
                             <Power className="mr-2 size-4" />
                             {colaborador.is_active ? 'Desactivar' : 'Activar'}

@@ -38,9 +38,16 @@ class ContratosExportTest extends TestCase
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $contrato = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+            'estado' => 'activo',
+        ]);
 
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2026-12-31',
             'fecha_inicio' => '2027-01-01',
@@ -49,6 +56,7 @@ class ContratosExportTest extends TestCase
         ]);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2027-01-31',
             'fecha_inicio' => '2027-02-01',
@@ -57,6 +65,7 @@ class ContratosExportTest extends TestCase
         ]);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2027-02-28',
             'fecha_inicio' => '2027-03-01',
@@ -65,6 +74,7 @@ class ContratosExportTest extends TestCase
         ]);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2027-03-31',
             'fecha_inicio' => '2027-04-01',
@@ -73,6 +83,7 @@ class ContratosExportTest extends TestCase
         ]);
         ContratoProrroga::create([
             'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
             'registrado_por' => $user->id,
             'fecha_anterior' => '2028-03-31',
             'fecha_nueva' => '2028-03-31',
@@ -213,6 +224,12 @@ class ContratosExportTest extends TestCase
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $contrato = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+            'estado' => 'activo',
+        ]);
 
         foreach ([
             ['fecha_anterior' => '2025-12-31', 'fecha_inicio' => '2026-01-01', 'fecha_nueva' => '2026-12-31'],
@@ -220,6 +237,7 @@ class ContratosExportTest extends TestCase
         ] as $prorroga) {
             ContratoProrroga::create([
                 'colaborador_id' => $colaborador->id,
+                'contrato_id' => $contrato->id,
                 'registrado_por' => $user->id,
                 ...$prorroga,
                 'tipo' => 'prorroga',
@@ -233,6 +251,51 @@ class ContratosExportTest extends TestCase
                 ->where('colaboradores.data.0.fecha_ingreso_empresa', '2025-01-01')
                 ->where('colaboradores.data.0.ultima_fecha_prorroga', '2027-12-31')
                 ->where('colaboradores.data.0.cantidad_prorrogas', 2)
+            );
+    }
+
+    public function test_listado_por_defecto_incluye_contratos_finalizados(): void
+    {
+        Role::create(['name' => 'Gente', 'guard_name' => 'web']);
+        Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole('Gente');
+
+        $colaborador = Colaborador::create([
+            'cedula' => '800100201',
+            'nombres' => 'Ana',
+            'apellidos' => 'Pérez',
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2026-12-31',
+            'is_active' => false,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $contrato = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'fecha_finalizacion' => '2026-06-30',
+            'estado' => 'finalizado',
+        ]);
+        ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2026-12-31',
+            'fecha_nueva' => '2026-06-30',
+            'tipo' => 'finalizacion',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.estado', 'todos')
+                ->has('colaboradores.data', 1)
+                ->where('colaboradores.data.0.id', $colaborador->id)
+                ->where('colaboradores.data.0.fecha_ingreso_empresa', '2025-01-01')
             );
     }
 }

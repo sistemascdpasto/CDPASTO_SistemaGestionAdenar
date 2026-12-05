@@ -35,6 +35,7 @@ import { useRef, useState } from 'react';
 import { EditarCargoDialog } from '@/pages/gente/colaboradores/editar-cargo-dialog';
 import { EditarActivacionDialog, type ActivacionEditableItem } from '@/pages/gente/colaboradores/editar-activacion-dialog';
 import { FinalizarContratoDialog } from '@/pages/gente/colaboradores/finalizar-contrato-dialog';
+import { presentarEstadoContrato, type EstadoContrato } from './estado-contrato';
 
 interface HistorialCargoItem {
     id: number;
@@ -45,6 +46,8 @@ interface HistorialCargoItem {
     fecha_fin: string | null;
     estado: string;
     pertenece_a: string;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 }
 
 interface ActivacionHistorialItem {
@@ -70,6 +73,8 @@ interface ProrrogaItem {
     documento_nombre: string | null;
     registrado_por: string | null;
     fecha_registro: string;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 }
 
 interface ColaboradorContrato {
@@ -100,11 +105,13 @@ interface ColaboradorContrato {
     contrato_fecha_hasta?: string | null;
     contrato_actual_id?: number | null;
     cantidad_prorrogas_contrato_actual?: number;
+    cantidad_archivos_contrato_actual?: number;
     contrato_actual_es_aprendiz?: boolean;
     historial_cargos?: HistorialCargoItem[];
 
     // nuevos
     prorrogas?: ProrrogaItem[];
+    estado_contrato: EstadoContrato;
     dias_para_vencimiento?: number | null;
     tiene_finalizacion?: boolean;
     historial_contratos?: HistorialContratoItem[];
@@ -121,9 +128,13 @@ interface HistorialContratoItem {
     estado: string;
     observaciones: string | null;
     registrado_por: string | null;
-    fecha_registro: string;
+    fecha_registro: string | null;
     cantidad_prorrogas?: number;
+    cantidad_archivos?: number;
     es_aprendiz?: boolean;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
+    es_legacy?: boolean;
 }
 
 interface DocumentoContratoItem extends Omit<DocumentInfo, 'path' | 'name'> {
@@ -132,10 +143,14 @@ interface DocumentoContratoItem extends Omit<DocumentInfo, 'path' | 'name'> {
     id?: number | null;
     contrato_id?: number | null;
     tipo_contrato?: string | null;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 }
 
 interface DocumentoPreavisoItem extends DocumentInfo {
     id: number;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 }
 
 interface FechaPreavisoItem {
@@ -145,6 +160,7 @@ interface FechaPreavisoItem {
     estado: string;
     fecha_desde?: string | null;
     fecha_hasta?: string | null;
+    puede_editar: boolean;
     documento: DocumentoPreavisoItem | null;
 }
 
@@ -168,22 +184,6 @@ function formatFecha(fecha: string | null | undefined): string {
     if (partes.length !== 3) return fecha;
     const [year, month, day] = partes;
     return `${day}/${month}/${year}`;
-}
-
-function estadoContrato(
-    fechaRetiro: string | null,
-    tieneFinalizacion = false,
-): { label: string; variant: 'default' | 'destructive' | 'secondary' | 'outline' } {
-    if (tieneFinalizacion) {
-        return { label: 'Inactivo', variant: 'secondary' };
-    }
-    if (!fechaRetiro) return { label: 'Sin fecha fin', variant: 'secondary' };
-    const hoy = new Date();
-    const retiro = new Date(fechaRetiro);
-    const diasRestantes = Math.ceil((retiro.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
-    if (diasRestantes < 0) return { label: 'Vencido', variant: 'destructive' };
-    if (diasRestantes <= 35) return { label: `Vence en ${diasRestantes}d`, variant: 'outline' };
-    return { label: 'Vigente', variant: 'default' };
 }
 
 export default function ContratoShow({ colaborador, documentos, catalogos, fechas_preaviso = [], otros_preavisos = [] }: Props) {
@@ -223,7 +223,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
         errors: erroresContrato,
         clearErrors: limpiarErroresContrato,
     } = useForm({
-        fecha_ingreso_empresa: colaborador.fecha_ingreso_empresa ?? '',
+        fecha_ingreso_empresa: colaborador.fecha_ingreso_empresa ?? colaborador.contrato_fecha_desde ?? '',
         fecha_retiro_empresa: colaborador.fecha_retiro_empresa ?? '',
         cargo: colaborador.cargo ?? '',
         tipo_contrato: colaborador.tipo_contrato ?? '',
@@ -361,7 +361,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     const iniciarEdicionContrato = () => {
         limpiarErroresContrato();
         setDatosContrato({
-            fecha_ingreso_empresa: colaborador.fecha_ingreso_empresa ?? '',
+            fecha_ingreso_empresa: colaborador.fecha_ingreso_empresa ?? colaborador.contrato_fecha_desde ?? '',
             fecha_retiro_empresa: colaborador.fecha_retiro_empresa ?? '',
             cargo: colaborador.cargo ?? '',
             tipo_contrato: colaborador.tipo_contrato ?? '',
@@ -370,6 +370,18 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     };
 
     const guardarEdicionContrato = () => {
+        if (colaborador.contrato_actual_id && !datosContrato.fecha_ingreso_empresa) {
+            const prorrogas = colaborador.cantidad_prorrogas_contrato_actual ?? 0;
+            const archivos = colaborador.cantidad_archivos_contrato_actual ?? 0;
+            if (
+                !confirm(
+                    `Quitar la fecha de inicio eliminará definitivamente el contrato actual, sus ${prorrogas} prórrogas y ${archivos} archivos asociados. Esta acción no se puede deshacer. ¿Continuar?`,
+                )
+            ) {
+                return;
+            }
+        }
+
         actualizarContrato(route('gente.contratos.datos.update', colaborador.id), {
             preserveScroll: true,
             onSuccess: () => setContratoEnEdicion(false),
@@ -377,22 +389,40 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     };
 
     const handleEliminarDatosContrato = () => {
-        if (!confirm('¿Eliminar las fechas y el tipo del contrato? Se conservarán el colaborador, el cargo, sus documentos y los historiales.')) {
+        const prorrogas = colaborador.cantidad_prorrogas_contrato_actual ?? 0;
+        const archivos = colaborador.cantidad_archivos_contrato_actual ?? 0;
+        if (
+            !confirm(
+                `¿Eliminar definitivamente el contrato actual, sus ${prorrogas} prórrogas y ${archivos} archivos asociados? Esta acción no se puede deshacer.`,
+            )
+        ) {
             return;
         }
 
         setEliminandoContrato(true);
         router.delete(route('gente.contratos.datos.destroy', colaborador.id), {
             preserveScroll: true,
+            preserveState: false,
             onFinish: () => setEliminandoContrato(false),
         });
     };
 
     const handleEliminarContratoHistorial = (contratoId: number) => {
-        if (!confirm('¿Eliminar este contrato y sus prórrogas asociadas? Esta acción no se puede deshacer.')) return;
+        const contrato = colaborador.historial_contratos?.find((item) => item.id === contratoId);
+        const prorrogas = contrato?.cantidad_prorrogas ?? 0;
+        const archivos = contrato?.cantidad_archivos ?? 0;
+        if (
+            !confirm(
+                `¿Eliminar definitivamente este contrato, sus ${prorrogas} prórrogas y ${archivos} archivos asociados? Esta acción no se puede deshacer.`,
+            )
+        ) {
+            return;
+        }
+
         setEliminandoContratoHistorial(contratoId);
         router.delete(route('gente.contratos.historial.destroy', { colaborador: colaborador.id, contrato: contratoId }), {
             preserveScroll: true,
+            preserveState: false,
             onFinish: () => setEliminandoContratoHistorial(null),
         });
     };
@@ -458,11 +488,18 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     };
 
     const historialContratos = colaborador.historial_contratos ?? [];
+    const contratosRegistrados = historialContratos.filter((contrato) => !contrato.es_legacy);
     const tieneFinalizacion = colaborador.tiene_finalizacion ?? false;
-    const tieneDatosContrato = Boolean(colaborador.fecha_ingreso_empresa || colaborador.fecha_retiro_empresa || colaborador.tipo_contrato) && historialContratos.length > 0;
-    const { label: estadoLabel, variant: estadoVariant } = historialContratos.length === 0
+    const tieneDatosContrato = Boolean(
+        colaborador.fecha_ingreso_empresa ||
+        colaborador.fecha_retiro_empresa ||
+        colaborador.contrato_fecha_desde ||
+        colaborador.contrato_fecha_hasta ||
+        colaborador.tipo_contrato,
+    );
+    const { label: estadoLabel, variant: estadoVariant } = historialContratos.length === 0 && !tieneDatosContrato
         ? { label: 'Sin contrato', variant: 'secondary' as const }
-        : estadoContrato(colaborador.fecha_vencimiento_vigente ?? colaborador.fecha_retiro_empresa, tieneFinalizacion);
+        : presentarEstadoContrato(colaborador.estado_contrato, colaborador.dias_para_vencimiento ?? null);
     const todasFechasPreaviso = [...fechas_preaviso];
     const documentosContrato = documentos['documento_contrato'] || [];
     const documentoPorContrato = new Map(
@@ -475,7 +512,9 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     const prorrogas = colaborador.prorrogas ?? [];
     const historialCargos = colaborador.historial_cargos ?? [];
     const dias = colaborador.dias_para_vencimiento ?? null;
-    const mostrarAlerta = !tieneFinalizacion && historialContratos.length > 0 && dias !== null && dias <= 35;
+    const mostrarAlerta = historialContratos.length > 0
+        && dias !== null
+        && (colaborador.estado_contrato === 'por_vencer' || colaborador.estado_contrato === 'vencido');
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -522,10 +561,10 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <ProrrogarContratoDialog
                                     colaboradorId={colaborador.id}
                                     nombreCompleto={colaborador.nombre_completo}
-                                    fechaActual={colaborador.fecha_retiro_empresa}
+                                    fechaActual={colaborador.fecha_vencimiento_vigente ?? colaborador.fecha_retiro_empresa}
                                     cantidadProrrogas={colaborador.cantidad_prorrogas_contrato_actual ?? 0}
                                     esAprendiz={colaborador.contrato_actual_es_aprendiz}
-                                    contratos={historialContratos}
+                                    contratos={contratosRegistrados}
                                     prorrogas={prorrogas}
                                     catalogoTiposContrato={catalogos.tiposContrato}
                                     trigger={
@@ -533,8 +572,8 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                             variant="outline"
                                             size="sm"
                                             className="gap-1.5"
-                                            disabled={historialContratos.length === 0}
-                                            title={historialContratos.length === 0 ? 'No se puede prorrogar porque no hay contratos registrados' : undefined}
+                                            disabled={contratosRegistrados.length === 0}
+                                            title={contratosRegistrados.length === 0 ? 'No se puede prorrogar porque no hay contratos registrados' : undefined}
                                         >
                                             <Calendar className="size-4 text-cyan-700 dark:text-cyan-300" />
                                             Prorrogar contrato
@@ -583,7 +622,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                 </div>
 
                 {/* Aviso bajo la tarjeta de información del contrato */}
-                {mostrarAlerta && (
+                {mostrarAlerta && dias !== null && (
                     <div
                         className={`flex flex-col gap-3 rounded-xl border p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between ${
                             dias < 0
@@ -724,6 +763,11 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                         <TableCell>
                                                             <div className="flex flex-col gap-1">
                                                                 <span className="text-sm font-medium">Contrato {i + 1}</span>
+                                                                {c.es_legacy && (
+                                                                    <span className="text-muted-foreground text-[10px]">
+                                                                        Datos heredados (sin registro contractual)
+                                                                    </span>
+                                                                )}
                                                                 {(c.cantidad_prorrogas ?? 0) > 0 && (
                                                                     <span className="text-muted-foreground text-xs">
                                                                         {c.cantidad_prorrogas} {c.cantidad_prorrogas === 1 ? 'prórroga' : 'prórrogas'}
@@ -797,9 +841,9 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                             )}
                                                         </TableCell>
                                                         <TableCell>
-                                                            {c.estado === 'activo' && !tieneFinalizacion && (
+                                                            {(c.puede_editar || c.puede_eliminar) && (
                                                                 <div className="flex items-center gap-1">
-                                                                    {contratoEditandoId === c.id ? (
+                                                                    {contratoEditandoId === c.id && c.puede_editar ? (
                                                                         <>
                                                                             <Button
                                                                                 type="button"
@@ -830,31 +874,35 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                         </>
                                                                     ) : (
                                                                         <>
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="icon"
-                                                                                className="size-8"
-                                                                                onClick={() => iniciarEdicionContratoHistorial(c)}
-                                                                                title="Editar"
-                                                                            >
-                                                                                <Pencil className="size-4" />
-                                                                            </Button>
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="icon"
-                                                                                className="text-destructive hover:bg-destructive/10 size-8"
-                                                                                disabled={eliminandoContratoHistorial === c.id}
-                                                                                onClick={() => handleEliminarContratoHistorial(c.id)}
-                                                                                title="Eliminar contrato"
-                                                                            >
-                                                                                {eliminandoContratoHistorial === c.id ? (
-                                                                                    <LoaderCircle className="size-4 animate-spin" />
-                                                                                ) : (
-                                                                                    <Trash2 className="size-4" />
-                                                                                )}
-                                                                            </Button>
+                                                                            {c.puede_editar && (
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="size-8"
+                                                                                    onClick={() => iniciarEdicionContratoHistorial(c)}
+                                                                                    title="Editar"
+                                                                                >
+                                                                                    <Pencil className="size-4" />
+                                                                                </Button>
+                                                                            )}
+                                                                            {c.puede_eliminar && (
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="text-destructive hover:bg-destructive/10 size-8"
+                                                                                    disabled={eliminandoContratoHistorial === c.id}
+                                                                                    onClick={() => handleEliminarContratoHistorial(c.id)}
+                                                                                    title="Eliminar contrato"
+                                                                                >
+                                                                                    {eliminandoContratoHistorial === c.id ? (
+                                                                                        <LoaderCircle className="size-4 animate-spin" />
+                                                                                    ) : (
+                                                                                        <Trash2 className="size-4" />
+                                                                                    )}
+                                                                                </Button>
+                                                                            )}
                                                                         </>
                                                                     )}
                                                                 </div>
@@ -871,6 +919,9 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                             <span className="text-sm font-medium">Contrato 1</span>
                                                             {contratoEnEdicion ? (
                                                                 <div className="grid gap-1">
+                                                                    <span className="text-muted-foreground text-[10px]">
+                                                                        Tipo de contrato <span className="text-destructive">*</span>
+                                                                    </span>
                                                                     <Select
                                                                         value={datosContrato.tipo_contrato || '__sin_tipo_contrato__'}
                                                                         onValueChange={(value) =>
@@ -881,7 +932,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                         }
                                                                         disabled={guardandoContrato}
                                                                     >
-                                                                        <SelectTrigger aria-label="Tipo de contrato" className="h-8 text-xs">
+                                                                        <SelectTrigger aria-label="Tipo de contrato, obligatorio" aria-required="true" className="h-8 text-xs">
                                                                             <SelectValue placeholder="Tipo de contrato" />
                                                                         </SelectTrigger>
                                                                         <SelectContent>
@@ -918,7 +969,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                 <InputError message={erroresContrato.fecha_ingreso_empresa} />
                                                             </div>
                                                         ) : (
-                                                            formatFecha(colaborador.fecha_ingreso_empresa)
+                                                            formatFecha(colaborador.fecha_ingreso_empresa ?? colaborador.contrato_fecha_desde ?? null)
                                                         )}
                                                     </TableCell>
                                                     <TableCell>
@@ -1182,7 +1233,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                             <XCircle className="size-4" />
                                                                         </Button>
                                                                     </>
-                                                                ) : !tieneFinalizacion ? (
+                                                                ) : p.puede_editar ? (
                                                                     <Button
                                                                         type="button"
                                                                         variant="ghost"
@@ -1195,25 +1246,26 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                         <Pencil className="size-4" />
                                                                     </Button>
                                                                 ) : null}
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="text-destructive hover:bg-destructive/10 size-8"
-                                                                    disabled={
-                                                                        tieneFinalizacion ||
-                                                                        eliminandoProrroga === p.id || prorrogaEnEdicion !== null || guardandoProrroga
-                                                                    }
-                                                                    onClick={() => handleEliminarProrroga(p)}
-                                                                    title={tieneFinalizacion ? 'No se puede eliminar: contrato finalizado' : 'Eliminar registro de prórroga'}
-                                                                    aria-label={`Eliminar ${p.tipo === 'finalizacion' ? 'finalización' : 'prórroga'}`}
-                                                                >
-                                                                    {eliminandoProrroga === p.id ? (
-                                                                        <LoaderCircle className="size-4 animate-spin" />
-                                                                    ) : (
-                                                                        <Trash2 className="size-4" />
-                                                                    )}
-                                                                </Button>
+                                                                {p.puede_eliminar && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="text-destructive hover:bg-destructive/10 size-8"
+                                                                        disabled={
+                                                                            eliminandoProrroga === p.id || prorrogaEnEdicion !== null || guardandoProrroga
+                                                                        }
+                                                                        onClick={() => handleEliminarProrroga(p)}
+                                                                        title="Eliminar registro de prórroga"
+                                                                        aria-label={`Eliminar ${p.tipo === 'finalizacion' ? 'finalización' : 'prórroga'}`}
+                                                                    >
+                                                                        {eliminandoProrroga === p.id ? (
+                                                                            <LoaderCircle className="size-4 animate-spin" />
+                                                                        ) : (
+                                                                            <Trash2 className="size-4" />
+                                                                        )}
+                                                                    </Button>
+                                                                )}
                                                             </div>
                                                             {p.documento_path ? (
                                                                 <div className="flex items-center gap-1.5">
@@ -1229,26 +1281,27 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                             {p.documento_nombre || 'Prórroga'}
                                                                         </span>
                                                                     </a>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        className="size-6 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                                                                        disabled={tieneFinalizacion || eliminandoDocProrroga === p.id}
-                                                                        onClick={() => handleEliminarDocumentoProrroga(p.id)}
-                                                                        title={tieneFinalizacion ? 'No se puede eliminar: contrato finalizado' : 'Eliminar documento de prórroga'}
-                                                                    >
-                                                                        {eliminandoDocProrroga === p.id ? (
-                                                                            <LoaderCircle className="size-3.5 animate-spin" />
-                                                                        ) : (
-                                                                            <Trash2 className="size-3.5" />
-                                                                        )}
-                                                                    </Button>
+                                                                    {p.puede_eliminar && (
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            className="size-6 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                                                                            disabled={eliminandoDocProrroga === p.id}
+                                                                            onClick={() => handleEliminarDocumentoProrroga(p.id)}
+                                                                            title="Eliminar documento de prórroga"
+                                                                        >
+                                                                            {eliminandoDocProrroga === p.id ? (
+                                                                                <LoaderCircle className="size-3.5 animate-spin" />
+                                                                            ) : (
+                                                                                <Trash2 className="size-3.5" />
+                                                                            )}
+                                                                        </Button>
+                                                                    )}
                                                                 </div>
                                                             ) : (
-                                                                <div
+                                                                p.puede_editar && <div
                                                                     onDragOver={(e) => {
-                                                                        if (tieneFinalizacion) return;
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
                                                                         setDraggingId(p.id);
@@ -1262,19 +1315,15 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
                                                                         setDraggingId(null);
-                                                                        if (tieneFinalizacion) return;
                                                                         const file = e.dataTransfer.files?.[0];
                                                                         if (file) handleSubirDocumentoProrroga(p.id, file);
                                                                     }}
-                                                                    onClick={() => { if (!tieneFinalizacion) fileInputRefs.current[p.id]?.click(); }}
+                                                                    onClick={() => fileInputRefs.current[p.id]?.click()}
                                                                     className={`group flex items-center justify-center gap-1.5 rounded-md border border-dashed px-2.5 py-1.5 transition-all select-none ${
-                                                                        tieneFinalizacion
-                                                                            ? 'cursor-not-allowed border-muted-foreground/20 text-muted-foreground/40'
-                                                                            : draggingId === p.id
-                                                                              ? 'cursor-pointer border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-400/20 dark:bg-emerald-950/30 dark:text-emerald-300'
-                                                                              : 'cursor-pointer border-muted-foreground/30 hover:bg-muted/40 text-muted-foreground hover:text-foreground hover:border-emerald-500/60'
+                                                                        draggingId === p.id
+                                                                            ? 'cursor-pointer border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-400/20 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                                                            : 'cursor-pointer border-muted-foreground/30 hover:bg-muted/40 text-muted-foreground hover:text-foreground hover:border-emerald-500/60'
                                                                     }`}
-                                                                    title={tieneFinalizacion ? 'No se pueden subir documentos: contrato finalizado' : undefined}
                                                                 >
                                                                     <input
                                                                         type="file"
@@ -1465,36 +1514,38 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                     <TableCell className="text-xs">{h.pertenece_a}</TableCell>
                                                     <TableCell className="text-right">
                                                         <div className="flex items-center justify-end gap-1">
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="size-7 text-muted-foreground hover:text-foreground"
-                                                                title={tieneFinalizacion ? 'No se puede editar: contrato finalizado' : 'Editar registro de cargo'}
-                                                                disabled={tieneFinalizacion}
-                                                                onClick={() => {
-                                                                    setCargoAEditar(h);
-                                                                    setModalEditarCargoOpen(true);
-                                                                }}
-                                                            >
-                                                                <Pencil className="size-3.5" />
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="size-7 text-muted-foreground hover:text-destructive"
-                                                                title={tieneFinalizacion ? 'No se puede eliminar: contrato finalizado' : 'Eliminar registro'}
-                                                                disabled={tieneFinalizacion}
-                                                                onClick={() => {
-                                                                    if (!confirm(`¿Eliminar el registro de cargo "${h.cargo}"?`)) return;
-                                                                    router.delete(route('gente.colaboradores.cargos.destroy', { colaborador: colaborador.id, cargo: h.id }), {
-                                                                        preserveScroll: true,
-                                                                    });
-                                                                }}
-                                                            >
-                                                                <Trash2 className="size-3.5" />
-                                                            </Button>
+                                                            {h.puede_editar && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="size-7 text-muted-foreground hover:text-foreground"
+                                                                    title="Editar registro de cargo"
+                                                                    onClick={() => {
+                                                                        setCargoAEditar(h);
+                                                                        setModalEditarCargoOpen(true);
+                                                                    }}
+                                                                >
+                                                                    <Pencil className="size-3.5" />
+                                                                </Button>
+                                                            )}
+                                                            {h.puede_eliminar && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="size-7 text-muted-foreground hover:text-destructive"
+                                                                    title="Eliminar registro"
+                                                                    onClick={() => {
+                                                                        if (!confirm(`¿Eliminar el registro de cargo "${h.cargo}"?`)) return;
+                                                                        router.delete(route('gente.colaboradores.cargos.destroy', { colaborador: colaborador.id, cargo: h.id }), {
+                                                                            preserveScroll: true,
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <Trash2 className="size-3.5" />
+                                                                </Button>
+                                                            )}
                                                         </div>
                                                     </TableCell>
                                                 </TableRow>
@@ -1554,7 +1605,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                 <h3 className="text-foreground text-sm font-semibold">Contrato</h3>
                             </div>
                             <div className="divide-border divide-y overflow-hidden rounded-xl border">
-                                {historialContratos.map((contrato, index) => {
+                                {contratosRegistrados.map((contrato, index) => {
                                     const documento = documentoPorContrato.get(contrato.id);
                                     const subiendoEsteContrato = contratoSubiendoId === contrato.id;
                                     const arrastrandoEsteContrato = draggingContratoId === contrato.id;
@@ -1591,92 +1642,100 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                             <span className="truncate">{documento.name ?? 'Abrir documento'}</span>
                                                             <ExternalLink className="text-muted-foreground size-3 shrink-0" />
                                                         </a>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground size-6 shrink-0"
-                                                            disabled={eliminandoId === documento.id}
-                                                            onClick={() => handleQuitarArchivo(documento)}
-                                                            title="Quitar archivo sin borrar el contrato"
-                                                        >
-                                                            <X className="size-3.5" />
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="size-6 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                                                            disabled={eliminandoId === documento.id}
-                                                            onClick={() => handleEliminarDocumento(documento)}
-                                                            title="Eliminar archivo del contrato"
-                                                        >
-                                                            {eliminandoId === documento.id ? (
-                                                                <LoaderCircle className="size-3.5 animate-spin" />
-                                                            ) : (
-                                                                <Trash2 className="size-3.5" />
-                                                            )}
-                                                        </Button>
+                                                        {documento.puede_eliminar && (
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground size-6 shrink-0"
+                                                                    disabled={eliminandoId === documento.id}
+                                                                    onClick={() => handleQuitarArchivo(documento)}
+                                                                    title="Quitar archivo sin borrar el contrato"
+                                                                >
+                                                                    <X className="size-3.5" />
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="size-6 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                                                                    disabled={eliminandoId === documento.id}
+                                                                    onClick={() => handleEliminarDocumento(documento)}
+                                                                    title="Eliminar archivo del contrato"
+                                                                >
+                                                                    {eliminandoId === documento.id ? (
+                                                                        <LoaderCircle className="size-3.5 animate-spin" />
+                                                                    ) : (
+                                                                        <Trash2 className="size-3.5" />
+                                                                    )}
+                                                                </Button>
+                                                            </>
+                                                        )}
                                                     </>
                                                 ) : (
                                                     <span className="text-muted-foreground text-xs">Sin archivo</span>
                                                 )}
-                                                <input
-                                                    type="file"
-                                                    ref={(element) => {
-                                                        contratoInputRefs.current[contrato.id] = element;
-                                                    }}
-                                                    className="hidden"
-                                                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                                                    disabled={subiendoContrato !== null || eliminandoId !== null}
-                                                    onChange={(event) => {
-                                                        const file = event.target.files?.[0];
-                                                        if (file) handleSubirContrato(contrato.id, file);
-                                                        event.target.value = '';
-                                                    }}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    disabled={subiendoContrato !== null || eliminandoId !== null}
-                                                    onDragOver={(event) => {
-                                                        event.preventDefault();
-                                                        event.stopPropagation();
-                                                        setDraggingContratoId(contrato.id);
-                                                    }}
-                                                    onDragLeave={(event) => {
-                                                        event.preventDefault();
-                                                        event.stopPropagation();
-                                                        setDraggingContratoId(null);
-                                                    }}
-                                                    onDrop={(event) => {
-                                                        event.preventDefault();
-                                                        event.stopPropagation();
-                                                        setDraggingContratoId(null);
-                                                        const file = event.dataTransfer.files[0];
-                                                        if (file) handleSubirContrato(contrato.id, file);
-                                                    }}
-                                                    onClick={() => contratoInputRefs.current[contrato.id]?.click()}
-                                                    className={`group flex cursor-pointer items-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 text-xs transition-all select-none disabled:cursor-not-allowed disabled:opacity-50 ${
-                                                        arrastrandoEsteContrato
-                                                            ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300'
-                                                            : 'border-muted-foreground/30 text-muted-foreground hover:bg-muted/40 hover:text-foreground hover:border-emerald-500/60'
-                                                    }`}
-                                                >
-                                                    {subiendoEsteContrato ? (
-                                                        <LoaderCircle className="size-3.5 animate-spin" />
-                                                    ) : (
-                                                        <Upload className="size-3.5 shrink-0 transition-transform group-hover:-translate-y-0.5" />
-                                                    )}
-                                                    <span>
-                                                        {subiendoEsteContrato
-                                                            ? 'Subiendo...'
-                                                            : arrastrandoEsteContrato
-                                                              ? 'Suelta aquí'
-                                                              : documento?.path
-                                                                ? 'Reemplazar'
-                                                                : 'Subir contrato'}
-                                                    </span>
-                                                </button>
+                                                {contrato.puede_editar && (
+                                                    <>
+                                                        <input
+                                                            type="file"
+                                                            ref={(element) => {
+                                                                contratoInputRefs.current[contrato.id] = element;
+                                                            }}
+                                                            className="hidden"
+                                                            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                                                            disabled={subiendoContrato !== null || eliminandoId !== null}
+                                                            onChange={(event) => {
+                                                                const file = event.target.files?.[0];
+                                                                if (file) handleSubirContrato(contrato.id, file);
+                                                                event.target.value = '';
+                                                            }}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={subiendoContrato !== null || eliminandoId !== null}
+                                                            onDragOver={(event) => {
+                                                                event.preventDefault();
+                                                                event.stopPropagation();
+                                                                setDraggingContratoId(contrato.id);
+                                                            }}
+                                                            onDragLeave={(event) => {
+                                                                event.preventDefault();
+                                                                event.stopPropagation();
+                                                                setDraggingContratoId(null);
+                                                            }}
+                                                            onDrop={(event) => {
+                                                                event.preventDefault();
+                                                                event.stopPropagation();
+                                                                setDraggingContratoId(null);
+                                                                const file = event.dataTransfer.files[0];
+                                                                if (file) handleSubirContrato(contrato.id, file);
+                                                            }}
+                                                            onClick={() => contratoInputRefs.current[contrato.id]?.click()}
+                                                            className={`group flex cursor-pointer items-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 text-xs transition-all select-none disabled:cursor-not-allowed disabled:opacity-50 ${
+                                                                arrastrandoEsteContrato
+                                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300'
+                                                                    : 'border-muted-foreground/30 text-muted-foreground hover:bg-muted/40 hover:text-foreground hover:border-emerald-500/60'
+                                                            }`}
+                                                        >
+                                                            {subiendoEsteContrato ? (
+                                                                <LoaderCircle className="size-3.5 animate-spin" />
+                                                            ) : (
+                                                                <Upload className="size-3.5 shrink-0 transition-transform group-hover:-translate-y-0.5" />
+                                                            )}
+                                                            <span>
+                                                                {subiendoEsteContrato
+                                                                    ? 'Subiendo...'
+                                                                    : arrastrandoEsteContrato
+                                                                      ? 'Suelta aquí'
+                                                                      : documento?.path
+                                                                        ? 'Reemplazar'
+                                                                        : 'Subir contrato'}
+                                                            </span>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         </div>
                                     );
@@ -1698,7 +1757,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                     <ExternalLink className="size-3 shrink-0" />
                                                 </a>
                                             )}
-                                            {documento.id && (
+                                            {documento.id && documento.puede_eliminar && (
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
@@ -1719,7 +1778,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                         </div>
                                     </div>
                                 ))}
-                                {historialContratos.length === 0 && documentosSinContrato.length === 0 && (
+                                {contratosRegistrados.length === 0 && documentosSinContrato.length === 0 && (
                                     <div className="bg-card flex items-center justify-between gap-3 px-4 py-3">
                                         <span className="text-muted-foreground text-xs">No hay contratos registrados para cargar documentos.</span>
                                         <Button type="button" variant="outline" size="sm" className="gap-1.5 text-xs" asChild>
@@ -1785,23 +1844,25 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                 <span className="truncate">{fp.documento.name}</span>
                                                                 <ExternalLink className="text-muted-foreground size-3 shrink-0" />
                                                             </a>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="size-6 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                                                                disabled={eliminandoId === fp.documento.id}
-                                                                onClick={() => handleEliminarPreaviso(fp.documento!.id)}
-                                                                title="Eliminar preaviso"
-                                                            >
-                                                                {eliminandoId === fp.documento.id ? (
-                                                                    <LoaderCircle className="size-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <Trash2 className="size-3.5" />
-                                                                )}
-                                                            </Button>
+                                                            {fp.documento.puede_eliminar && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="size-6 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                                                                    disabled={eliminandoId === fp.documento.id}
+                                                                    onClick={() => handleEliminarPreaviso(fp.documento!.id)}
+                                                                    title="Eliminar preaviso"
+                                                                >
+                                                                    {eliminandoId === fp.documento.id ? (
+                                                                        <LoaderCircle className="size-3.5 animate-spin" />
+                                                                    ) : (
+                                                                        <Trash2 className="size-3.5" />
+                                                                    )}
+                                                                </Button>
+                                                            )}
                                                         </div>
-                                                    ) : (
+                                                    ) : fp.puede_editar ? (
                                                         <div
                                                             onDragOver={(e) => {
                                                                 e.preventDefault();
@@ -1851,6 +1912,9 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                                 </>
                                                             )}
                                                         </div>
+                                                    ) : null}
+                                                    {!fp.documento && !fp.puede_editar && (
+                                                        <span className="text-muted-foreground text-xs">Solo lectura</span>
                                                     )}
                                                 </div>
                                             </div>
@@ -1877,10 +1941,10 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                     <FileText className="size-3" />
                                                     <span className="max-w-[150px] truncate">{op.name || 'Preaviso'}</span>
                                                 </a>
-                                                {op.id && (
+                                                {op.puede_eliminar && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleEliminarPreaviso(op.id!)}
+                                                        onClick={() => handleEliminarPreaviso(op.id)}
                                                         className="ml-1 text-red-500 hover:text-red-700"
                                                     >
                                                         <Trash2 className="size-3" />

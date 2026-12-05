@@ -13,6 +13,8 @@ namespace App\Support\Seguridad;
  */
 class ColaboradorDocumentoCampos
 {
+    public const MIMES = 'pdf,doc,docx,jpg,jpeg,png';
+
     /**
      * Devuelve las claves (key) de los documentos que aplican a un paso dado.
      *
@@ -62,5 +64,19 @@ class ColaboradorDocumentoCampos
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * Documentos con acceso restringido por pertenecer al historial contractual.
+     *
+     * @return array<int, string>
+     */
+    public static function contractuales(): array
+    {
+        return [
+            'documento_contrato',
+            'documento_preaviso_terminacion',
+            'documento_prorroga',
+        ];
     }
 }

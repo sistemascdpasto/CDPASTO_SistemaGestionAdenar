@@ -169,7 +169,87 @@ class ColaboradorWizardTest extends TestCase
         $this->assertSame('Término fijo', $colaborador->fresh()->tipo_contrato);
     }
 
-    public function test_changing_status_requires_new_contract_and_cargo_dates(): void
+    public function test_first_contract_dates_require_a_type_before_they_can_be_saved(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100227',
+            'nombres' => 'Fechas',
+            'apellidos' => 'Sin tipo',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+
+        $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'es_nuevo_contrato' => '0',
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2025-12-31',
+        ])->assertRedirect()->assertSessionHasErrors('tipo_contrato');
+
+        $this->assertDatabaseMissing('colaborador_contratos', ['colaborador_id' => $colaborador->id]);
+        $this->assertNull($colaborador->fresh()->fecha_ingreso_empresa);
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
+    }
+
+    public function test_adding_a_contract_after_deleting_the_last_one_makes_it_visible_in_contract_history(): void
+    {
+        $user = $this->genteUser();
+        $this->asociarCargo('CONDUCTOR', 'Operativa');
+        $colaborador = Colaborador::create([
+            'cedula' => '900100226',
+            'nombres' => 'Contrato',
+            'apellidos' => 'Reagregado',
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'fecha_retiro_empresa' => '2025-12-31',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $contratoAnterior = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+            'estado' => 'activo',
+        ]);
+
+        $this->actingAs($user)
+            ->delete(route('gente.contratos.historial.destroy', [$colaborador, $contratoAnterior]))
+            ->assertRedirect();
+
+        $fechaInicio = now()->addDay()->toDateString();
+        $fechaFin = now()->addMonths(6)->toDateString();
+
+        $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'es_nuevo_contrato' => '0',
+            'tipo_contrato' => 'Indefinido',
+            'fecha_ingreso_empresa' => $fechaInicio,
+            'fecha_retiro_empresa' => $fechaFin,
+            'area' => 'Operativa',
+            'cargo' => 'CONDUCTOR',
+            'cargo_fecha_inicio' => $fechaInicio,
+            'redirect_to' => 'contratos',
+        ])->assertRedirect(route('gente.contratos.show', $colaborador));
+
+        $this->assertDatabaseHas('colaborador_contratos', [
+            'colaborador_id' => $colaborador->id,
+            'tipo_contrato' => 'Indefinido',
+            'fecha_inicio' => $fechaInicio,
+            'fecha_fin' => $fechaFin,
+            'estado' => 'activo',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.contratos.show', $colaborador))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaborador.historial_contratos.0.tipo_contrato', 'Indefinido')
+                ->where('colaborador.historial_contratos.0.fecha_inicio', $fechaInicio)
+                ->where('colaborador.historial_contratos.0.fecha_fin', $fechaFin)
+            );
+    }
+
+    public function test_finalizing_requires_the_real_finalization_date(): void
     {
         $user = $this->genteUser();
         $colaborador = Colaborador::create([
@@ -180,29 +260,69 @@ class ColaboradorWizardTest extends TestCase
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'estado' => 'activo',
+        ]);
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
             'is_active' => false,
-            'es_nuevo_contrato' => '1',
-        ])->assertSessionHasErrors([
-            'cargo',
-            'cargo_fecha_inicio',
-            'nuevo_tipo_contrato',
-            'nuevo_cargo',
-            'nuevo_fecha_inicio',
-            'nuevo_fecha_fin',
-        ]);
+        ])->assertSessionHasErrors(['fecha_finalizacion']);
+
+        $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'is_active' => false,
+            'fecha_finalizacion' => now()->addDay()->toDateString(),
+        ])->assertSessionHasErrors(['fecha_finalizacion']);
 
         $this->assertTrue($colaborador->fresh()->is_active);
-        $this->assertSame(0, $colaborador->contratos()->count());
+        $this->assertSame(1, $colaborador->contratos()->count());
     }
 
-    public function test_deactivating_creates_a_finalized_contract_and_new_inactive_cargo_history(): void
+    public function test_status_toggle_redirects_to_paso3_without_changing_state_directly(): void
     {
         $user = $this->genteUser();
-        $this->asociarCargo('SUPERVISOR', 'Operativa');
-        $fechaInicio = now()->addDay()->toDateString();
-        $fechaFin = now()->addMonths(6)->toDateString();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100227',
+            'nombres' => 'Cambio',
+            'apellidos' => 'Guiado',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'estado' => 'activo',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.colaboradores.toggle-activo', $colaborador))
+            ->assertRedirect(route('gente.colaboradores.edit', [
+                'colaborador' => $colaborador,
+                'paso' => 3,
+                'estado_solicitado' => false,
+            ]));
+
+        $this->assertTrue($colaborador->fresh()->is_active);
+
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.edit', [
+                'colaborador' => $colaborador,
+                'paso' => 3,
+                'estado_solicitado' => false,
+            ]))
+            ->assertInertia(fn ($page) => $page
+                ->where('currentStep', 3)
+                ->where('estadoSolicitado', false)
+            );
+    }
+
+    public function test_deactivating_stores_the_real_date_without_replacing_contract_expiry(): void
+    {
+        $user = $this->genteUser();
         $inicioAnterior = now()->subYear()->toDateString();
         $finAnterior = now()->subDay()->toDateString();
         $colaborador = Colaborador::create([
@@ -230,27 +350,23 @@ class ColaboradorWizardTest extends TestCase
             'fecha_inicio' => $inicioAnterior,
             'estado' => 'ACTIVO',
         ]);
+        $fechaFinalizacion = now()->subDay()->toDateString();
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
             'is_active' => false,
-            'es_nuevo_contrato' => '1',
-            'nuevo_tipo_contrato' => 'Término fijo',
-            'nuevo_fecha_inicio' => $fechaInicio,
-            'nuevo_fecha_fin' => $fechaFin,
-            'nuevo_cargo' => 'SUPERVISOR',
-            'nuevo_area' => 'Operativa',
-            'cargo' => 'SUPERVISOR',
-            'area' => 'Operativa',
-            'cargo_fecha_inicio' => $fechaInicio,
-            'guardar_historial_cargo' => 'si',
+            'fecha_finalizacion' => $fechaFinalizacion,
         ])->assertRedirect();
 
         $colaborador->refresh();
         $this->assertFalse($colaborador->is_active);
-        $this->assertSame('finalizado', $colaborador->contratos()->latest('id')->firstOrFail()->estado);
-        $this->assertSame('SUPERVISOR', $colaborador->cargos()->latest('id')->firstOrFail()->cargo);
-        $this->assertSame('INACTIVO', $colaborador->cargos()->latest('id')->firstOrFail()->estado);
-        $this->assertSame($fechaFin, $colaborador->cargos()->latest('id')->firstOrFail()->fecha_fin->toDateString());
+        $contrato = $colaborador->contratos()->latest('id')->firstOrFail();
+        $cargo = $colaborador->cargos()->latest('id')->firstOrFail();
+        $this->assertSame('finalizado', $contrato->estado);
+        $this->assertSame($fechaFinalizacion, $contrato->fecha_finalizacion->toDateString());
+        $this->assertSame($finAnterior, $contrato->fecha_fin->toDateString());
+        $this->assertSame('CONDUCTOR', $cargo->cargo);
+        $this->assertSame('INACTIVO', $cargo->estado);
+        $this->assertSame($fechaFinalizacion, $cargo->fecha_fin->toDateString());
         $this->assertFalse($colaborador->activacionHistorial()->latest('id')->firstOrFail()->is_active);
     }
 
@@ -271,6 +387,21 @@ class ColaboradorWizardTest extends TestCase
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $fechaFinalizacionAnterior = now()->subDay()->toDateString();
+        $contratoAnterior = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => now()->subYear()->toDateString(),
+            'fecha_fin' => $fechaFinalizacionAnterior,
+            'fecha_finalizacion' => $fechaFinalizacionAnterior,
+            'estado' => 'finalizado',
+        ]);
+        $colaborador->prorrogas()->create([
+            'contrato_id' => $contratoAnterior->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => $fechaFinalizacionAnterior,
+            'fecha_nueva' => $fechaFinalizacionAnterior,
+            'tipo' => 'finalizacion',
+        ]);
         $colaborador->cargos()->create([
             'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
@@ -280,10 +411,16 @@ class ColaboradorWizardTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('gente.colaboradores.edit', ['colaborador' => $colaborador, 'paso' => 3]))
+            ->get(route('gente.colaboradores.edit', [
+                'colaborador' => $colaborador,
+                'paso' => 3,
+                'estado_solicitado' => true,
+            ]))
             ->assertInertia(fn ($page) => $page
                 ->component('gente/colaboradores/wizard/index')
                 ->where('currentStep', 3)
+                ->where('esReingreso', true)
+                ->where('fechaFinalizacionAnterior', $fechaFinalizacionAnterior)
             );
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
@@ -297,14 +434,58 @@ class ColaboradorWizardTest extends TestCase
             'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
             'cargo_fecha_inicio' => $fechaInicio,
-            'guardar_historial_cargo' => 'si',
         ])->assertRedirect(route('gente.colaboradores.show', $colaborador));
 
         $this->assertTrue($colaborador->fresh()->is_active);
         $this->assertTrue($cuenta->fresh()->is_active);
-        $this->assertSame('activo', $colaborador->contratos()->latest('id')->firstOrFail()->estado);
+        $this->assertSame('activo', $colaborador->contratos()->reorder()->latest('id')->firstOrFail()->estado);
         $this->assertSame('ACTIVO', $colaborador->cargos()->latest('id')->firstOrFail()->estado);
         $this->assertTrue($colaborador->activacionHistorial()->latest('id')->firstOrFail()->is_active);
+    }
+
+    public function test_reentry_contract_must_start_after_the_previous_real_finalization(): void
+    {
+        $user = $this->genteUser();
+        $this->asociarCargo('CONDUCTOR', 'Operativa');
+        $fechaFinalizacion = now()->subDay()->toDateString();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100228',
+            'nombres' => 'Reingreso',
+            'apellidos' => 'Fecha',
+            'is_active' => false,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $contratoAnterior = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => now()->subYear()->toDateString(),
+            'fecha_fin' => $fechaFinalizacion,
+            'fecha_finalizacion' => $fechaFinalizacion,
+            'estado' => 'finalizado',
+        ]);
+        $colaborador->prorrogas()->create([
+            'contrato_id' => $contratoAnterior->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => $fechaFinalizacion,
+            'fecha_nueva' => $fechaFinalizacion,
+            'tipo' => 'finalizacion',
+        ]);
+
+        $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'is_active' => true,
+            'es_nuevo_contrato' => '1',
+            'nuevo_tipo_contrato' => 'Término fijo',
+            'nuevo_fecha_inicio' => $fechaFinalizacion,
+            'nuevo_fecha_fin' => now()->addMonths(6)->toDateString(),
+            'nuevo_cargo' => 'CONDUCTOR',
+            'nuevo_area' => 'Operativa',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'Operativa',
+            'cargo_fecha_inicio' => $fechaFinalizacion,
+        ])->assertSessionHasErrors(['nuevo_fecha_inicio']);
+
+        $this->assertFalse($colaborador->fresh()->is_active);
+        $this->assertSame(1, $colaborador->contratos()->count());
     }
 
     public function test_wizard_sorts_contract_history_by_start_date_and_keeps_each_contract_dates(): void
@@ -346,7 +527,7 @@ class ColaboradorWizardTest extends TestCase
         );
     }
 
-    public function test_editing_first_contract_dates_does_not_replace_the_current_contract_dates(): void
+    public function test_regular_users_cannot_edit_first_contract_dates_in_history(): void
     {
         $user = $this->genteUser();
         $colaborador = Colaborador::create([
@@ -390,9 +571,9 @@ class ColaboradorWizardTest extends TestCase
                 'fecha_inicio' => '2022-01-01',
                 'fecha_fin' => '2022-11-30',
             ]]),
-        ])->assertRedirect();
+        ])->assertForbidden();
 
-        $this->assertSame('2022-11-30', $primerContrato->fresh()->fecha_fin->toDateString());
+        $this->assertSame('2022-12-31', $primerContrato->fresh()->fecha_fin->toDateString());
         $this->assertSame('2025-01-01', $contratoActual->fresh()->fecha_inicio->toDateString());
         $this->assertSame('2025-12-31', $contratoActual->fresh()->fecha_fin->toDateString());
         $this->assertSame('2026-03-31', $colaborador->fresh()->fecha_retiro_empresa->toDateString());
@@ -536,7 +717,7 @@ class ColaboradorWizardTest extends TestCase
         ])->assertRedirect(route('gente.colaboradores.wizard', ['colaborador' => $colaborador, 'paso' => 4]));
     }
 
-    public function test_paso3_update_accepts_a_new_past_contract_end_date(): void
+    public function test_paso3_requires_a_contract_start_before_saving_an_end_date(): void
     {
         $user = $this->genteUser();
 
@@ -552,9 +733,10 @@ class ColaboradorWizardTest extends TestCase
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
             'fecha_retiro_empresa' => $fechaRetiro,
-        ])->assertRedirect(route('gente.colaboradores.wizard', ['colaborador' => $colaborador, 'paso' => 4]));
+        ])->assertSessionHasErrors('fecha_ingreso_empresa');
 
-        $this->assertSame($fechaRetiro, $colaborador->fresh()->fecha_retiro_empresa->toDateString());
+        $this->assertNull($colaborador->fresh()->fecha_retiro_empresa);
+        $this->assertSame(0, $colaborador->contratos()->count());
     }
 
     public function test_paso3_update_accepts_a_cargo_change_without_a_start_date(): void
@@ -640,6 +822,12 @@ class ColaboradorWizardTest extends TestCase
             'is_active' => true,
             'estado_registro' => 'completo',
             'wizard_step' => 4,
+        ]);
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2026-12-31',
+            'estado' => 'activo',
         ]);
 
         $this->actingAs($user)
@@ -770,8 +958,8 @@ class ColaboradorWizardTest extends TestCase
             ]))
             ->assertRedirect();
 
-        $this->assertModelMissing($documento);
-        Storage::disk('public')->assertMissing($path);
+        $this->assertSoftDeleted('colaborador_documentos', ['id' => $documento->id]);
+        Storage::disk('public')->assertExists($path);
     }
 
     public function test_eliminar_documento_legacy_limpia_su_columna_y_archivo(): void

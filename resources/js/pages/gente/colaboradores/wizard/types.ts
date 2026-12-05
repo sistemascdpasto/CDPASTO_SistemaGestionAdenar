@@ -102,7 +102,6 @@ export type Paso3FormData = {
     cargo: string;
     perfil_nombre: string;
     perfil: string;
-    guardar_historial_cargo?: 'si' | 'no' | '';
     cargo_fecha_inicio: string;
 
     centro: string;
@@ -111,6 +110,7 @@ export type Paso3FormData = {
     centro_trabajo_otro: string;
     fecha_ingreso_empresa: string;
     fecha_retiro_empresa: string;
+    fecha_finalizacion: string;
     motivo_retiro: string;
     motivo_retiro_observaciones: string;
     tipo_contrato: string;

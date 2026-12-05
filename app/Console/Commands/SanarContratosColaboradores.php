@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Gente\ColaboradorContrato;
 use App\Models\Seguridad\Colaborador;
+use App\Services\Gente\ContratoVigenciaService;
 use Illuminate\Console\Command;
 
 /**
@@ -25,7 +25,7 @@ class SanarContratosColaboradores extends Command
 
     protected $description = 'Crea el primer contrato para colaboradores con fecha_ingreso_empresa pero sin contratos en la tabla colaborador_contratos.';
 
-    public function handle(): int
+    public function handle(ContratoVigenciaService $contratoVigencia): int
     {
         $dryRun = (bool) $this->option('dry-run');
 
@@ -59,14 +59,17 @@ class SanarContratosColaboradores extends Command
 
         $creados = 0;
         foreach ($colaboradores as $colaborador) {
-            $colaborador->contratos()->create([
+            $contrato = $contratoVigencia->crearContratoInicialSiFalta($colaborador, [
                 'tipo_contrato' => $colaborador->tipo_contrato,
                 'cargo'         => $colaborador->cargo,
                 'area'          => $colaborador->area,
                 'fecha_inicio'  => $colaborador->fecha_ingreso_empresa->toDateString(),
                 'fecha_fin'     => $colaborador->fecha_retiro_empresa?->toDateString(),
-                'estado'        => 'activo',
             ]);
+            if (! $contrato) {
+                continue;
+            }
+
             $creados++;
             $this->line("  ✓ {$colaborador->nombres} {$colaborador->apellidos} ({$colaborador->cedula})");
         }

@@ -26,6 +26,15 @@ const TIPOS_BASE = [
     'Justa causa',
 ];
 
+const getHoyLocalISO = () => {
+    const hoy = new Date();
+    const year = hoy.getFullYear();
+    const month = String(hoy.getMonth() + 1).padStart(2, '0');
+    const day = String(hoy.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+};
+
 interface Props {
     colaboradorId: number;
     /** Fecha de la última prórroga o del contrato actual (YYYY-MM-DD) — se precarga como valor */
@@ -36,6 +45,8 @@ interface Props {
 }
 
 export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInicio, trigger }: Props) {
+    const hoyISO = getHoyLocalISO();
+    const fechaMinima = fechaInicio && fechaInicio < hoyISO ? fechaInicio : undefined;
     const [open, setOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
 
@@ -50,13 +61,13 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
     // Al abrir: precarga la fecha y limpia el formulario
     useEffect(() => {
         if (open) {
-            setFechaRetiro(fechaUltima ?? '');
+            setFechaRetiro(fechaUltima && fechaUltima < hoyISO ? fechaUltima : fechaUltima ? hoyISO : '');
             setTipoFinalizacion('');
             setObservaciones('');
             setNuevoTipo('');
             setMostrarInputNuevo(false);
         }
-    }, [open, fechaUltima]);
+    }, [open, fechaUltima, hoyISO]);
 
     const handleAgregarTipo = () => {
         const valor = nuevoTipo.trim();
@@ -121,11 +132,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                     </DialogTitle>
                     <DialogDescription className="text-xs">
                         Registra la fecha y el tipo de finalización. El colaborador quedará desactivado automáticamente.
-                        {fechaInicio && fechaUltima && (
-                            <span className="mt-1 block font-medium text-foreground">
-                                Rango permitido: {fechaInicio} — {fechaUltima}
-                            </span>
-                        )}
+                        La fecha no puede ser posterior a hoy.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -138,8 +145,8 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                             id="finalizar_fecha"
                             type="date"
                             value={fechaRetiro}
-                            min={fechaInicio ?? undefined}
-                            max={fechaUltima ?? undefined}
+                            min={fechaMinima}
+                            max={hoyISO}
                             onChange={(e) => setFechaRetiro(e.target.value)}
                             disabled={processing}
                         />

@@ -41,6 +41,17 @@ const getHoyLocalISO = () => {
 
 const hoyISO = getHoyLocalISO();
 
+function sumarUnDia(fecha: string): string {
+    const date = new Date(`${fecha}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + 1);
+    return date.toISOString().slice(0, 10);
+}
+
+function mostrarFecha(fecha: string): string {
+    const [year, month, day] = fecha.split('-');
+    return `${day}/${month}/${year}`;
+}
+
 /**
  * Restringe el selector a "hoy en adelante" para fechas nuevas, pero sin
  * bloquear una fecha histórica que el colaborador ya tenía guardada — si no,
@@ -69,7 +80,20 @@ type HistorialContrato = {
     fecha_inicio: string | null;
     fecha_fin: string | null;
     estado: string;
+    cantidad_prorrogas?: number;
+    cantidad_archivos?: number;
+    puede_editar: boolean;
+    puede_eliminar: boolean;
 };
+
+function confirmarEliminacionContrato(contrato: HistorialContrato): boolean {
+    const prorrogas = contrato.cantidad_prorrogas ?? 0;
+    const archivos = contrato.cantidad_archivos ?? 0;
+
+    return confirm(
+        `¿Eliminar definitivamente este contrato, sus ${prorrogas} prórrogas y ${archivos} archivos asociados? Esta acción no se puede deshacer.`,
+    );
+}
 
 interface Paso3Props {
     colaborador: ColaboradorRecord;
@@ -79,6 +103,8 @@ interface Paso3Props {
     redirectTo?: string;
     historialContratos?: HistorialContrato[];
     esReingreso?: boolean;
+    fechaFinalizacionAnterior?: string | null;
+    estadoSolicitado?: boolean;
 }
 
 export function Paso3InformacionPuesto({
@@ -89,8 +115,11 @@ export function Paso3InformacionPuesto({
     redirectTo,
     historialContratos = [],
     esReingreso = false,
+    fechaFinalizacionAnterior,
+    estadoSolicitado,
 }: Paso3Props) {
     const contratoPrincipal = historialContratos[0] ?? null;
+    const puedeEditarContratoPrincipal = !contratoPrincipal || contratoPrincipal.puede_editar;
     const cargoInicial = (colaborador.cargo as string) ?? '';
     const areaPorDefecto = catalogos.areasOpciones.find((area) => area === 'OPERATIVA')
         ?? catalogos.areasOpciones[0]
@@ -99,7 +128,12 @@ export function Paso3InformacionPuesto({
         (colaborador.area as string | null)?.trim().toLocaleUpperCase() ??
         catalogos.areasPorCargo[cargoInicial]?.trim().toLocaleUpperCase() ??
         areaPorDefecto;
-    const [esNuevoContrato, setEsNuevoContrato] = useState(redirectTo === 'contratos' || esReingreso);     // Si viene desde contratos con redirect_to, activar el checkbox por defecto.
+    const estadoInicial = estadoSolicitado ?? Boolean(colaborador.is_active);
+    const [esNuevoContrato, setEsNuevoContrato] = useState(
+        (redirectTo === 'contratos' && historialContratos.length > 0) ||
+            esReingreso ||
+            (estadoInicial && estadoInicial !== Boolean(colaborador.is_active)),
+    );
     const [nuevoFechaInicio, setNuevoFechaInicio] = useState('');
     const [nuevoFechaFin, setNuevoFechaFin] = useState('');
     const [nuevoTipoContrato, setNuevoTipoContrato] = useState('');
@@ -110,13 +144,13 @@ export function Paso3InformacionPuesto({
     const [cargosEditables, setCargosEditables] = useState<HistorialCargo[]>(historialCargos);
 
   const { data, setData, post, processing, errors, transform } = useForm<Paso3FormData>({
+    is_active: estadoInicial,
     area: areaInicial,
     area_otro: (colaborador.area_otro as string) ?? '',
     cargo: cargoInicial,
     perfil_nombre:
         historialCargos.length === 0 && catalogos.perfilesCargos[cargoInicial] ? cargoInicial : '',
     perfil: historialCargos.length === 0 ? (catalogos.perfilesCargos[cargoInicial] ?? '') : '',
-    guardar_historial_cargo: 'no',
     cargo_fecha_inicio:
         historialCargos.length === 0
             ? (contratoPrincipal?.fecha_inicio ?? (colaborador.fecha_ingreso_empresa as string) ?? '')
@@ -135,6 +169,7 @@ export function Paso3InformacionPuesto({
     centro_trabajo_otro: '',
     fecha_ingreso_empresa: contratoPrincipal?.fecha_inicio ?? (colaborador.fecha_ingreso_empresa as string) ?? '',
     fecha_retiro_empresa: contratoPrincipal?.fecha_fin ?? (colaborador.fecha_retiro_empresa as string) ?? '',
+    fecha_finalizacion: '',
     motivo_retiro: (colaborador.motivo_retiro as string) ?? '',
     motivo_retiro_observaciones: (colaborador.motivo_retiro_observaciones as string) ?? '',
     tipo_contrato: (colaborador.tipo_contrato as string) ?? '',
@@ -149,6 +184,7 @@ export function Paso3InformacionPuesto({
     vacaciones_pagadas_fecha_hasta: (colaborador.vacaciones_pagadas_fecha_hasta as string) ?? '',
 });
 
+    const cambioEstado = data.is_active !== Boolean(colaborador.is_active);
     const setContratoField = (id: number, field: keyof HistorialContrato, value: string) => {
         setContratosEditables((prev) => prev.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
 
@@ -197,6 +233,7 @@ export function Paso3InformacionPuesto({
     const esAprendizSena = tipoContratoActivo.toUpperCase().includes('APRENDIZ');
     const fechaRetiroColaborador = data.fecha_retiro_empresa || (colaborador.fecha_retiro_empresa as string | null);
     const mostrarMotivoRetiro = Boolean(fechaRetiroColaborador && fechaRetiroColaborador <= hoyISO);
+    const fechaMinimaReingreso = fechaFinalizacionAnterior ? sumarUnDia(fechaFinalizacionAnterior) : undefined;
 
     const existing = (key: string) => (colaborador?.[key] as { path: string; fecha: string | null }[]) ?? [];
 
@@ -213,6 +250,15 @@ export function Paso3InformacionPuesto({
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        const contratoActivoSinInicio = historialContratos.find((contrato) => {
+            if (contrato.estado !== 'activo' || !contrato.fecha_inicio) return false;
+            if (contrato.id === contratoPrincipal?.id) return !data.fecha_ingreso_empresa;
+
+            return !contratosEditables.find((editable) => editable.id === contrato.id)?.fecha_inicio;
+        });
+
+        if (contratoActivoSinInicio && !confirmarEliminacionContrato(contratoActivoSinInicio)) return;
+
         const registrarCargoInicial =
             cargosEditables.length === 0 && cargoBaseEditado && !deseaCambioCargoArea && !esNuevoContrato;
         transform((formData) => ({
@@ -220,6 +266,7 @@ export function Paso3InformacionPuesto({
             _method: 'PATCH',
             redirect_to: redirectTo ?? '',
             es_nuevo_contrato: esNuevoContrato ? '1' : '0',
+            fecha_finalizacion: cambioEstado && !formData.is_active ? formData.fecha_finalizacion : '',
             registrar_cargo_inicial: registrarCargoInicial ? '1' : '0',
             perfil_nombre: formData.perfil_nombre ?? '',
             nuevo_fecha_inicio: esNuevoContrato ? nuevoFechaInicio : '',
@@ -228,7 +275,6 @@ export function Paso3InformacionPuesto({
             nuevo_tipo_contrato_otro: esNuevoContrato ? nuevoTipoContratoOtro : '',
             nuevo_area: esNuevoContrato ? (formData.area ?? '') : '',
             nuevo_cargo: esNuevoContrato ? (formData.cargo ?? '') : '',
-            guardar_historial_cargo: deseaCambioCargoArea || esNuevoContrato || registrarCargoInicial ? 'si' : 'no',
             forzar_nuevo_cargo: deseaCambioCargoArea ? '1' : '0',
             cargo_fecha_inicio: deseaCambioCargoArea
                 ? !esNuevoContrato
@@ -240,7 +286,9 @@ export function Paso3InformacionPuesto({
                     ? (contratoPrincipal?.fecha_inicio ?? formData.fecha_ingreso_empresa ?? '')
                     : '',
             perfil: formData.perfil ?? '',
-            contratos_editados: JSON.stringify(contratosEditables),
+            contratos_editados: JSON.stringify(
+                contratosEditables.filter((contrato) => contrato.puede_editar),
+            ),
             cargos_editados: JSON.stringify(cargosEditables),
         }));
         post(route('gente.colaboradores.paso3.update', colaborador.id), { forceFormData: true });
@@ -283,10 +331,18 @@ export function Paso3InformacionPuesto({
             {/* 2. CONTRATO: Tipo de contrato, fechas y condiciones */}
             <SeccionCard icon={FileText} titulo="Contrato" subtitulo="Tipo de contrato, fechas y condiciones" tono="azul">
                 <div className="space-y-4">
+                    {cambioEstado && (
+                        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/20 dark:text-amber-200">
+                            {data.is_active
+                                ? 'El reingreso creará un contrato y un cargo nuevos; la fecha de inicio debe ser posterior a la finalización anterior.'
+                                : 'Al guardar, el contrato quedará finalizado y el colaborador inactivo. Registra la fecha real de finalización.'}
+                        </div>
+                    )}
                     {/* Contrato 1 */}
                     <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-3">
                         <div className="flex items-center justify-between border-b pb-2 sm:col-span-3">
-                            <span className="text-foreground text-xs font-bold">Contrato 1</span>                            {contratosEditables.length > 0 && contratoPrincipal && (
+                            <span className="text-foreground text-xs font-bold">Contrato 1</span>
+                            {contratoPrincipal?.puede_eliminar && (
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -294,7 +350,7 @@ export function Paso3InformacionPuesto({
                                     className="text-muted-foreground hover:text-destructive h-7 gap-1 px-2 text-xs"
                                     title="Eliminar Contrato 1"
                                     onClick={() => {
-                                        if (!confirm('¿Eliminar el Contrato 1 y sus prórrogas?')) return;
+                                        if (!confirmarEliminacionContrato(contratoPrincipal)) return;
                                         router.delete(
                                             route('gente.contratos.historial.destroy', {
                                                 colaborador: colaborador.id,
@@ -302,6 +358,7 @@ export function Paso3InformacionPuesto({
                                             }),
                                             {
                                                 preserveScroll: true,
+                                                preserveState: false,
                                             },
                                         );
                                     }}
@@ -320,26 +377,47 @@ export function Paso3InformacionPuesto({
                                 type="date"
                                 value={data.fecha_ingreso_empresa ?? ''}
                                 onChange={(e) => setFechaContratoPrincipal('fecha_inicio', e.target.value)}
-                                disabled={processing}
+                                disabled={processing || !puedeEditarContratoPrincipal}
                             />
                             <InputError message={errors.fecha_ingreso_empresa} />
                         </div>
                         <div className="grid gap-2">
-                            <Label htmlFor="fecha_retiro_empresa">Fecha finalización</Label>
+                            <Label htmlFor="fecha_retiro_empresa">Fecha fin de contrato</Label>
                             <Input
                                 id="fecha_retiro_empresa"
                                 type="date"
                                 value={data.fecha_retiro_empresa ?? ''}
                                 onChange={(e) => setFechaContratoPrincipal('fecha_fin', e.target.value)}
-                                disabled={processing}
+                                disabled={processing || !puedeEditarContratoPrincipal}
                             />
                             <InputError message={errors.fecha_retiro_empresa} />
                         </div>
+
+                        {cambioEstado && !data.is_active && (
+                            <div className="grid gap-2 sm:col-span-3">
+                                <Label htmlFor="fecha_finalizacion">Fecha real de finalización</Label>
+                                <Input
+                                    id="fecha_finalizacion"
+                                    type="date"
+                                    value={data.fecha_finalizacion}
+                                    onChange={(e) => setData('fecha_finalizacion', e.target.value)}
+                                    max={hoyISO}
+                                    disabled={processing}
+                                    required
+                                />
+                                <InputError message={errors.fecha_finalizacion} />
+                            </div>
+                        )}
 
                         <div className="grid gap-2 sm:col-span-3">
                             <SelectSimpleConOtro
                                 id="tipo_contrato"
                                 label="Tipo de contrato"
+                                required={
+                                    historialContratos.length === 0 &&
+                                    !esNuevoContrato &&
+                                    (redirectTo === 'contratos' || Boolean(data.fecha_ingreso_empresa || data.fecha_retiro_empresa))
+                                }
                                 options={catalogos.tiposContrato}
                                 value={data.tipo_contrato}
                                 otroValue={data.tipo_contrato_otro ?? ''}
@@ -348,7 +426,7 @@ export function Paso3InformacionPuesto({
                                 otroPlaceholder="Escribe el tipo de contrato"
                                 error={errors.tipo_contrato}
                                 otroError={errors.tipo_contrato_otro}
-                                disabled={processing}
+                                disabled={processing || !puedeEditarContratoPrincipal}
                             />
                         </div>
 
@@ -397,27 +475,35 @@ export function Paso3InformacionPuesto({
                                 <div key={c.id} className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
                                     <div className="flex items-center justify-between border-b pb-2 sm:col-span-2">
                                         <span className="text-foreground text-xs font-bold">Contrato {i + 2}</span>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-muted-foreground hover:text-destructive h-7 gap-1 px-2 text-xs"
-                                            title={`Eliminar Contrato ${i + 2}`}
-                                            onClick={() => {
-                                                if (!confirm(`¿Eliminar el registro de Contrato ${i + 2}?`)) return;
-                                                setContratosEditables((prev) => prev.filter((item) => item.id !== c.id));
-                                                router.delete(
-                                                    route('gente.contratos.historial.destroy', { colaborador: colaborador.id, contrato: c.id }),
-                                                    {
-                                                        preserveScroll: true,
-                                                    },
-                                                );
-                                            }}
-                                            disabled={processing}
-                                        >
-                                            <Trash2 className="size-3.5" />
-                                            Eliminar
-                                        </Button>
+                                        {c.puede_eliminar && (
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="text-muted-foreground hover:text-destructive h-7 gap-1 px-2 text-xs"
+                                                title={`Eliminar Contrato ${i + 2}`}
+                                                onClick={() => {
+                                                    if (!confirmarEliminacionContrato(c)) return;
+                                                    setContratosEditables((prev) =>
+                                                        prev.filter((item) => item.id !== c.id),
+                                                    );
+                                                    router.delete(
+                                                        route('gente.contratos.historial.destroy', {
+                                                            colaborador: colaborador.id,
+                                                            contrato: c.id,
+                                                        }),
+                                                        {
+                                                            preserveScroll: true,
+                                                            preserveState: false,
+                                                        },
+                                                    );
+                                                }}
+                                                disabled={processing}
+                                            >
+                                                <Trash2 className="size-3.5" />
+                                                Eliminar
+                                            </Button>
+                                        )}
                                     </div>
                                     <div className="grid gap-2">
                                         <Label>Fecha inicio</Label>
@@ -425,7 +511,7 @@ export function Paso3InformacionPuesto({
                                             type="date"
                                             value={c.fecha_inicio ?? ''}
                                             onChange={(e) => setContratoField(c.id, 'fecha_inicio', e.target.value)}
-                                            disabled={processing}
+                                            disabled={processing || !c.puede_editar}
                                         />
                                     </div>
                                     <div className="grid gap-2">
@@ -434,7 +520,7 @@ export function Paso3InformacionPuesto({
                                             type="date"
                                             value={c.fecha_fin ?? ''}
                                             onChange={(e) => setContratoField(c.id, 'fecha_fin', e.target.value)}
-                                            disabled={processing}
+                                            disabled={processing || !c.puede_editar}
                                         />
                                     </div>
                                     <div className="grid gap-2 sm:col-span-2">
@@ -447,7 +533,7 @@ export function Paso3InformacionPuesto({
                                             onValueChange={(v) => setContratoField(c.id, 'tipo_contrato', v)}
                                             onOtroChange={(v) => setContratoField(c.id, 'tipo_contrato_otro', v)}
                                             otroPlaceholder="Escribe el tipo de contrato"
-                                            disabled={processing}
+                                            disabled={processing || !c.puede_editar}
                                         />
                                     </div>
                                 </div>
@@ -456,21 +542,23 @@ export function Paso3InformacionPuesto({
                     )}
 
                     {/* Checkbox agregar nuevo contrato */}
-                    <div className="flex items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50/50 px-3 py-2 sm:col-span-2 dark:border-amber-700/40 dark:bg-amber-950/10">
-                        <Checkbox
-                            id="es_nuevo_contrato"
-                            checked={esNuevoContrato}
-                            onCheckedChange={(checked) => {
-                                setEsNuevoContrato(checked === true);
-                            }}
-                            disabled={processing || esReingreso}
-                        />
-                        <Label htmlFor="es_nuevo_contrato" className="cursor-pointer text-sm font-medium text-amber-800 dark:text-amber-300">
-                            {esReingreso
-                                ? 'Registrar nuevo contrato por reingreso'
-                                : '¿Desea agregar nuevo contrato?'}
-                        </Label>
-                    </div>
+                    {historialContratos.length > 0 && (!cambioEstado || data.is_active) && (
+                        <div className="flex items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50/50 px-3 py-2 sm:col-span-2 dark:border-amber-700/40 dark:bg-amber-950/10">
+                            <Checkbox
+                                id="es_nuevo_contrato"
+                                checked={esNuevoContrato}
+                                onCheckedChange={(checked) => {
+                                    setEsNuevoContrato(checked === true);
+                                }}
+                                disabled={processing || esReingreso || cambioEstado}
+                            />
+                            <Label htmlFor="es_nuevo_contrato" className="cursor-pointer text-sm font-medium text-amber-800 dark:text-amber-300">
+                                {esReingreso
+                                    ? 'Registrar nuevo contrato por reingreso'
+                                    : '¿Desea agregar nuevo contrato?'}
+                            </Label>
+                        </div>
+                    )}
 
         
                     {esNuevoContrato && (
@@ -487,13 +575,20 @@ export function Paso3InformacionPuesto({
                                         type="date"
                                         value={nuevoFechaInicio ?? ''}
                                         onChange={(e) => setNuevoFechaInicio(e.target.value)}
+                                        min={esReingreso ? fechaMinimaReingreso : undefined}
                                         disabled={processing}
                                     />
+                                    {esReingreso && fechaFinalizacionAnterior && fechaMinimaReingreso && (
+                                        <p className="text-muted-foreground text-xs">
+                                            Finalización real registrada: {mostrarFecha(fechaFinalizacionAnterior)}. El nuevo contrato debe iniciar desde el{' '}
+                                            {mostrarFecha(fechaMinimaReingreso)}.
+                                        </p>
+                                    )}
                                     <InputError message={errors.nuevo_fecha_inicio} />
                                 </div>
 
                                 <div className="grid gap-2">
-                                    <Label htmlFor="nuevo_fecha_fin">Fecha finalización</Label>
+                                    <Label htmlFor="nuevo_fecha_fin">Fecha fin de contrato</Label>
                                     <Input
                                         id="nuevo_fecha_fin"
                                         type="date"
@@ -508,6 +603,7 @@ export function Paso3InformacionPuesto({
                                     <SelectSimpleConOtro
                                         id="nuevo_tipo_contrato"
                                         label="Tipo de contrato (nuevo)"
+                                        required
                                         options={catalogos.tiposContrato}
                                         value={nuevoTipoContrato}
                                         otroValue={nuevoTipoContratoOtro ?? ''}
@@ -717,12 +813,6 @@ export function Paso3InformacionPuesto({
                                     setData((prev) => ({
                                         ...prev,
                                         cargo_fecha_inicio: '',
-                                        guardar_historial_cargo: 'no',
-                                    }));
-                                } else {
-                                    setData((prev) => ({
-                                        ...prev,
-                                        guardar_historial_cargo: 'si',
                                     }));
                                 }
                             }}

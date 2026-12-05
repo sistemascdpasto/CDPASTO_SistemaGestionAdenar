@@ -137,7 +137,7 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::patch('colaboradores/{colaborador}/paso-4', [ColaboradorController::class, 'updatePaso4'])
             ->name('colaboradores.paso4.update');
 
-        // Compatibilidad: enviar los cambios de estado al paso 3 del wizard.
+        // Compatibilidad: redirige el cambio de estado al paso 3 del wizard.
         Route::patch('colaboradores/{colaborador}/toggle-activo', [ColaboradorController::class, 'toggleActivo'])
             ->name('colaboradores.toggle-activo');
 
@@ -213,6 +213,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('ausentismo.limpiar');
 
         // Contratos - Subir y eliminar documentación de contrato
+        Route::get('contratos/{colaborador}/archivos/{tipo}/{registro}', [ContratosController::class, 'descargarArchivo'])
+            ->name('contratos.archivos.download');
         Route::post('contratos/{colaborador}/documentos', [ContratosController::class, 'storeDocumentos'])
             ->name('contratos.documentos.store');
         Route::delete('contratos/{colaborador}/documentos/{documento}', [ContratosController::class, 'destroyDocumento'])

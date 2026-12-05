@@ -74,19 +74,6 @@ class User extends Authenticatable implements WebAuthnAuthenticatable
             }
         });
 
-        // Activar o desactivar un usuario en Gestión de usuarios se refleja en su colaborador
-        // (el sentido contrario lo hace el módulo de colaboradores al cambiar su estado).
-        static::updated(function (User $user) {
-            if (! $user->wasChanged('is_active')) {
-                return;
-            }
-
-            $colaborador = $user->colaborador()->first();
-
-            if ($colaborador && $colaborador->is_active !== $user->is_active) {
-                $colaborador->update(['is_active' => $user->is_active]);
-            }
-        });
     }
 
     public function colaborador(): HasOne
