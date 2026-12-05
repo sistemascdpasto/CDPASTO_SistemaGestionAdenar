@@ -1,6 +1,6 @@
 import { EvidenciaUploader, type PickedFile } from '@/components/evidencia-uploader';
 import { ImageLightbox } from '@/components/image-lightbox';
-import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
+import { type FirmaPadHandle } from '@/components/firma-pad';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

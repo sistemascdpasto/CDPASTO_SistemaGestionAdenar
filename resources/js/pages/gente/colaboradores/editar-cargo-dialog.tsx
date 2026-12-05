@@ -73,7 +73,7 @@ export function EditarCargoDialog({
                 estado: cargoItem.estado || 'ACTIVO',
             });
         }
-    }, [cargoItem, open, perfilesCargos, setData]);
+    }, [areasOpciones, cargoItem, open, perfilesCargos, setData]);
 
     if (!cargoItem) return null;
 

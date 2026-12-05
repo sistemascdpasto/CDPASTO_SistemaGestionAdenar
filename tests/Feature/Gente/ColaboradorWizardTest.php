@@ -855,6 +855,7 @@ class ColaboradorWizardTest extends TestCase
         $fechaRetiro = now()->subDay()->toDateString();
 
         $this->actingAs($user)->patch(route('gente.colaboradores.paso3.update', $colaborador), [
+            'tipo_contrato' => 'Término fijo',
             'fecha_retiro_empresa' => $fechaRetiro,
         ])->assertSessionHasErrors('fecha_ingreso_empresa');
 

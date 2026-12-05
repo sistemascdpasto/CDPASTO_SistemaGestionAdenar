@@ -10,6 +10,7 @@ use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\Entrenamiento;
 use App\Services\Gente\ContratoVigenciaService;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,13 @@ use Tests\TestCase;
 class ColaboradorRegistrosDuranteContratoTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
 
     private function genteUser(): User
     {
@@ -567,6 +575,8 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_new_regular_contract_starts_its_own_prorroga_count_after_apprenticeship(): void
     {
+        Carbon::setTestNow('2028-03-31');
+
         $user = $this->genteUser();
         Cargo::create(['nombre' => 'CONDUCTOR', 'area' => 'OPERATIVA']);
         $colaborador = $this->colaboradorCompleto();
@@ -1195,6 +1205,8 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_contract_lifecycle_actions_are_audited_with_the_actor(): void
     {
+        Carbon::setTestNow('2027-12-01');
+
         Storage::fake('private');
         $user = $this->genteUser();
         $this->actingAs($user);

@@ -241,6 +241,13 @@ class CargoAreaRelationTest extends TestCase
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'Operativa',
+            'fecha_inicio' => '2025-01-01',
+            'estado' => 'activo',
+        ]);
         $cargoHistorial = $colaborador->cargos()->create([
             'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',

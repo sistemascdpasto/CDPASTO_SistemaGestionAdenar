@@ -8,7 +8,7 @@ import {
     CalendarDays, ClipboardList, Timer, Trophy, Truck,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -19,12 +19,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const COLORS = ['#15803d', '#0891b2', '#d97706', '#dc2626', '#7c3aed', '#db2777'];
 type Centro = 'UD' | 'UC';
-
-function formatoMes(mes: string): string {
-    const [anio, numeroMes] = mes.split('-').map(Number);
-    return new Intl.DateTimeFormat('es-CO', { month: 'short', year: 'numeric' })
-        .format(new Date(anio, numeroMes - 1, 1));
-}
 
 interface DashboardKpis {
     vehiculos_en_taller: number;
@@ -64,9 +58,8 @@ function KpiCard({ label, value, sub, icon: Icon, color }: {
     );
 }
 
-export default function ActasTallerDashboard({ kpis, actas_por_mes, actas_por_estado, vehiculos_mas_actas, vehiculos, filters }: {
+export default function ActasTallerDashboard({ kpis, actas_por_estado, vehiculos_mas_actas, vehiculos, filters }: {
     kpis: DashboardKpis;
-    actas_por_mes: { mes: string; total: number }[];
     actas_por_estado: { estado: string; total: number }[];
     vehiculos_mas_actas: VehiculoActas[];
     vehiculos: string[];

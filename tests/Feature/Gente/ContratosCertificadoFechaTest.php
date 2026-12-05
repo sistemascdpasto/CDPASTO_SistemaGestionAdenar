@@ -5,12 +5,14 @@ namespace Tests\Feature\Gente;
 use App\Http\Controllers\Gente\ContratosController;
 use App\Models\Gente\ColaboradorContrato;
 use App\Models\Seguridad\Colaborador;
+use App\Models\User;
 use App\Models\Seguridad\ColaboradorCargo;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Response;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ContratosCertificadoFechaTest extends TestCase
@@ -28,6 +30,7 @@ class ContratosCertificadoFechaTest extends TestCase
 
     public function test_los_certificados_muestran_la_fecha_de_descarga_sin_modificar_fechas_guardadas(): void
     {
+        $this->autenticarUsuarioGente();
         Carbon::setTestNow('2027-01-15 10:30:00');
         $colaborador = $this->crearColaboradorConContrato('2027-12-31');
         $cargo = ColaboradorCargo::create([
@@ -58,6 +61,7 @@ class ContratosCertificadoFechaTest extends TestCase
 
     public function test_los_certificados_conservan_la_fecha_final_contractual_que_ya_paso(): void
     {
+        $this->autenticarUsuarioGente();
         Carbon::setTestNow('2027-01-15 10:30:00');
         $colaborador = $this->crearColaboradorConContrato('2027-01-10');
         $this->prepararPdfMock();
@@ -97,6 +101,15 @@ class ContratosCertificadoFechaTest extends TestCase
         ]);
 
         return $colaborador;
+    }
+
+    private function autenticarUsuarioGente(): void
+    {
+        Role::create(['name' => 'Gente', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole('Gente');
+
+        $this->actingAs($user);
     }
 
     private function prepararPdfMock(): void
