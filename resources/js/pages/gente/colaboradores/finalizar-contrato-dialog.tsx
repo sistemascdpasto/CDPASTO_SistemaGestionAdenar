@@ -11,11 +11,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { router } from '@inertiajs/react';
 import { LoaderCircle, XCircle } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
+import InputError from '@/components/input-error';
 
 /** Tipos base de finalización que siempre están disponibles */
 const TIPOS_BASE = [
@@ -57,6 +57,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
     const [fechaRetiro, setFechaRetiro] = useState('');
     const [tipoFinalizacion, setTipoFinalizacion] = useState('');
     const [observaciones, setObservaciones] = useState('');
+    const [errorMessage, setErrorMessage] = useState('');
 
     // Al abrir: precarga la fecha y limpia el formulario
     useEffect(() => {
@@ -66,6 +67,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
             setObservaciones('');
             setNuevoTipo('');
             setMostrarInputNuevo(false);
+            setErrorMessage('');
         }
     }, [open, fechaUltima, hoyISO]);
 
@@ -78,6 +80,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
         setTipoFinalizacion(valor);
         setNuevoTipo('');
         setMostrarInputNuevo(false);
+        setErrorMessage('');
     };
 
     const handleSubmit: FormEventHandler = (e) => {
@@ -87,6 +90,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
         const obsText = tipoFinalizacion + (observaciones ? ': ' + observaciones : '');
 
         setProcessing(true);
+        setErrorMessage('');
         router.patch(
             route('gente.colaboradores.prorrogar-contrato', colaboradorId),
             {
@@ -98,9 +102,13 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                 preserveScroll: true,
                 onSuccess: () => {
                     setOpen(false);
-                    setProcessing(false);
                 },
-                onError: () => {
+                onError: (errors) => {
+                    setErrorMessage(
+                        Object.values(errors)[0] ?? 'No se pudo registrar la finalización. Revisa los datos e inténtalo de nuevo.',
+                    );
+                },
+                onFinish: () => {
                     setProcessing(false);
                 },
             },
@@ -147,7 +155,10 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                             value={fechaRetiro}
                             min={fechaMinima}
                             max={hoyISO}
-                            onChange={(e) => setFechaRetiro(e.target.value)}
+                            onChange={(e) => {
+                                setFechaRetiro(e.target.value);
+                                setErrorMessage('');
+                            }}
                             disabled={processing}
                         />
                     </div>
@@ -155,35 +166,29 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                     {/* Tipo de finalización */}
                     <div className="grid gap-2">
                         <Label htmlFor="finalizar_tipo">Tipo de finalización</Label>
-                        <Select
+                        <select
+                            id="finalizar_tipo"
                             value={tipoFinalizacion}
-                            onValueChange={(v) => {
-                                if (v === '__nuevo__') {
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                if (value === '__nuevo__') {
+                                    setTipoFinalizacion('');
                                     setMostrarInputNuevo(true);
                                 } else {
                                     setMostrarInputNuevo(false);
-                                    setTipoFinalizacion(v);
+                                    setTipoFinalizacion(value);
                                 }
+                                setErrorMessage('');
                             }}
                             disabled={processing}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
                         >
-                            <SelectTrigger id="finalizar_tipo">
-                                <SelectValue placeholder="Selecciona o agrega un tipo" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {tiposDisponibles.map((t) => (
-                                    <SelectItem key={t} value={t}>
-                                        {t}
-                                    </SelectItem>
-                                ))}
-                                <SelectItem
-                                    value="__nuevo__"
-                                    className="font-medium text-emerald-700 dark:text-emerald-400"
-                                >
-                                    + Agregar nuevo tipo...
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
+                            <option value="" disabled>Selecciona o agrega un tipo</option>
+                            {tiposDisponibles.map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                            ))}
+                            <option value="__nuevo__">+ Agregar nuevo tipo...</option>
+                        </select>
 
                         {/* Input inline para agregar tipo nuevo */}
                         {mostrarInputNuevo && (
@@ -211,6 +216,7 @@ export function FinalizarContratoDialog({ colaboradorId, fechaUltima, fechaInici
                                 </Button>
                             </div>
                         )}
+                        <InputError message={errorMessage} />
                     </div>
 
                     {/* Observaciones */}
