@@ -288,6 +288,7 @@ class ModulacionController extends Controller
         $placa         = $request->input('placa', '');
         $centro        = $request->input('centro', '');
         $docTransporte = $request->input('doc_transporte', '');
+        $search        = trim((string) $request->input('search', ''));
         $perPage       = 20;
 
         $centroNormalizado = $this->normalizarCentro((string) $centro);
@@ -299,6 +300,11 @@ class ModulacionController extends Controller
             ->when($fechaHasta, fn (Builder $q) => $q->whereDate('fecha', '<=', $fechaHasta))
             ->when($placa, fn (Builder $q) => $q->whereHas('items', fn ($i) => $i->where('placa', $this->normalizarPlaca($placa))))
             ->when($docTransporte, fn (Builder $q) => $q->whereHas('items', fn ($i) => $i->where('doc_tras', 'like', "%{$docTransporte}%")))
+            ->when($search !== '', fn (Builder $q) => $q->whereHas('items', fn ($i) => $i
+                ->where('nombres', 'like', "%{$search}%")
+                ->orWhere('cedula', 'like', "%{$search}%")
+                ->orWhere(DB::raw('CAST(tripulacion AS ' . (config('database.default') === 'sqlite' ? 'TEXT' : 'CHAR') . ')'), 'like', "%{$search}%")
+            ))
             ->when($centroNormalizado, fn (Builder $q) => $this->filtrarPorCentro($q, $centroNormalizado, $placasCentro))
             ->orderBy('fecha', 'desc')
             ->paginate($perPage)
@@ -317,6 +323,7 @@ class ModulacionController extends Controller
                 'placa'          => $placa,
                 'centro'         => $centro,
                 'doc_transporte' => $docTransporte,
+                'search'         => $search,
             ],
         ]);
     }

@@ -81,15 +81,10 @@ class ColaboradorContratoPolicy
 
     public function reenterContract(User $user, Colaborador $colaborador): bool
     {
-        if (! $this->puedeAcceder($user) || $colaborador->is_active) {
-            return false;
-        }
-
-        // Debe existir historial contractual o finalización confirmada para
-        // poder reingresar. Sin eso no hay flujo de reingreso, ni siquiera
-        // para el administrador.
-        return $colaborador->contratos()->exists()
-            || $colaborador->tieneFinalizacionConfirmada();
+        // Activar siempre está permitido a quien tenga acceso al módulo,
+        // sin importar si tiene contratos previos o finalización confirmada.
+        // El wizard de paso 3 gestiona la lógica interna del reingreso.
+        return $this->puedeAcceder($user) && ! $colaborador->is_active;
     }
 
     public function updateContractCargo(

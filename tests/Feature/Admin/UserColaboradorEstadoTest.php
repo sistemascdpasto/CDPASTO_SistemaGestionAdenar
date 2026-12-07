@@ -61,11 +61,11 @@ class UserColaboradorEstadoTest extends TestCase
         $this->assertTrue($colaborador->fresh()->is_active);
     }
 
-    public function test_user_toggle_cannot_reactivate_an_employee_without_a_confirmed_finalization(): void
+    public function test_user_toggle_allows_reactivating_an_employee_without_prior_contracts(): void
     {
         $admin = $this->admin();
         $user = User::factory()->create(['is_active' => false]);
-        Colaborador::create([
+        $colaborador = Colaborador::create([
             'user_id' => $user->id,
             'cedula' => '1085000112',
             'nombres' => 'Inactivo',
@@ -73,10 +73,16 @@ class UserColaboradorEstadoTest extends TestCase
             'is_active' => false,
         ]);
 
+        // Activar siempre redirige al wizard, aunque no haya contratos previos.
         $this->actingAs($admin)
             ->patch(route('admin.users.toggle-status', $user))
-            ->assertForbidden();
+            ->assertRedirect(route('gente.colaboradores.edit', [
+                'colaborador' => $colaborador,
+                'paso' => 3,
+                'estado_solicitado' => true,
+            ]));
 
+        // El estado no cambia hasta que se complete el wizard.
         $this->assertFalse($user->fresh()->is_active);
         $this->assertFalse($user->colaborador->fresh()->is_active);
     }

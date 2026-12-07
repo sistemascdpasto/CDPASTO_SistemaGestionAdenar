@@ -172,18 +172,6 @@ class UserController extends Controller
         if ($colaborador) {
             $estadoSolicitado = ! $colaborador->is_active;
 
-            if ($estadoSolicitado) {
-                // ACTIVAR (reingreso): la policy reenterContract valida que existan
-                // contratos o finalización confirmada. El abort_unless asegura un
-                // mensaje 403 claro antes de llegar al authorize.
-                abort_unless(
-                    $colaborador->tieneFinalizacionConfirmada()
-                    || $colaborador->contratos()->exists(),
-                    403,
-                    'El reingreso requiere un contrato previamente finalizado.',
-                );
-            }
-
             $this->authorize($estadoSolicitado ? 'reenterContract' : 'finalizeContract', $colaborador);
 
             return to_route('gente.colaboradores.edit', [

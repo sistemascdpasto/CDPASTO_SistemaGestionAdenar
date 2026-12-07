@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Calendar, ChevronDown, Eye, FileSpreadsheet, FileText, Filter, MapPinned, Pencil, Trash2, Truck, X } from 'lucide-react';
+import { Calendar, ChevronDown, Eye, FileSpreadsheet, FileText, Filter, MapPinned, Pencil, Search, Trash2, Truck, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx-js-style';
 
@@ -71,6 +71,7 @@ interface Props {
         placa: string;
         centro: string;
         doc_transporte: string;
+        search: string;
     };
 }
 
@@ -80,6 +81,7 @@ type Filters = {
     placa: string;
     centro: string;
     doc_transporte: string;
+    search: string;
 };
 
 function formatFecha(fecha: string) {
@@ -295,6 +297,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
     const [placa, setPlaca] = useState(filters.placa ?? '');
     const [centro, setCentro] = useState(filters.centro ?? '');
     const [docTransporte, setDocTransporte] = useState(filters.doc_transporte ?? '');
+    const [search, setSearch] = useState(filters.search ?? '');
     const [exportUrl, setExportUrl] = useState<string | null>(null);
     const [expandedRows, setExpandedRows] = useState<number[]>([]);
 
@@ -302,6 +305,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
     const debouncedFechaHasta = useDebouncedValue(fechaHasta);
     const debouncedPlaca = useDebouncedValue(placa);
     const debouncedDocTransporte = useDebouncedValue(docTransporte);
+    const debouncedSearch = useDebouncedValue(search);
 
     const isFirstRender = useRef(true);
 
@@ -329,6 +333,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                 placa: overrides.placa ?? debouncedPlaca,
                 centro: overrides.centro ?? centro,
                 doc_transporte: overrides.doc_transporte ?? debouncedDocTransporte,
+                search: overrides.search ?? debouncedSearch,
             },
             { preserveState: true, preserveScroll: true, replace: true },
         );
@@ -341,7 +346,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
         }
         applyFilters({});
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [debouncedFechaDesde, debouncedFechaHasta, debouncedPlaca, debouncedDocTransporte]);
+    }, [debouncedFechaDesde, debouncedFechaHasta, debouncedPlaca, debouncedDocTransporte, debouncedSearch]);
 
     // El centro no se puede deseleccionar y al cambiarlo se reinicia todo lo dependiente de él
     const handleCentroChange = (newCentro: string) => {
@@ -358,6 +363,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
         setFechaHasta('');
         setPlaca('');
         setDocTransporte('');
+        setSearch('');
         router.get(rutaHistorial(), {}, { preserveState: false });
     };
 
@@ -454,7 +460,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
     };
 
     // El centro es un contexto permanente, no un filtro "limpiable"
-    const hasActiveFilters = Boolean(fechaDesde || fechaHasta || placa || docTransporte);
+    const hasActiveFilters = Boolean(fechaDesde || fechaHasta || placa || docTransporte || search);
 
     const mensajeVacio = !centro
         ? 'Seleccione un centro (UC o UD) para ver las planeaciones.'
@@ -541,6 +547,31 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                         )}
                     </div>
                     <form className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3" onSubmit={(e) => e.preventDefault()}>
+                        <div className="grid gap-1 col-span-2 sm:col-span-3 lg:col-span-4">
+                            <Label htmlFor="search" className="text-[11px] font-medium text-muted-foreground flex items-center">
+                                <Search className="h-3 w-3 inline mr-1 text-muted-foreground/70" />
+                                Nombre o cédula
+                            </Label>
+                            <div className="relative">
+                                <Input
+                                    id="search"
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Buscar por nombre o cédula del responsable o tripulante..."
+                                    className="text-xs h-8 rounded-lg pr-7"
+                                />
+                                {search && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearch('')}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <X className="size-3.5" />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                         <div className="grid gap-1">
                             <Label htmlFor="fecha_desde" className="text-[11px] font-medium text-muted-foreground flex items-center">
                                 <Calendar className="h-3 w-3 inline mr-1 text-muted-foreground/70" />

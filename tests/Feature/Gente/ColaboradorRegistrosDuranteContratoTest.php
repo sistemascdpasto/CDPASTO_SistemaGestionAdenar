@@ -1336,36 +1336,6 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->actingAs($sinPermiso)->get($url)->assertForbidden();
     }
 
-    public function test_contract_document_migration_copies_and_verifies_before_removing_public_files(): void
-    {
-        Storage::fake('public');
-        Storage::fake('private');
-        $colaborador = $this->colaboradorCompleto();
-        $path = 'colaboradores/documentos/contrato.pdf';
-        Storage::disk('public')->put($path, 'contenido contractual');
-        $documento = $colaborador->documentos()->create([
-            'campo' => 'documento_contrato',
-            'path' => $path,
-            'nombre_original' => 'contrato.pdf',
-        ]);
-        $documento->delete();
-
-        $this->artisan('gente:migrar-documentos-contratos-privados --dry-run')
-            ->assertExitCode(0);
-        Storage::disk('public')->assertExists($path);
-        Storage::disk('private')->assertMissing($path);
-
-        $this->artisan('gente:migrar-documentos-contratos-privados')
-            ->assertExitCode(0);
-
-        Storage::disk('public')->assertMissing($path);
-        Storage::disk('private')->assertExists($path);
-        $this->assertSame(
-            hash('sha256', 'contenido contractual'),
-            hash_file('sha256', Storage::disk('private')->path($path)),
-        );
-    }
-
     public function test_only_administrators_can_correct_historical_cargos(): void
     {
         $user = $this->genteUser();

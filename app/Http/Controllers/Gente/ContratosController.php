@@ -290,7 +290,6 @@ class ContratosController extends Controller
             'documento' => $this->archivoDocumento($colaborador, $registro),
             'prorroga' => $this->archivoProrroga($colaborador, $registro),
             'preaviso' => $this->archivoPreaviso($colaborador, $registro),
-            'legacy' => $this->archivoLegacy($colaborador, $registro),
             default => abort(404),
         };
 
@@ -301,16 +300,8 @@ class ContratosController extends Controller
 
     private function documentosContrato(Colaborador $colaborador): array
     {
-        // Archivos guardados en columnas directas del colaborador
         $documentosMap = collect(self::CAMPOS_CONTRATO)
-            ->map(fn ($label, $campo) => empty($colaborador->{$campo}) ? [] : [[
-                'id' => null,
-                'path' => $this->urlDescargaArchivo($colaborador, 'legacy', $campo),
-                'fecha' => null,
-                'name' => basename($colaborador->{$campo}),
-                'puede_editar' => request()->user()?->can('updateContract', $colaborador) ?? false,
-                'puede_eliminar' => request()->user()?->can('deleteContract', $colaborador) ?? false,
-            ]])
+            ->map(fn () => [])
             ->all();
 
         // Documentos en la tabla colaborador_documentos
@@ -643,15 +634,6 @@ class ContratosController extends Controller
     /**
      * @return array{0: string, 1: string}
      */
-    private function archivoLegacy(Colaborador $colaborador, string $campo): array
-    {
-        abort_unless(array_key_exists($campo, self::CAMPOS_CONTRATO), 404);
-
-        $path = $colaborador->{$campo};
-
-        return [$this->rutaPrivada($path), basename($path)];
-    }
-
     private function rutaPrivada(?string $path): string
     {
         abort_unless(
@@ -675,7 +657,7 @@ class ContratosController extends Controller
 
     public function storeDocumentos(Request $request, Colaborador $colaborador): RedirectResponse
     {
-        if (! $request->hasFile('documento_contrato') && ! $request->hasFile('documento_prorroga')) {
+        if (! $request->hasFile('documento_contrato')) {
             return back()->withErrors([
                 'documentos' => 'No se recibió ningún archivo. Intenta adjuntarlo nuevamente.',
             ]);
@@ -697,7 +679,10 @@ class ContratosController extends Controller
 
         $validated = $request->validate($rules);
         $contrato = $colaborador->contratos()->findOrFail($validated['contrato_id']);
-        $this->authorize('updateContract', [$colaborador, $contrato]);
+        // Subir o reemplazar el PDF de un contrato no requiere que esté activo —
+        // también se permiten documentos en contratos históricos (finalizados).
+        // Solo se verifica que el usuario tenga acceso al módulo.
+        $this->authorize('viewContract', $colaborador);
         $this->registrarCorreccionHistorial($colaborador, $contrato, 'actualizar_documento');
 
         foreach ($camposPermitidos as $campo) {
