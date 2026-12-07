@@ -172,34 +172,16 @@ class UserController extends Controller
         if ($colaborador) {
             $estadoSolicitado = ! $colaborador->is_active;
 
-            if (! $estadoSolicitado) {
-                // DESACTIVAR: bloquear si tiene contrato activo sin finalización formal.
-                // El colaborador debe finalizarse desde la vista de contratos antes
-                // de poder desactivarse aquí.
-                $tieneContratoActivo = $colaborador->contratos()
-                    ->where('estado', 'activo')
-                    ->exists();
-
-                if ($tieneContratoActivo && ! $colaborador->tieneFinalizacionConfirmada()) {
-                    return back()->with(
-                        'error',
-                        'El colaborador tiene un contrato activo. Debe finalizarlo formalmente desde la vista de contrato antes de desactivarlo.',
-                    );
-                }
-            }
-
             if ($estadoSolicitado) {
-                // Solo exigir finalización confirmada a roles no administradores
-                // cuando el colaborador no tiene ningún contrato ni finalización formal.
-                // Si tiene contratos existentes, la policy reenterContract lo gestiona.
-                if (! auth()->user()?->hasRole('Administrador')) {
-                    abort_unless(
-                        $colaborador->tieneFinalizacionConfirmada()
-                        || $colaborador->contratos()->exists(),
-                        403,
-                        'El reingreso requiere un contrato previamente finalizado.',
-                    );
-                }
+                // ACTIVAR (reingreso): la policy reenterContract valida que existan
+                // contratos o finalización confirmada. El abort_unless asegura un
+                // mensaje 403 claro antes de llegar al authorize.
+                abort_unless(
+                    $colaborador->tieneFinalizacionConfirmada()
+                    || $colaborador->contratos()->exists(),
+                    403,
+                    'El reingreso requiere un contrato previamente finalizado.',
+                );
             }
 
             $this->authorize($estadoSolicitado ? 'reenterContract' : 'finalizeContract', $colaborador);

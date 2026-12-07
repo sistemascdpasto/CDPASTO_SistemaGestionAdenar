@@ -85,13 +85,9 @@ class ColaboradorContratoPolicy
             return false;
         }
 
-        // El administrador puede activar sin restricciones (por ejemplo, si el
-        // colaborador fue desactivado manualmente sin finalización formal).
-        if ($this->esAdministrador($user)) {
-            return true;
-        }
-
-        // Otros roles solo pueden reingresar si ya hubo una finalización formal.
+        // Debe existir historial contractual o finalización confirmada para
+        // poder reingresar. Sin eso no hay flujo de reingreso, ni siquiera
+        // para el administrador.
         return $colaborador->contratos()->exists()
             || $colaborador->tieneFinalizacionConfirmada();
     }
