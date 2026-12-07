@@ -612,6 +612,40 @@ class ColaboradorController extends Controller
         return back()->with('status', 'Documento eliminado y conservado para recuperación.');
     }
 
+    /**
+     * Elimina el archivo guardado en una columna directa del colaborador (documentos no contractuales:
+     * cédula, licencia, carnet, etc.). Los documentos contractuales no se manejan aquí.
+     */
+    public function destroyDocumentoLegacy(Colaborador $colaborador, string $campo): RedirectResponse
+    {
+        abort_unless(
+            in_array($campo, ColaboradorDocumentoCampos::todas(), true)
+            && in_array($campo, $colaborador->getFillable(), true)
+            && ! in_array($campo, ColaboradorDocumentoCampos::contractuales(), true),
+            404,
+        );
+
+        $this->asegurarEditable($colaborador);
+
+        $path = $colaborador->getAttribute($campo);
+
+        if (! is_string($path) || $path === '') {
+            return back()->with('status', 'El archivo ya fue eliminado.');
+        }
+
+        DB::transaction(function () use ($colaborador, $campo): void {
+            $colaborador->setAttribute($campo, null);
+
+            if (! $colaborador->save()) {
+                throw new \RuntimeException('No fue posible eliminar el registro del documento.');
+            }
+        });
+
+        $this->eliminarArchivoPublico($path);
+
+        return back()->with('status', 'Documento eliminado permanentemente.');
+    }
+
     /* -----------------------------------------------------------------
      |  Historial de cargos
      | ----------------------------------------------------------------- */
@@ -1223,7 +1257,21 @@ class ColaboradorController extends Controller
         $paths = [];
 
         foreach (ColaboradorDocumentoCampos::todas() as $field) {
-            $paths[$field] = [];
+            $path = $colaborador->{$field};
+            // Solo los campos no contractuales se guardan en columnas directas del colaborador.
+            // Los contractuales (documento_contrato, etc.) van siempre a colaborador_documentos.
+            if ($path && ! in_array($field, ColaboradorDocumentoCampos::contractuales(), true)) {
+                $paths[$field] = [[
+                    'path' => $path,
+                    'fecha' => null,
+                    'deleteUrl' => route('gente.colaboradores.documentos.legacy.destroy', [
+                        'colaborador' => $colaborador,
+                        'campo' => $field,
+                    ]),
+                ]];
+            } else {
+                $paths[$field] = [];
+            }
         }
 
         foreach ($colaborador->documentos->filter->path as $documento) {
