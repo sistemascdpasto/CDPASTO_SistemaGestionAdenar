@@ -17,7 +17,7 @@ trait ValidatesColaboradorDocumentos
 
     /**
      * Reglas repetidas para un grupo de campos de documentos multi-archivo
-     * (`nullable array` + cada archivo como pdf/word/imagen hasta 5MB).
+     * (`nullable array` + cada archivo como pdf/word/imagen hasta 10MB).
      *
      * @param  array<int, string>  $campos
      * @return array<string, mixed>
@@ -28,10 +28,32 @@ trait ValidatesColaboradorDocumentos
 
         foreach ($campos as $campo) {
             $rules[$campo] = ['nullable', 'array'];
-            $rules["{$campo}.*"] = ['file', 'mimes:'.self::MIMES, 'max:5120'];
+            $rules["{$campo}.*"] = ['file', 'mimes:'.self::MIMES, 'max:10240'];
         }
 
         return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->mensajesDocumentos();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function mensajesDocumentos(): array
+    {
+        $messages = ['documento.max' => 'El documento no puede superar los 10 MB.'];
+
+        foreach (ColaboradorDocumentoCampos::todas() as $campo) {
+            $messages["{$campo}.*.max"] = 'Cada documento no puede superar los 10 MB.';
+        }
+
+        return $messages;
     }
 
     /**

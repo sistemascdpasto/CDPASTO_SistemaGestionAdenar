@@ -64,9 +64,19 @@ class ProrrogarContratoRequest extends FormRequest
             'fecha_retiro_empresa' => ['required', 'date'],
             'tipo' => ['nullable', Rule::in([self::TIPO_PRORROGA, self::TIPO_FINALIZACION])],
             'observaciones' => ['nullable', 'string', 'max:500'],
-            'documento' => ['nullable', 'file', 'mimes:'.ColaboradorDocumentoCampos::MIMES, 'max:5120'],
+            'documento' => ['nullable', 'file', 'mimes:'.ColaboradorDocumentoCampos::MIMES, 'max:10240'],
             'contrato_id' => ['nullable', 'integer', 'exists:colaborador_contratos,id'],
             ...$this->reglasNuevoContrato(),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'documento.max' => 'El documento no puede superar los 10 MB.',
         ];
     }
 

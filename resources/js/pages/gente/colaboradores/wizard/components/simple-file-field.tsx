@@ -1,5 +1,6 @@
 import InputError from '@/components/input-error';
 import { cn } from '@/lib/utils';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { type DocumentInfo } from '@/pages/seguridad/colaboradores/colaborador-form-fields';
 import { router } from '@inertiajs/react';
 import { FileText, Paperclip, Upload, X } from 'lucide-react';
@@ -24,6 +25,11 @@ export function SimpleFileField({ label, files, existing = [], onRemoveExisting,
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const nuevos = Array.from(e.target.files ?? []);
+        if (!validarPesoArchivos(nuevos, 10, 'cada documento')) {
+            if (inputRef.current) inputRef.current.value = '';
+            return;
+        }
+
         onChange(multiple ? [...files, ...nuevos] : nuevos.slice(0, 1));
         if (inputRef.current) inputRef.current.value = '';
     };
@@ -67,6 +73,7 @@ export function SimpleFileField({ label, files, existing = [], onRemoveExisting,
 
         const droppedFiles = Array.from(e.dataTransfer.files ?? []);
         if (droppedFiles.length === 0) return;
+        if (!validarPesoArchivos(droppedFiles, 10, 'cada documento')) return;
 
         onChange(multiple ? [...files, ...droppedFiles] : droppedFiles.slice(0, 1));
     };

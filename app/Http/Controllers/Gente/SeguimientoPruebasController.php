@@ -245,7 +245,9 @@ class SeguimientoPruebasController extends Controller
             'colaborador_id' => 'required|exists:colaboradores,id',
             'etapa'          => 'required|in:7_dias,30_dias,90_dias',
             'evidencias'     => 'required|array|min:1',
-            'evidencias.*'   => 'required|file|mimes:jpg,jpeg,png,webp,heic,pdf|max:20480',
+            'evidencias.*'   => 'required|file|mimes:jpg,jpeg,png,webp,heic,pdf|max:25600',
+        ], [
+            'evidencias.*.max' => 'Cada evidencia no puede superar los 25 MB.',
         ]);
 
         $targetId = (int) $request->input('colaborador_id');

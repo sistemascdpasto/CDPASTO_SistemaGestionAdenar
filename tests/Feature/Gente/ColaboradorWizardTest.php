@@ -1101,7 +1101,7 @@ class ColaboradorWizardTest extends TestCase
         ]);
 
         $this->actingAs($user)->post(route('gente.colaboradores.foto.update', $colaborador), [
-            'imagen' => UploadedFile::fake()->image('perfil.jpg'),
+            'imagen' => UploadedFile::fake()->image('perfil.jpg')->size(15 * 1024),
         ])->assertRedirect();
 
         $colaborador->refresh();
@@ -1112,6 +1112,28 @@ class ColaboradorWizardTest extends TestCase
         $this->actingAs($user)
             ->get(route('gente.colaboradores.foto', $colaborador))
             ->assertOk();
+    }
+
+    public function test_profile_photo_over_15_mb_is_rejected_with_an_explanation(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100218',
+            'nombres' => 'Foto',
+            'apellidos' => 'Grande',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+
+        $this->actingAs($user)->post(route('gente.colaboradores.foto.update', $colaborador), [
+            'imagen' => UploadedFile::fake()->image('perfil-grande.jpg')->size(16 * 1024),
+        ])->assertSessionHasErrors([
+            'imagen' => 'La fotografía no puede superar los 15 MB.',
+        ]);
+
+        $this->assertNull($colaborador->fresh()->imagen);
     }
 
     public function test_colaborador_can_download_only_its_own_private_photo(): void

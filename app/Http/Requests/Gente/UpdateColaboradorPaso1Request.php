@@ -39,7 +39,7 @@ class UpdateColaboradorPaso1Request extends FormRequest
             ],
             'nombres' => ['required', 'string', 'max:100'],
             'apellidos' => ['required', 'string', 'max:100'],
-            'imagen' => ['nullable', 'image', 'max:2048'],
+            'imagen' => ['nullable', 'image', 'max:15360'],
             'eliminar_imagen' => ['nullable', 'boolean'],
 
             'tipo_documento' => ['required', Rule::in([
@@ -97,6 +97,17 @@ class UpdateColaboradorPaso1Request extends FormRequest
             'sena_centro_formacion' => ['nullable', 'string', 'max:150'],
 
             ...$this->documentoRules(ColaboradorDocumentoCampos::paso1()),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...$this->mensajesDocumentos(),
+            'imagen.max' => 'La fotografía no puede superar los 15 MB.',
         ];
     }
 }

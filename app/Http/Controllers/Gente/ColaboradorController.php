@@ -584,7 +584,10 @@ class ColaboradorController extends Controller
     {
         $this->asegurarEditable($colaborador);
 
-        $request->validate(['imagen' => ['required', 'image', 'max:2048']]);
+        $request->validate(
+            ['imagen' => ['required', 'image', 'max:15360']],
+            ['imagen.max' => 'La fotografía no puede superar los 15 MB.'],
+        );
 
         $this->eliminarArchivoPrivado($colaborador->imagen);
         $colaborador->update(['imagen' => $request->file('imagen')->store('colaboradores', 'private')]);

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -142,17 +143,26 @@ function EvidenciasSeccion({
     const handleUploadFiles = (e: React.ChangeEvent<HTMLInputElement>, etapa: '7_dias' | '30_dias' | '90_dias') => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
+        const archivos = Array.from(files);
+        if (!validarPesoArchivos(archivos, 25, 'cada evidencia')) {
+            e.target.value = '';
+            return;
+        }
 
         const formData = new FormData();
         formData.append('colaborador_id', String(colaboradorId));
         formData.append('etapa', etapa);
-        Array.from(files).forEach((file) => {
+        archivos.forEach((file) => {
             formData.append('evidencias[]', file);
         });
 
         setSubiendoEtapa(etapa);
         router.post(route('gente.plan-padrinos.evidencias.subir'), formData, {
             preserveScroll: true,
+            onError: (errors) => {
+                const message = Object.values(errors).find(Boolean);
+                if (message) window.alert(message);
+            },
             onFinish: () => {
                 setSubiendoEtapa(null);
                 const currentRef = getRef(etapa).current;

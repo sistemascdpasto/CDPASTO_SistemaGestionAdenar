@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -19,6 +20,11 @@ export function PhotoUploader({ file, existingPath, onChange, error, disabled }:
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const nuevo = e.target.files?.[0];
         if (nuevo) {
+            if (!validarPesoArchivos([nuevo], 15, 'la fotografía')) {
+                if (inputRef.current) inputRef.current.value = '';
+                return;
+            }
+
             setPreview(URL.createObjectURL(nuevo));
             onChange(nuevo);
         }

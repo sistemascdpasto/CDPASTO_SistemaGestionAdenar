@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
@@ -103,13 +104,24 @@ export default function SeguimientoPruebasIndex({ colaboradores, metrics, filter
     const handleSubirEvidencias = (colaboradorId: number, etapaKey: string, files: FileList | null) => {
         if (!files || files.length === 0) return;
         const key = `${colaboradorId}-${etapaKey}`;
+        const archivos = Array.from(files);
+        if (!validarPesoArchivos(archivos, 25, 'cada evidencia')) {
+            const ref = fileInputRefs.current[key];
+            if (ref) ref.value = '';
+            return;
+        }
+
         setUploadingIdEtapa(key);
         const formData = new FormData();
         formData.append('colaborador_id', String(colaboradorId));
         formData.append('etapa', etapaKey);
-        Array.from(files).forEach((file) => formData.append('evidencias[]', file));
+        archivos.forEach((file) => formData.append('evidencias[]', file));
         router.post(route('gente.plan-padrinos.evidencias.subir'), formData, {
             preserveScroll: true,
+            onError: (errors) => {
+                const message = Object.values(errors).find(Boolean);
+                if (message) window.alert(message);
+            },
             onFinish: () => {
                 setUploadingIdEtapa(null);
                 const ref = fileInputRefs.current[key];

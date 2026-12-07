@@ -71,7 +71,7 @@ class UpdateColaboradorRequest extends FormRequest
             'nombres' => ['required', 'string', 'max:100'],
             'apellidos' => ['required', 'string', 'max:100'],
             'turno' => ['nullable', Rule::in(['manana', 'tarde', 'noche'])],
-            'imagen' => ['nullable', 'image', 'max:2048'],
+            'imagen' => ['nullable', 'image', 'max:15360'],
             'eliminar_imagen' => ['nullable', 'boolean'],
 
             // Paso 1
@@ -157,6 +157,17 @@ class UpdateColaboradorRequest extends FormRequest
             'licencia_conduccion_categorias.*' => [Rule::in(config('gente.colaboradores.licencia_conduccion_categorias'))],
 
             ...$this->documentoRules(ColaboradorDocumentoCampos::todas()),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...$this->mensajesDocumentos(),
+            'imagen.max' => 'La fotografía no puede superar los 15 MB.',
         ];
     }
 }

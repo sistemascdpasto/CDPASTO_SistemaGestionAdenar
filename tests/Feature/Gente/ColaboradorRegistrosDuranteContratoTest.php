@@ -7,6 +7,7 @@ use App\Models\Gente\ColaboradorContrato;
 use App\Models\Gente\ColaboradorContratoAuditoria;
 use App\Models\Gente\ContratoProrroga;
 use App\Models\Seguridad\Colaborador;
+use App\Models\Seguridad\ColaboradorPruebaPeriodo;
 use App\Models\Seguridad\Entrenamiento;
 use App\Services\Gente\ContratoVigenciaService;
 use App\Models\User;
@@ -737,7 +738,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_fin' => '2026-12-31',
             'estado' => 'activo',
         ]);
-        $documento = UploadedFile::fake()->create('contrato.pdf', 100, 'application/pdf');
+        $documento = UploadedFile::fake()->create('contrato.pdf', 10 * 1024, 'application/pdf');
 
         $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [
             'contrato_id' => $contrato->id,
@@ -1477,7 +1478,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertSame($actualizadoAntes, $colaborador->fresh()->updated_at->toDateTimeString());
     }
 
-    public function test_it_rejects_contract_documents_larger_than_five_megabytes(): void
+    public function test_it_rejects_contract_documents_larger_than_ten_megabytes(): void
     {
         Storage::fake('private');
         $user = $this->genteUser();
@@ -1488,18 +1489,47 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             'fecha_fin' => '2026-12-31',
             'estado' => 'activo',
         ]);
-        $documento = UploadedFile::fake()->create('contrato.pdf', 6 * 1024, 'application/pdf');
+        $documento = UploadedFile::fake()->create('contrato.pdf', 11 * 1024, 'application/pdf');
 
         $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [
             'contrato_id' => $contrato->id,
             'documento_contrato' => [$documento],
-        ])->assertSessionHasErrors('documento_contrato.0');
+        ])->assertSessionHasErrors([
+            'documento_contrato.0' => 'El documento no puede superar los 10 MB.',
+        ]);
 
         $this->assertSame(
             0,
             $colaborador->documentos()->where('campo', 'documento_contrato')->count(),
         );
         $this->assertSame([], Storage::disk('private')->allFiles('colaboradores/documentos'));
+    }
+
+    public function test_plan_padrinos_evidence_allows_25_mb_and_alerts_above_that_limit(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+
+        $this->actingAs($user)->post(route('gente.plan-padrinos.evidencias.subir'), [
+            'colaborador_id' => $colaborador->id,
+            'etapa' => '7_dias',
+            'evidencias' => [UploadedFile::fake()->create('evidencia.pdf', 25 * 1024, 'application/pdf')],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $evidencia = ColaboradorPruebaPeriodo::where('colaborador_id', $colaborador->id)
+            ->firstOrFail()
+            ->evidencias()
+            ->firstOrFail();
+        Storage::disk('private')->assertExists($evidencia->path);
+
+        $this->actingAs($user)->post(route('gente.plan-padrinos.evidencias.subir'), [
+            'colaborador_id' => $colaborador->id,
+            'etapa' => '7_dias',
+            'evidencias' => [UploadedFile::fake()->create('evidencia-grande.pdf', 26 * 1024, 'application/pdf')],
+        ])->assertSessionHasErrors([
+            'evidencias.0' => 'Cada evidencia no puede superar los 25 MB.',
+        ]);
     }
 
     public function test_contract_table_requires_a_type_when_registering_the_first_contract(): void

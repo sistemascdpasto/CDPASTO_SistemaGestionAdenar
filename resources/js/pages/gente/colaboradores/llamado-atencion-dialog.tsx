@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { useForm } from '@inertiajs/react';
 import { AlertTriangle } from 'lucide-react';
 import { FormEventHandler } from 'react';
@@ -21,6 +22,8 @@ export function LlamadoAtencionDialog({ colaboradorId, trigger }: { colaboradorI
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
+        if (data.documento && !validarPesoArchivos([data.documento], 10, 'el documento')) return;
+
         post(route('gente.colaboradores.llamados-atencion.store', colaboradorId), {
             forceFormData: true,
             preserveScroll: true,
@@ -53,7 +56,11 @@ export function LlamadoAtencionDialog({ colaboradorId, trigger }: { colaboradorI
                             type="file"
                             accept=".pdf,.doc,.docx,image/*"
                             className="text-sm"
-                            onChange={(e) => setData('documento', e.target.files?.[0] ?? null)}
+                            onChange={(e) => {
+                                const file = e.target.files?.[0] ?? null;
+                                setData('documento', file && validarPesoArchivos([file], 10, 'el documento') ? file : null);
+                                if (file && file.size > 10 * 1024 * 1024) e.target.value = '';
+                            }}
                         />
                         <InputError message={errors.documento} />
                     </div>

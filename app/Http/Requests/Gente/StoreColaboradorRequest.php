@@ -28,7 +28,7 @@ class StoreColaboradorRequest extends FormRequest
             'cedula' => ['required', 'string', 'max:30', Rule::unique('colaboradores', 'cedula')],
             'nombres' => ['required', 'string', 'max:100'],
             'apellidos' => ['required', 'string', 'max:100'],
-            'imagen' => ['nullable', 'image', 'max:2048'],
+            'imagen' => ['nullable', 'image', 'max:15360'],
 
             'tipo_documento' => ['required', Rule::in([
                 ...TipoDocumento::pluck('nombre')->all(),
@@ -87,6 +87,17 @@ class StoreColaboradorRequest extends FormRequest
             'is_active' => ['boolean'],
 
             ...$this->documentoRules(ColaboradorDocumentoCampos::paso1()),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...$this->mensajesDocumentos(),
+            'imagen.max' => 'La fotografía no puede superar los 15 MB.',
         ];
     }
 }

@@ -1,4 +1,5 @@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { router } from '@inertiajs/react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -26,6 +27,10 @@ export default function PhotoOverlay({
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        if (!validarPesoArchivos([file], 15, 'la fotografía')) {
+            if (inputRef.current) inputRef.current.value = '';
+            return;
+        }
 
         onChange?.(file);
 
@@ -37,6 +42,9 @@ export default function PhotoOverlay({
                 {
                     forceFormData: true,
                     preserveScroll: true,
+                    onError: (errors) => {
+                        if (errors.imagen) window.alert(errors.imagen);
+                    },
                     onFinish: () => {
                         setIsProcessing(false);
                         if (inputRef.current) inputRef.current.value = '';

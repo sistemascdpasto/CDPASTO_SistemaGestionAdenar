@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { validarPesoArchivos } from '@/lib/archivo-size';
 import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { ProrrogarContratoDialog } from '@/pages/gente/colaboradores/prorrogar-contrato-dialog';
 import { type DocumentInfo } from '@/pages/seguridad/colaboradores/colaborador-form-fields';
@@ -266,6 +267,8 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     const [modalEditarActivacionOpen, setModalEditarActivacionOpen] = useState(false);
 
     const handleSubirContrato = (contratoId: number, file: File) => {
+        if (!validarPesoArchivos([file], 10, 'el documento')) return;
+
         setContratoSubiendoId(contratoId);
         setSubiendoContrato(file.name);
         const fd = new FormData();
@@ -274,6 +277,10 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
         router.post(`/modules/gente/contratos/${colaborador.id}/documentos`, fd, {
             forceFormData: true,
             preserveScroll: true,
+            onError: (errors) => {
+                const message = Object.values(errors).find(Boolean);
+                if (message) window.alert(message);
+            },
             onFinish: () => {
                 setContratoSubiendoId(null);
                 setSubiendoContrato(null);
@@ -284,6 +291,12 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     const preavisoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
     const handleSubirPreaviso = (fecha: string, file: File) => {
+        if (!validarPesoArchivos([file], 10, 'el documento')) {
+            const input = preavisoInputRefs.current[fecha];
+            if (input) input.value = '';
+            return;
+        }
+
         setSubiendoPreavisoFecha(fecha);
         router.post(
             `/modules/gente/contratos/${colaborador.id}/preavisos`,
@@ -291,6 +304,10 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
             {
                 forceFormData: true,
                 preserveScroll: true,
+                onError: (errors) => {
+                    const message = Object.values(errors).find(Boolean);
+                    if (message) window.alert(message);
+                },
                 onFinish: () => {
                     setSubiendoPreavisoFecha(null);
                     const input = preavisoInputRefs.current[fecha];
@@ -310,6 +327,12 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
     };
 
     const handleSubirDocumentoProrroga = (prorrogaId: number, file: File) => {
+        if (!validarPesoArchivos([file], 10, 'el documento')) {
+            const input = fileInputRefs.current[prorrogaId];
+            if (input) input.value = '';
+            return;
+        }
+
         setSubiendoDocProrroga(prorrogaId);
         router.post(
             `/modules/gente/contratos/${colaborador.id}/prorrogas/${prorrogaId}/documento`,
@@ -317,6 +340,10 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
             {
                 forceFormData: true,
                 preserveScroll: true,
+                onError: (errors) => {
+                    const message = Object.values(errors).find(Boolean);
+                    if (message) window.alert(message);
+                },
                 onFinish: () => {
                     setSubiendoDocProrroga(null);
                     // Limpiar el input file

@@ -49,7 +49,12 @@ class ContratosController extends Controller
     private const REGLAS_ARCHIVO = [
         'file',
         'mimes:'.ColaboradorDocumentoCampos::MIMES,
-        'max:5120',
+        'max:10240',
+    ];
+
+    private const MENSAJES_ARCHIVO = [
+        'documento.max' => 'El documento no puede superar los 10 MB.',
+        'documento_contrato.*.max' => 'El documento no puede superar los 10 MB.',
     ];
 
     /* ───────────────────────────── Listado ───────────────────────────── */
@@ -679,7 +684,7 @@ class ContratosController extends Controller
             $rules["{$campo}.*"] = self::REGLAS_ARCHIVO;
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, self::MENSAJES_ARCHIVO);
         $contrato = $colaborador->contratos()->findOrFail($validated['contrato_id']);
         $this->authorize('updateContract', [$colaborador, $contrato]);
         $this->registrarCorreccionHistorial($colaborador, $contrato, 'actualizar_documento');
@@ -757,7 +762,7 @@ class ContratosController extends Controller
         $request->validate([
             'documento' => ['required', ...self::REGLAS_ARCHIVO],
             'fecha' => ['required', 'date'],
-        ]);
+        ], self::MENSAJES_ARCHIVO);
 
         $fechaStr = Carbon::parse($request->input('fecha'))->format('Y-m-d');
         $path = $request->file('documento')->store('colaboradores/documentos', 'private');
@@ -783,7 +788,7 @@ class ContratosController extends Controller
         $this->authorize('updateContract', [$colaborador, $prorroga->contrato]);
         $this->registrarCorreccionHistorial($colaborador, $prorroga->contrato, 'actualizar_documento_prorroga', ['prorroga_id' => $prorroga->id]);
 
-        $request->validate(['documento' => ['required', ...self::REGLAS_ARCHIVO]]);
+        $request->validate(['documento' => ['required', ...self::REGLAS_ARCHIVO]], self::MENSAJES_ARCHIVO);
         $archivo = $request->file('documento');
 
         $pathAnterior = $prorroga->documento_path;
