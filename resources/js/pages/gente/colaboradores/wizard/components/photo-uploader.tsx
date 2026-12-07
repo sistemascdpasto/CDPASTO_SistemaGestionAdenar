@@ -25,7 +25,7 @@ export function PhotoUploader({ file, existingPath, onChange, error, disabled }:
         if (inputRef.current) inputRef.current.value = '';
     };
 
-    const imagenActual = preview ?? (existingPath ? (existingPath.startsWith('http') || existingPath.startsWith('/') ? existingPath : `/storage/${existingPath}`) : null);
+    const imagenActual = preview ?? existingPath;
 
     return (
         <div className="mx-auto flex max-w-[200px] flex-col items-center gap-3">

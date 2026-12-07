@@ -99,7 +99,7 @@ public function ensureServiceRunning(): bool
         $attachments    = [];
 
         foreach ($colaboradores as $c) {
-            $absPath = Storage::disk('public')->path($c->imagen);
+            $absPath = Storage::disk('private')->path($c->imagen);
             if (! file_exists($absPath)) {
                 continue;
             }

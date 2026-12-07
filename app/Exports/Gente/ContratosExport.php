@@ -290,7 +290,7 @@ class ContratosExport implements FromCollection, WithColumnWidths, WithCustomSta
             fn ($documento) => $documento->campo === 'documento_preaviso_terminacion'
                 && $documento->fecha_documento?->toDateString() === $fecha
                 && $documento->path
-                && Storage::disk('public')->exists($documento->path),
+                && Storage::disk('private')->exists($documento->path),
         );
     }
 

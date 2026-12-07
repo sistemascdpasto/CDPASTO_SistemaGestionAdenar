@@ -1029,7 +1029,7 @@ class ColaboradorWizardTest extends TestCase
 
     public function test_eliminar_documento_del_colaborador_borra_registro_y_archivo_y_solo_permite_su_propietario(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = Colaborador::create([
             'cedula' => '900100212',
@@ -1048,7 +1048,7 @@ class ColaboradorWizardTest extends TestCase
             'wizard_step' => 4,
         ]);
         $path = 'colaboradores/documentos/cedula.pdf';
-        Storage::disk('public')->put($path, 'contenido');
+        Storage::disk('private')->put($path, 'contenido');
         $documento = $colaborador->documentos()->create([
             'campo' => 'documento_cedula',
             'path' => $path,
@@ -1073,7 +1073,7 @@ class ColaboradorWizardTest extends TestCase
             ->assertNotFound();
 
         $this->assertModelExists($documento);
-        Storage::disk('public')->assertExists($path);
+        Storage::disk('private')->assertExists($path);
 
         $this->actingAs($user)
             ->delete(route('gente.colaboradores.documentos.destroy', [
@@ -1083,15 +1083,80 @@ class ColaboradorWizardTest extends TestCase
             ->assertRedirect();
 
         $this->assertSoftDeleted('colaborador_documentos', ['id' => $documento->id]);
-        Storage::disk('public')->assertExists($path);
+        Storage::disk('private')->assertExists($path);
+    }
+
+    public function test_colaborador_profile_photo_is_stored_on_the_private_disk(): void
+    {
+        Storage::fake('private');
+        Storage::fake('public');
+        $user = $this->genteUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100215',
+            'nombres' => 'Foto',
+            'apellidos' => 'Privada',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+
+        $this->actingAs($user)->post(route('gente.colaboradores.foto.update', $colaborador), [
+            'imagen' => UploadedFile::fake()->image('perfil.jpg'),
+        ])->assertRedirect();
+
+        $colaborador->refresh();
+        $this->assertNotNull($colaborador->imagen);
+        Storage::disk('private')->assertExists($colaborador->imagen);
+        Storage::disk('public')->assertMissing($colaborador->imagen);
+
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.foto', $colaborador))
+            ->assertOk();
+    }
+
+    public function test_colaborador_can_download_only_its_own_private_photo(): void
+    {
+        Storage::fake('private');
+        Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole('Colaborador');
+        $propio = Colaborador::create([
+            'cedula' => '900100216',
+            'nombres' => 'Propio',
+            'apellidos' => 'Foto',
+            'user_id' => $user->id,
+            'imagen' => 'colaboradores/propio.jpg',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        $ajeno = Colaborador::create([
+            'cedula' => '900100217',
+            'nombres' => 'Ajeno',
+            'apellidos' => 'Foto',
+            'imagen' => 'colaboradores/ajeno.jpg',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+        Storage::disk('private')->put($propio->imagen, 'foto propia');
+        Storage::disk('private')->put($ajeno->imagen, 'foto ajena');
+
+        $this->actingAs($user)
+            ->get(route('portal.mi-plan-padrinos.foto', $propio))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('portal.mi-plan-padrinos.foto', $ajeno))
+            ->assertForbidden();
     }
 
     public function test_eliminar_documento_legacy_limpia_su_columna_y_archivo(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $path = 'colaboradores/documentos/cedula-legacy.pdf';
-        Storage::disk('public')->put($path, 'contenido');
+        Storage::disk('private')->put($path, 'contenido');
         $colaborador = Colaborador::create([
             'cedula' => '900100214',
             'nombres' => 'Archivo',
@@ -1121,6 +1186,6 @@ class ColaboradorWizardTest extends TestCase
             ->assertRedirect();
 
         $this->assertNull($colaborador->fresh()->documento_cedula);
-        Storage::disk('public')->assertMissing($path);
+        Storage::disk('private')->assertMissing($path);
     }
 }

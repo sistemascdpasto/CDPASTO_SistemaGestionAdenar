@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import { AlertCircle, Calendar, Camera, CheckCircle2, Clock, ImageIcon, Search, ShieldAlert, Upload, UserCheck, X } from 'lucide-react';
@@ -268,7 +269,7 @@ export default function SeguimientoPruebasIndex({ colaboradores, metrics, filter
                                                     {/* Foto */}
                                                     {colaborador.imagen ? (
                                                         <img
-                                                            src={`/storage/${colaborador.imagen}`}
+                                                            src={urlFotoColaborador(colaborador.id)}
                                                             alt={colaborador.nombre_completo}
                                                             className="h-11 w-11 rounded-full object-cover border border-border/50 shrink-0 mt-0.5"
                                                         />

@@ -15,6 +15,7 @@ import { SimpleFileField } from './components/simple-file-field';
 import { type ColaboradorRecord, type Paso1FormData, type UsuarioVinculable } from './types';
 import { type WizardCatalogos } from './catalogos';
 import { errorDeArchivo } from './utils';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 
 interface Paso1Props {
     colaborador: ColaboradorRecord | null;
@@ -131,7 +132,7 @@ export function Paso1DatosPersonales({ colaborador, catalogos, usuarios }: Paso1
                     <div className="shrink-0">
                         <PhotoUploader
                             file={data.imagen}
-                            existingPath={(colaborador?.imagen as string | null | undefined) ?? null}
+                            existingPath={colaborador?.imagen ? urlFotoColaborador(colaborador.id) : null}
                             onChange={(file) => setData('imagen', file)}
                             error={errors.imagen}
                             disabled={processing}

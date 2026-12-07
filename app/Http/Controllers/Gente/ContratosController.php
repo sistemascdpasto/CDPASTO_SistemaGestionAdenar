@@ -464,6 +464,8 @@ class ContratosController extends Controller
                     'fecha_registro' => $c->created_at->format('d/m/Y H:i'),
                     'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $c]) ?? false,
                     'puede_eliminar' => request()->user()?->can('deleteContractHistory', [$colaborador, $c]) ?? false,
+                    // El permiso depende del estado de este contrato en particular.
+                    'puede_subir_documento' => request()->user()?->can('updateContract', [$colaborador, $c]) ?? false,
                 ];
             })
             ->values()
@@ -679,10 +681,7 @@ class ContratosController extends Controller
 
         $validated = $request->validate($rules);
         $contrato = $colaborador->contratos()->findOrFail($validated['contrato_id']);
-        // Subir o reemplazar el PDF de un contrato no requiere que esté activo —
-        // también se permiten documentos en contratos históricos (finalizados).
-        // Solo se verifica que el usuario tenga acceso al módulo.
-        $this->authorize('viewContract', $colaborador);
+        $this->authorize('updateContract', [$colaborador, $contrato]);
         $this->registrarCorreccionHistorial($colaborador, $contrato, 'actualizar_documento');
 
         foreach ($camposPermitidos as $campo) {

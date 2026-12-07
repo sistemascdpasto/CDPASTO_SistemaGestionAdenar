@@ -20,7 +20,7 @@ class ContratosExportTest extends TestCase
 
     public function test_exporta_los_datos_de_contrato_y_las_fechas_de_cada_prorroga(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         Role::create(['name' => 'Gente', 'guard_name' => 'web']);
         Role::create(['name' => 'Colaborador', 'guard_name' => 'web']);
         $user = User::factory()->create();
@@ -94,7 +94,7 @@ class ContratosExportTest extends TestCase
             ['fecha' => '2026-12-31', 'path' => 'preavisos/inicial.pdf'],
             ['fecha' => '2027-01-31', 'path' => 'preavisos/prorroga-1.pdf'],
         ] as $preaviso) {
-            Storage::disk('public')->put($preaviso['path'], 'documento');
+            Storage::disk('private')->put($preaviso['path'], 'documento');
             ColaboradorDocumento::create([
                 'colaborador_id' => $colaborador->id,
                 'campo' => 'documento_preaviso_terminacion',

@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { ImportarColaboradoresDialog } from '@/pages/gente/colaboradores/importar-dialog';
 import { type WizardCatalogos } from '@/pages/gente/colaboradores/wizard/catalogos';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -694,7 +695,7 @@ export default function ColaboradoresIndex({
                                     <div className="bg-muted/40 absolute inset-0">
                                         {colaborador.imagen ? (
                                             <SafeImage
-                                                src={`/storage/${colaborador.imagen}`}
+                                                src={urlFotoColaborador(colaborador.id)}
                                                 alt={`${colaborador.nombres} ${colaborador.apellidos}`}
                                                 className="h-full w-full object-cover"
                                             />

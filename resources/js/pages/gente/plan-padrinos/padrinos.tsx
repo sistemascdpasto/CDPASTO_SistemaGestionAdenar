@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import { ApadrinadoCard } from './apadrinado-card';
@@ -113,7 +114,7 @@ function DetallesPadrinoDialog({
                 <div className="relative flex items-center gap-4 bg-gradient-to-r from-emerald-600 to-green-500 px-5 py-4">
                     {padrino.imagen ? (
                         <img
-                            src={`/storage/${padrino.imagen}`}
+                            src={urlFotoColaborador(padrino.id)}
                             alt={padrino.nombre_completo}
                             className="h-14 w-14 rounded-full object-cover border-2 border-white/60 shrink-0"
                         />
@@ -193,7 +194,7 @@ function DetallesPadrinoDialog({
                                 {padrino.apadrinados_lista.map((a, i) => (
                                     <li key={`${a.id}-${i}`} className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2">
                                         {a.imagen ? (
-                                            <img src={`/storage/${a.imagen}`} alt={a.nombre_completo}
+                                            <img src={urlFotoColaborador(a.id)} alt={a.nombre_completo}
                                                 className="h-8 w-8 rounded-full object-cover border border-emerald-200 shrink-0" />
                                         ) : (
                                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 shrink-0">
@@ -235,7 +236,7 @@ function DetallesPadrinoDialog({
                                 {padrino.historial_apadrinado.map((h, i) => (
                                     <li key={`ap-${h.padrino_id}-${i}`} className="flex items-center gap-3 rounded-lg border border-sky-100 bg-sky-50/40 px-3 py-2">
                                         {h.padrino_imagen ? (
-                                            <img src={`/storage/${h.padrino_imagen}`} alt={h.padrino_nombre}
+                                            <img src={urlFotoColaborador(h.padrino_id)} alt={h.padrino_nombre}
                                                 className="h-8 w-8 rounded-full object-cover border border-sky-200 shrink-0" />
                                         ) : (
                                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 shrink-0">
@@ -327,7 +328,7 @@ function MiniCard({
             <div className="relative h-[58%] overflow-hidden">
                 {padrino.imagen ? (
                     <img
-                        src={`/storage/${padrino.imagen}`}
+                        src={urlFotoColaborador(padrino.id)}
                         alt={padrino.nombre_completo}
                         className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     />
@@ -426,7 +427,7 @@ function ApadrinadoMiniCard({
             <div className="relative h-[68%] overflow-hidden">
                 {apadrinado.imagen ? (
                     <img
-                        src={`/storage/${apadrinado.imagen}`}
+                        src={urlFotoColaborador(apadrinado.id)}
                         alt={apadrinado.nombre_completo}
                         className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     />
@@ -560,7 +561,7 @@ export function PadrinoCard({ padrino, canManage }: { padrino: Padrino; canManag
             >
                 {padrino.imagen ? (
                     <img
-                        src={`/storage/${padrino.imagen}`}
+                        src={urlFotoColaborador(padrino.id)}
                         alt={padrino.nombre_completo}
                         className="h-full w-full object-cover object-top"
                     />

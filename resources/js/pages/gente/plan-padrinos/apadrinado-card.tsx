@@ -1,8 +1,10 @@
 import { Sprout, UserCheck } from 'lucide-react';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type CSSProperties } from 'react';
 
 // Interfaz mínima compartida — compatible con Apadrinado y ApadrinadoSummary
 export interface ApadrinadoCardData {
+    id: number;
     nombre_completo: string;
     cargo: string;
     imagen: string | null;
@@ -71,7 +73,7 @@ export function ApadrinadoCard({ apadrinado }: { apadrinado: ApadrinadoCardData 
                 }}
             >
                 {apadrinado.imagen ? (
-                    <img src={`/storage/${apadrinado.imagen}`} alt={apadrinado.nombre_completo} className="h-full w-full object-cover object-top" />
+                    <img src={urlFotoColaborador(apadrinado.id)} alt={apadrinado.nombre_completo} className="h-full w-full object-cover object-top" />
                 ) : (
                     <div className="flex h-full w-full items-center justify-center" style={{ background: 'linear-gradient(160deg,#e0f2fe 0%,#7dd3fc 60%,#0284c7 100%)' }}>
                         <UserCheck className="text-white/70" style={ic(160)} />

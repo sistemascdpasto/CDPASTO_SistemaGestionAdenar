@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
@@ -656,7 +657,7 @@ return (
                                         >
                                             {padrino.imagen ? (
                                                 <img
-                                                    src={`/storage/${padrino.imagen}`}
+                                                    src={urlFotoColaborador(padrino.id)}
                                                     alt={padrino.nombre_completo}
                                                     className="h-28 w-28 rounded-full object-cover border-2 border-emerald-400 shrink-0"
                                                 />
@@ -694,7 +695,7 @@ return (
                                         >
                                             {apadrinado.imagen ? (
                                                 <img
-                                                    src={`/storage/${apadrinado.imagen}`}
+                                                    src={urlFotoColaborador(apadrinado.id)}
                                                     alt={apadrinado.nombre_completo}
                                                     className="h-28 w-28 rounded-full object-cover border-2 border-sky-400 shrink-0"
                                                 />

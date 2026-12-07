@@ -105,9 +105,7 @@ export function SimpleFileField({ label, files, existing = [], onRemoveExisting,
             />
             <div className="flex flex-wrap items-center gap-1.5">
                 {existing.map((doc, index) => {
-                    const url = doc.path.startsWith('http://') || doc.path.startsWith('https://') || doc.path.startsWith('/storage/') || doc.path.startsWith('/')
-                        ? doc.path
-                        : `/storage/${doc.path}`;
+                    const url = doc.path;
                     const rawName = doc.name || doc.path.split('/').pop() || 'Archivo PDF';
                     const cleanName = rawName.replace(/^\d{10,}_/, '');
                     const displayName = cleanName.length >= 35 && !cleanName.includes(' ') && !cleanName.includes('-') && !cleanName.includes('_')

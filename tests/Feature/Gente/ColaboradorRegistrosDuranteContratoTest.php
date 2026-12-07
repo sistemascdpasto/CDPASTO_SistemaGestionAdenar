@@ -753,6 +753,49 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             ->assertSessionHasErrors('documentos');
     }
 
+    public function test_reentered_collaborator_can_upload_only_to_the_active_contract(): void
+    {
+        Storage::fake('private');
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $colaborador->update(['is_active' => true]);
+        $contratoFinalizado = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2025-01-01',
+            'fecha_fin' => '2025-12-31',
+            'fecha_finalizacion' => '2025-06-30',
+            'estado' => 'finalizado',
+        ]);
+        ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contratoFinalizado->id,
+            'registrado_por' => $user->id,
+            'fecha_anterior' => '2025-12-31',
+            'fecha_nueva' => '2025-06-30',
+            'tipo' => 'finalizacion',
+        ]);
+        $contratoActivo = $colaborador->contratos()->create([
+            'tipo_contrato' => 'Término fijo',
+            'fecha_inicio' => '2026-01-01',
+            'fecha_fin' => '2026-12-31',
+            'estado' => 'activo',
+        ]);
+
+        $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [
+            'contrato_id' => $contratoFinalizado->id,
+            'documento_contrato' => [UploadedFile::fake()->create('historico.pdf', 100, 'application/pdf')],
+        ])->assertForbidden();
+
+        $this->actingAs($user)->post(route('gente.contratos.documentos.store', $colaborador), [
+            'contrato_id' => $contratoActivo->id,
+            'documento_contrato' => [UploadedFile::fake()->create('actual.pdf', 100, 'application/pdf')],
+        ])->assertRedirect();
+
+        $documento = $colaborador->documentos()->where('contrato_id', $contratoActivo->id)->firstOrFail();
+        Storage::disk('private')->assertExists($documento->path);
+        $this->assertSame('actual.pdf', $documento->nombre_original);
+    }
+
     public function test_it_removes_a_contract_document_file_without_deleting_its_record(): void
     {
         Storage::fake('private');
@@ -1030,6 +1073,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('colaborador.historial_contratos.0.puede_editar', false)
                 ->where('colaborador.historial_contratos.0.puede_eliminar', true)
+                ->where('colaborador.historial_contratos.0.puede_subir_documento', false)
                 ->where('colaborador.historial_cargos.0.puede_editar', false)
                 ->where('colaborador.historial_cargos.0.puede_eliminar', false)
             );
@@ -1517,7 +1561,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_it_stores_a_llamado_de_atencion_with_an_optional_document(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
 
@@ -1531,7 +1575,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertSame('Llegó tarde a la jornada.', $llamado->observacion);
         $this->assertSame($user->id, $llamado->registrado_por_id);
         $this->assertNotNull($llamado->path);
-        Storage::disk('public')->assertExists($llamado->path);
+        Storage::disk('private')->assertExists($llamado->path);
     }
 
     public function test_llamado_de_atencion_requires_an_observacion(): void
@@ -1663,7 +1707,7 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
 
     public function test_show_reports_certificado_status_based_on_uploaded_documents(): void
     {
-        Storage::fake('public');
+        Storage::fake('private');
         $user = $this->genteUser();
         $colaborador = $this->colaboradorCompleto();
 

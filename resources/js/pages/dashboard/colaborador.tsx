@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
@@ -371,7 +372,7 @@ export default function ColaboradorDashboard({
                     <div className="flex items-center gap-4">
                         {colaborador.imagen ? (
                             <SafeImage
-                                src={`/storage/${colaborador.imagen}`}
+                                src={urlFotoColaborador(colaborador.id, true)}
                                 alt={colaborador.nombre_completo}
                                 className="h-16 w-16 rounded-full object-cover"
                             />

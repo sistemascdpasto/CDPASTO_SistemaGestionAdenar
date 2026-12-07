@@ -13,8 +13,10 @@ use App\Services\Seguridad\IndiceRiesgoCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PortalController extends Controller
 {
@@ -59,6 +61,29 @@ class PortalController extends Controller
         return Inertia::render('colaborador/perfil', [
             'colaborador' => $colaborador,
         ]);
+    }
+
+    public function descargarFotoPlanPadrinos(Request $request, Colaborador $colaborador): StreamedResponse
+    {
+        $colaboradorActual = $this->colaboradorDeOFallar($request);
+        $esRelacionado = $colaborador->is($colaboradorActual)
+            || (int) $colaborador->padrino_id === (int) $colaboradorActual->id
+            || (int) $colaboradorActual->padrino_id === (int) $colaborador->id
+            || DB::table('colaborador_padrino_historial')
+                ->where(function ($query) use ($colaborador, $colaboradorActual): void {
+                    $query->where('padrino_id', $colaboradorActual->id)
+                        ->where('colaborador_id', $colaborador->id);
+                })
+                ->orWhere(function ($query) use ($colaborador, $colaboradorActual): void {
+                    $query->where('padrino_id', $colaborador->id)
+                        ->where('colaborador_id', $colaboradorActual->id);
+                })
+                ->exists();
+
+        abort_unless($esRelacionado, 403);
+        abort_unless($colaborador->imagen && Storage::disk('private')->exists($colaborador->imagen), 404);
+
+        return Storage::disk('private')->response($colaborador->imagen, basename($colaborador->imagen));
     }
 
     public function pruebas(Request $request): Response
@@ -401,7 +426,7 @@ class PortalController extends Controller
                 'realizado_por'          => $record?->realizadoPor?->name,
                 'evidencias'             => $record?->evidencias->map(fn ($e) => [
                     'id'  => $e->id,
-                    'url' => '/storage/' . $e->path,
+                    'url' => route('gente.plan-padrinos.evidencias.descargar', ['evidencia' => $e->id], false),
                 ])->values()->all() ?? [],
             ];
         }
@@ -432,7 +457,7 @@ class PortalController extends Controller
                 foreach ($apad->pruebasPeriodo as $prueba) {
                     $evidenciasPorEtapa[$prueba->etapa] = $prueba->evidencias->map(fn ($e) => [
                         'id'  => $e->id,
-                        'url' => '/storage/' . $e->path,
+                        'url' => route('gente.plan-padrinos.evidencias.descargar', ['evidencia' => $e->id], false),
                     ])->values()->all();
                 }
             }

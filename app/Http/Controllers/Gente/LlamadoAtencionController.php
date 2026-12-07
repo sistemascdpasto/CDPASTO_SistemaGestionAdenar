@@ -14,7 +14,7 @@ class LlamadoAtencionController extends Controller
     {
         $colaborador->llamadosAtencion()->create([
             'observacion' => $request->validated('observacion'),
-            'path' => $request->hasFile('documento') ? $request->file('documento')->store('colaboradores/documentos', 'public') : null,
+            'path' => $request->hasFile('documento') ? $request->file('documento')->store('colaboradores/llamados-atencion', 'private') : null,
             'registrado_por_id' => $request->user()->id,
             'fecha_hora' => Carbon::now(),
         ]);

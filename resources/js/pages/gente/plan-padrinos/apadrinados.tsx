@@ -1,6 +1,7 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import {
@@ -82,7 +83,7 @@ function ApadrinadoMiniCard({ apadrinado, onClick }: { apadrinado: Apadrinado; o
             <div className="relative h-[68%] overflow-hidden">
                 {apadrinado.imagen ? (
                     <img
-                        src={`/storage/${apadrinado.imagen}`}
+                        src={urlFotoColaborador(apadrinado.id)}
                         alt={apadrinado.nombre_completo}
                         className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                     />

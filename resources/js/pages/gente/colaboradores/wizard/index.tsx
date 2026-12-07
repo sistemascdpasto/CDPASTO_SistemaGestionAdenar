@@ -1,4 +1,5 @@
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
 import { Briefcase, FolderOpen, IdCard, ListChecks } from 'lucide-react';
@@ -96,7 +97,7 @@ export default function ColaboradorWizard({
 
     const fotoSrc = fotoLocal
         ?? (!fotoEliminada && colaborador?.imagen
-            ? (String(colaborador.imagen).startsWith('/') ? String(colaborador.imagen) : `/storage/${colaborador.imagen}`)
+            ? urlFotoColaborador(colaborador.id)
             : null);
 
     return (

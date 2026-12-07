@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
 import {
@@ -197,7 +198,7 @@ function HistorialDialog({
                 <div className="relative flex items-center gap-4 bg-gradient-to-r from-emerald-600 to-green-500 px-5 py-4">
                     {colaborador.imagen ? (
                         <img
-                            src={`/storage/${colaborador.imagen}`}
+                            src={urlFotoColaborador(colaborador.id, true)}
                             alt={colaborador.nombre_completo}
                             className="h-14 w-14 rounded-full object-cover border-2 border-white/60 shrink-0"
                         />
@@ -280,7 +281,7 @@ function HistorialDialog({
                                 {colaborador.apadrinados_lista.map((a, i) => (
                                     <li key={`${a.id}-${i}`} className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2">
                                         {a.imagen ? (
-                                            <img src={`/storage/${a.imagen}`} alt={a.nombre_completo}
+                                            <img src={urlFotoColaborador(a.id, true)} alt={a.nombre_completo}
                                                 className="h-8 w-8 rounded-full object-cover border border-emerald-200 shrink-0" />
                                         ) : (
                                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 shrink-0">
@@ -322,7 +323,7 @@ function HistorialDialog({
                                 {colaborador.historial_apadrinado.map((h, i) => (
                                     <li key={`ap-${h.padrino_id}-${i}`} className="flex items-center gap-3 rounded-lg border border-sky-100 bg-sky-50/40 px-3 py-2">
                                         {h.padrino_imagen ? (
-                                            <img src={`/storage/${h.padrino_imagen}`} alt={h.padrino_nombre}
+                                            <img src={urlFotoColaborador(h.padrino_id, true)} alt={h.padrino_nombre}
                                                 className="h-8 w-8 rounded-full object-cover border border-sky-200 shrink-0" />
                                         ) : (
                                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 shrink-0">
@@ -371,7 +372,7 @@ export default function MiPlanPadrinos({ colaborador, etapas }: Props) {
                     <div className="shrink-0">
                         {colaborador.imagen ? (
                             <img
-                                src={`/storage/${colaborador.imagen}`}
+                                src={urlFotoColaborador(colaborador.id, true)}
                                 alt={colaborador.nombre_completo}
                                 className="h-16 w-16 rounded-full object-cover border-2 border-primary/20"
                             />

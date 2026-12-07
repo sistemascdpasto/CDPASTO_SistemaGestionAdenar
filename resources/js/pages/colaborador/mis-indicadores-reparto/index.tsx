@@ -1,4 +1,5 @@
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import {
@@ -320,7 +321,7 @@ export default function MisIndicadoresReparto({
                         <div className="flex items-center gap-3">
                             <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-green-700">
                                 {colaborador.imagen ? (
-                                    <img src={`/storage/${colaborador.imagen}`} alt={colaborador.nombre}
+                                    <img src={urlFotoColaborador(colaborador.id, true)} alt={colaborador.nombre}
                                         className="size-full object-cover"
                                         onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
                                 ) : (

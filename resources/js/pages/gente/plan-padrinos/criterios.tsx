@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import {
@@ -620,7 +621,7 @@ export default function CriteriosPlanPadrinoIndex({
                                                     <div className="flex items-center gap-3">
                                                         {colaborador.imagen ? (
                                                             <img
-                                                                src={`/storage/${colaborador.imagen}`}
+                                                                src={urlFotoColaborador(colaborador.id)}
                                                                 alt={colaborador.nombre_completo}
                                                                 className="h-11 w-11 rounded-full object-cover border border-border/60 shrink-0"
                                                             />

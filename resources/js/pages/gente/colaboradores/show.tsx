@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { EntrenamientoDialog } from '@/pages/gente/colaboradores/entrenamiento-dialog';
 import { LlamadoAtencionDialog } from '@/pages/gente/colaboradores/llamado-atencion-dialog';
 import {
@@ -233,7 +234,7 @@ function documentosDe(colaborador: ColaboradorDetalle, key: string): DocumentInf
 }
 
 function resolverUrl(path: string): string {
-    return path.startsWith('/') ? path : `/storage/${path}`;
+    return path;
 }
 
 function esPdf(path: string): boolean {
@@ -336,7 +337,7 @@ export default function ColaboradorShow({
                         <div className="shrink-0">
                             {colaborador.imagen ? (
                                 <SafeImage
-                                    src={`/storage/${colaborador.imagen}`}
+                                    src={urlFotoColaborador(colaborador.id)}
                                     alt={`${colaborador.nombres} ${colaborador.apellidos}`}
                                     className="h-36 w-36 rounded-xl border-4 border-white/30 object-cover shadow-md"
                                 />

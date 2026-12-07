@@ -273,11 +273,27 @@ class SeguimientoPruebasController extends Controller
         $folderPath = "plan-padrinos/evidencias/{$etapa}/colaborador_{$targetId}";
 
         foreach ($request->file('evidencias', []) as $archivo) {
-            $path = $archivo->store($folderPath, 'public');
+            $path = $archivo->store($folderPath, 'private');
             $record->evidencias()->create(['path' => $path]);
         }
 
         return back()->with('status', 'Evidencias subidas correctamente en su respectiva carpeta.');
+    }
+
+    public function descargarEvidencia(
+        Request $request,
+        ColaboradorPruebaPeriodoEvidencia $evidencia,
+    ): StreamedResponse {
+        $colaboradorId = (int) ($evidencia->pruebaPeriodo?->colaborador_id ?? 0);
+
+        abort_unless(
+            $colaboradorId > 0 && $this->puedeVerEvidencias($request->user(), $colaboradorId),
+            403,
+            'No tienes permiso para ver esta evidencia.',
+        );
+        abort_unless(Storage::disk('private')->exists($evidencia->path), 404);
+
+        return Storage::disk('private')->response($evidencia->path, basename($evidencia->path));
     }
 
     /**
@@ -293,7 +309,7 @@ class SeguimientoPruebasController extends Controller
             'No tienes permiso para eliminar esta evidencia.'
         );
 
-        Storage::disk('public')->delete($evidencia->path);
+        Storage::disk('private')->delete($evidencia->path);
         $evidencia->delete();
 
         return back()->with('status', 'Evidencia eliminada.');
@@ -1312,7 +1328,7 @@ class SeguimientoPruebasController extends Controller
         $evidencias = $c->pruebasPeriodo->flatMap(function ($prueba) {
             return $prueba->evidencias->map(fn ($e) => [
                 'id'    => $e->id,
-                'url'   => '/storage/' . $e->path,
+                'url'   => route('gente.plan-padrinos.evidencias.descargar', ['evidencia' => $e->id], false),
                 'etapa' => $prueba->etapa,
                 'fecha' => $e->created_at ? $e->created_at->format('d/m/Y H:i') : null,
             ]);
@@ -1350,7 +1366,7 @@ class SeguimientoPruebasController extends Controller
     {
         return $record->evidencias->map(fn ($e) => [
             'id'  => $e->id,
-            'url' => '/storage/' . $e->path,
+            'url' => route('gente.plan-padrinos.evidencias.descargar', ['evidencia' => $e->id], false),
         ])->values()->all();
     }
 
@@ -1382,6 +1398,29 @@ class SeguimientoPruebasController extends Controller
         $padrinoId = Colaborador::whereKey($colaboradorObjetivoId)->value('padrino_id');
 
         return $padrinoId !== null && (int) $padrinoId === $miColaboradorId;
+    }
+
+    private function puedeVerEvidencias($user, int $colaboradorObjetivoId): bool
+    {
+        if ($this->puedeGestionarEvidencias($user, $colaboradorObjetivoId)) {
+            return true;
+        }
+
+        $miColaboradorId = (int) ($user?->colaborador?->id ?? 0);
+        if ($miColaboradorId === 0 || ! $user->hasRole('Colaborador')) {
+            return false;
+        }
+
+        return DB::table('colaborador_padrino_historial')
+            ->where(function ($query) use ($miColaboradorId, $colaboradorObjetivoId): void {
+                $query->where('padrino_id', $miColaboradorId)
+                    ->where('colaborador_id', $colaboradorObjetivoId);
+            })
+            ->orWhere(function ($query) use ($miColaboradorId, $colaboradorObjetivoId): void {
+                $query->where('padrino_id', $colaboradorObjetivoId)
+                    ->where('colaborador_id', $miColaboradorId);
+            })
+            ->exists();
     }
 
     /**

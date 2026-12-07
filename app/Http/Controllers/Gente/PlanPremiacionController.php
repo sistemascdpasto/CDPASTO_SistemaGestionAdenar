@@ -765,7 +765,9 @@ class PlanPremiacionController extends Controller
                 'apellidos'                    => $colaborador->apellidos,
                 'cargo'                        => $colaborador->cargo ?? 'Sin cargo',
                 'area'                         => $colaborador->area  ?? 'General',
-                'foto_url'                     => (!empty($colaborador->imagen) ? \Storage::disk('public')->url($colaborador->imagen) : null),
+                'foto_url'                     => $colaborador->imagen
+                    ? route('gente.colaboradores.foto', $colaborador, false)
+                    : null,
                 'aci_realizadas'               => $aciRealizadas,
                 'meta'                         => self::META_MENSUAL,
                 'porcentaje'                   => $porcentaje,

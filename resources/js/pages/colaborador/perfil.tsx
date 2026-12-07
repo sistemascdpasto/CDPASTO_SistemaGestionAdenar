@@ -3,6 +3,7 @@ import { SafeImage } from '@/components/safe-image';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { calcularEdad } from '@/pages/seguridad/colaboradores/colaborador-form-fields';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -66,7 +67,7 @@ export default function ColaboradorPerfil({ colaborador }: { colaborador: Colabo
                 <div className="flex items-center gap-4">
                     {colaborador.imagen ? (
                         <SafeImage
-                            src={`/storage/${colaborador.imagen}`}
+                            src={urlFotoColaborador(colaborador.id, true)}
                             alt={`${colaborador.nombres} ${colaborador.apellidos}`}
                             className="h-24 w-24 rounded-full object-cover"
                         />

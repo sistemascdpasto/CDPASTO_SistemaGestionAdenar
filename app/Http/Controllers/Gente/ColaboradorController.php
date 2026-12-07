@@ -44,6 +44,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -255,7 +256,7 @@ class ColaboradorController extends Controller
         $data = $this->prepararPaso1($request->validated());
 
         if ($request->hasFile('imagen')) {
-            $data['imagen'] = $request->file('imagen')->store('colaboradores', 'public');
+            $data['imagen'] = $request->file('imagen')->store('colaboradores', 'private');
         }
 
         if (empty($data['user_id'])) {
@@ -416,7 +417,9 @@ class ColaboradorController extends Controller
     public function updatePaso4(UpdateColaboradorPaso4Request $request, Colaborador $colaborador): RedirectResponse
     {
         $this->autorizarDocumentosContractuales($request, $colaborador, ColaboradorDocumentoCampos::paso4());
-        $this->asegurarEditable($colaborador);
+        // Para el paso 4 (archivos digitales) solo se bloquea si el contrato está
+        // formalmente finalizado; la inactividad no impide actualizar documentos.
+        $this->asegurarNoFinalizado($colaborador);
 
         $data = Arr::except($request->validated(), ColaboradorDocumentoCampos::paso4());
 
@@ -514,7 +517,16 @@ class ColaboradorController extends Controller
                 ->latest('fecha_evaluacion')->limit(25)->get(),
             'llamadosAtencion' => $colaborador->llamadosAtencion()
                 ->with('registradoPor:id,name')
-                ->latest('fecha_hora')->limit(25)->get(),
+                ->latest('fecha_hora')->limit(25)->get()
+                ->map(fn ($llamado) => [
+                    ...$llamado->toArray(),
+                    'path' => $llamado->path
+                        ? route('gente.colaboradores.llamados-atencion.documento', [
+                            'colaborador' => $colaborador,
+                            'llamado' => $llamado,
+                        ], false)
+                        : null,
+                ]),
             'entrenamientos' => $colaborador->entrenamientos()
                 ->with(['entrenamiento:id,nombre', 'registradoPor:id,name'])
                 ->orderByDesc('fecha_registro')->orderByDesc('hora_registro')
@@ -553,12 +565,13 @@ class ColaboradorController extends Controller
         $rutas = collect(ColaboradorDocumentoCampos::todas())
             ->map(fn (string $campo) => $colaborador->{$campo})
             ->merge($colaborador->documentos->pluck('path'))
-            ->push($colaborador->imagen)
             ->filter(fn ($ruta) => is_string($ruta) && $ruta !== '')
             ->all();
+        $rutaImagen = $colaborador->imagen;
 
         $colaborador->delete();
-        Storage::disk('public')->delete($rutas);
+        Storage::disk('private')->delete($rutas);
+        $this->eliminarArchivoPrivado($rutaImagen);
 
         return to_route('gente.colaboradores.index')->with('status', 'Colaborador eliminado correctamente.');
     }
@@ -573,8 +586,8 @@ class ColaboradorController extends Controller
 
         $request->validate(['imagen' => ['required', 'image', 'max:2048']]);
 
-        $this->eliminarArchivoPublico($colaborador->imagen);
-        $colaborador->update(['imagen' => $request->file('imagen')->store('colaboradores', 'public')]);
+        $this->eliminarArchivoPrivado($colaborador->imagen);
+        $colaborador->update(['imagen' => $request->file('imagen')->store('colaboradores', 'private')]);
 
         return back()->with('status', 'Foto actualizada correctamente.');
     }
@@ -583,10 +596,55 @@ class ColaboradorController extends Controller
     {
         $this->asegurarEditable($colaborador);
 
-        $this->eliminarArchivoPublico($colaborador->imagen);
+        $this->eliminarArchivoPrivado($colaborador->imagen);
         $colaborador->update(['imagen' => null]);
 
         return back()->with('status', 'Foto eliminada correctamente.');
+    }
+
+    public function descargarFoto(Request $request, Colaborador $colaborador): StreamedResponse
+    {
+        $this->asegurarAccesoArchivoColaborador($request, $colaborador);
+        abort_unless($colaborador->imagen && Storage::disk('private')->exists($colaborador->imagen), 404);
+
+        return Storage::disk('private')->response($colaborador->imagen, basename($colaborador->imagen));
+    }
+
+    public function descargarDocumento(Request $request, Colaborador $colaborador, int $documento): StreamedResponse
+    {
+        $this->asegurarAccesoArchivoColaborador($request, $colaborador);
+        $registro = $colaborador->documentos()->findOrFail($documento);
+        abort_unless($registro->path && Storage::disk('private')->exists($registro->path), 404);
+
+        return Storage::disk('private')->response(
+            $registro->path,
+            $registro->nombre_original ?: basename($registro->path),
+        );
+    }
+
+    public function descargarDocumentoLegacy(Request $request, Colaborador $colaborador, string $campo): StreamedResponse
+    {
+        $this->asegurarAccesoArchivoColaborador($request, $colaborador);
+        abort_unless(
+            in_array($campo, ColaboradorDocumentoCampos::todas(), true)
+            && in_array($campo, $colaborador->getFillable(), true)
+            && ! in_array($campo, ColaboradorDocumentoCampos::contractuales(), true),
+            404,
+        );
+
+        $path = $colaborador->getAttribute($campo);
+        abort_unless(is_string($path) && Storage::disk('private')->exists($path), 404);
+
+        return Storage::disk('private')->response($path, basename($path));
+    }
+
+    public function descargarDocumentoLlamado(Request $request, Colaborador $colaborador, int $llamado): StreamedResponse
+    {
+        $this->asegurarAccesoArchivoColaborador($request, $colaborador);
+        $registro = $colaborador->llamadosAtencion()->findOrFail($llamado);
+        abort_unless($registro->path && Storage::disk('private')->exists($registro->path), 404);
+
+        return Storage::disk('private')->response($registro->path, basename($registro->path));
     }
 
     public function destroyDocumento(Colaborador $colaborador, int $documento): RedirectResponse
@@ -641,7 +699,7 @@ class ColaboradorController extends Controller
             }
         });
 
-        $this->eliminarArchivoPublico($path);
+        $this->eliminarArchivoPrivado($path);
 
         return back()->with('status', 'Documento eliminado permanentemente.');
     }
@@ -1017,7 +1075,7 @@ class ColaboradorController extends Controller
 
         $this->eliminarArchivoPublico($colaborador->imagen);
 
-        return [...$data, 'imagen' => $eliminar ? null : $request->file('imagen')->store('colaboradores', 'public')];
+        return [...$data, 'imagen' => $eliminar ? null : $request->file('imagen')->store('colaboradores', 'private')];
     }
 
     /**
@@ -1145,13 +1203,9 @@ class ColaboradorController extends Controller
     {
         foreach ($campos as $field) {
             foreach (array_filter(Arr::wrap($request->file($field))) as $file) {
-                $disk = in_array($field, ColaboradorDocumentoCampos::contractuales(), true)
-                    ? 'private'
-                    : 'public';
-
                 $colaborador->documentos()->create([
                     'campo' => $field,
-                    'path' => $file->store('colaboradores/documentos', $disk),
+                    'path' => $file->store('colaboradores/documentos', 'private'),
                     'fecha_documento' => now()->toDateString(),
                 ]);
             }
@@ -1193,19 +1247,6 @@ class ColaboradorController extends Controller
         ]);
     }
 
-    private function eliminarArchivoPublico(?string $path): void
-    {
-        if (! $path) {
-            return;
-        }
-
-        $disk = Storage::disk('public');
-
-        if ($disk->exists($path) && ! $disk->delete($path)) {
-            throw new \RuntimeException('No fue posible eliminar el archivo almacenado.');
-        }
-    }
-
     private function eliminarArchivoPrivado(?string $path): void
     {
         if (! $path) {
@@ -1216,6 +1257,23 @@ class ColaboradorController extends Controller
 
         if ($disk->exists($path) && ! $disk->delete($path)) {
             throw new \RuntimeException('No fue posible eliminar el archivo contractual privado.');
+        }
+    }
+
+    private function asegurarAccesoArchivoColaborador(Request $request, Colaborador $colaborador): void
+    {
+        $user = $request->user();
+        abort_unless($user, 403);
+
+        if (
+            $user->hasRole(Role::Colaborador->value)
+            && ! $user->hasAnyRole([
+                Role::Administrador->value,
+                Role::Gente->value,
+                Role::Contratos->value,
+            ])
+        ) {
+            abort_unless((int) $colaborador->user_id === (int) $user->id, 403);
         }
     }
 
@@ -1262,7 +1320,10 @@ class ColaboradorController extends Controller
             // Los contractuales (documento_contrato, etc.) van siempre a colaborador_documentos.
             if ($path && ! in_array($field, ColaboradorDocumentoCampos::contractuales(), true)) {
                 $paths[$field] = [[
-                    'path' => $path,
+                    'path' => route('gente.colaboradores.documentos.legacy.download', [
+                        'colaborador' => $colaborador,
+                        'campo' => $field,
+                    ], false),
                     'fecha' => null,
                     'deleteUrl' => route('gente.colaboradores.documentos.legacy.destroy', [
                         'colaborador' => $colaborador,
@@ -1277,13 +1338,18 @@ class ColaboradorController extends Controller
         foreach ($colaborador->documentos->filter->path as $documento) {
             $esContractual = in_array($documento->campo, ColaboradorDocumentoCampos::contractuales(), true);
             $paths[$documento->campo][] = [
-                'path' => $esContractual
-                    ? route('gente.contratos.archivos.download', [
+                'path' => route(
+                    $esContractual ? 'gente.contratos.archivos.download' : 'gente.colaboradores.documentos.download',
+                    $esContractual ? [
                         'colaborador' => $colaborador,
                         'tipo' => 'documento',
                         'registro' => $documento->id,
-                    ], false)
-                    : $documento->path,
+                    ] : [
+                        'colaborador' => $colaborador,
+                        'documento' => $documento->id,
+                    ],
+                    false,
+                ),
                 'fecha' => $documento->fecha_documento?->format('Y-m-d'),
                 ...(! $esContractual || (request()->user()?->can('deleteContract', [$colaborador, $documento->contrato]) ?? false)
                 ? ['deleteUrl' => route('gente.colaboradores.documentos.destroy', [

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { urlFotoColaborador } from '@/lib/colaborador-foto';
 import { ProrrogarContratoDialog } from '@/pages/gente/colaboradores/prorrogar-contrato-dialog';
 import { type DocumentInfo } from '@/pages/seguridad/colaboradores/colaborador-form-fields';
 import { type BreadcrumbItem } from '@/types';
@@ -134,6 +135,7 @@ interface HistorialContratoItem {
     es_aprendiz?: boolean;
     puede_editar: boolean;
     puede_eliminar: boolean;
+    puede_subir_documento: boolean;
     es_legacy?: boolean;
 }
 
@@ -537,7 +539,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                         <div className="flex items-center gap-4">
                             {colaborador.imagen ? (
                                 <img
-                                    src={colaborador.imagen.startsWith('/') ? colaborador.imagen : `/storage/${colaborador.imagen}`}
+                                    src={urlFotoColaborador(colaborador.id)}
                                     alt={colaborador.nombre_completo}
                                     className="size-16 rounded-full border-2 border-cyan-300 object-cover shadow-sm dark:border-cyan-700"
                                 />
@@ -1676,7 +1678,7 @@ export default function ContratoShow({ colaborador, documentos, catalogos, fecha
                                                 ) : (
                                                     <span className="text-muted-foreground text-xs">Sin archivo</span>
                                                 )}
-                                                {contrato.puede_editar && (
+                                                {contrato.puede_subir_documento && (
                                                     <>
                                                         <input
                                                             type="file"

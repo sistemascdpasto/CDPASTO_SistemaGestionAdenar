@@ -267,6 +267,14 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
         Route::resource('colaboradores', ColaboradorController::class)
             ->parameters(['colaboradores' => 'colaborador'])
             ->only(['index', 'show']);
+        Route::get('colaboradores/{colaborador}/foto', [ColaboradorController::class, 'descargarFoto'])
+            ->name('colaboradores.foto');
+        Route::get('colaboradores/{colaborador}/documentos/{documento}/descargar', [ColaboradorController::class, 'descargarDocumento'])
+            ->name('colaboradores.documentos.download');
+        Route::get('colaboradores/{colaborador}/documentos-legado/{campo}', [ColaboradorController::class, 'descargarDocumentoLegacy'])
+            ->name('colaboradores.documentos.legacy.download');
+        Route::get('colaboradores/{colaborador}/llamados-atencion/{llamado}/documento', [ColaboradorController::class, 'descargarDocumentoLlamado'])
+            ->name('colaboradores.llamados-atencion.documento');
 
         Route::get('colaboradores/{colaborador}/pdf', [ColaboradorController::class, 'exportarPdf'])
             ->name('colaboradores.pdf');
@@ -287,6 +295,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
         // Evidencias: accesible para Colaborador; el controlador valida pertenencia.
         Route::post('plan-padrinos/evidencias', [SeguimientoPruebasController::class, 'subirEvidencias'])
             ->name('plan-padrinos.evidencias.subir');
+        Route::get('plan-padrinos/evidencias/{evidencia}', [SeguimientoPruebasController::class, 'descargarEvidencia'])
+            ->name('plan-padrinos.evidencias.descargar');
         Route::delete('plan-padrinos/evidencias/{evidencia}', [SeguimientoPruebasController::class, 'eliminarEvidencia'])
             ->name('plan-padrinos.evidencias.eliminar');
 
