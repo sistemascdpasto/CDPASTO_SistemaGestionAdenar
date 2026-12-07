@@ -136,6 +136,18 @@ class ProrrogarContratoRequest extends FormRequest
         }
 
         $contrato = $objetivo ?? $actual;
+        if (
+            ! $this->creaNuevoContrato()
+            && (! $contrato?->fecha_inicio || ! $contrato?->fecha_fin)
+        ) {
+            $validator->errors()->add(
+                'contrato_id',
+                'Para registrar una prórroga, el contrato debe tener fecha de inicio y fecha de fin.',
+            );
+
+            return;
+        }
+
         $esAnual = $this->esProrrogaAnual($vigencia, $colaborador, $contrato);
         $vigenciaAnterior = $this->creaNuevoContrato()
             ? $this->input('nuevo_contrato_fin')
@@ -191,6 +203,16 @@ class ProrrogarContratoRequest extends FormRequest
 
     private function validarFinalizacion(Validator $validator, ?ColaboradorContrato $contrato): void
     {
+        // Sin contrato registrado no puede finalizarse formalmente.
+        if (! $contrato) {
+            $validator->errors()->add(
+                'fecha_retiro_empresa',
+                'No hay un contrato registrado que pueda finalizarse. Registre primero los datos del contrato.',
+            );
+
+            return;
+        }
+
         $fechaFin = $this->fechaFin();
         $inicio = $contrato?->fecha_inicio;
 

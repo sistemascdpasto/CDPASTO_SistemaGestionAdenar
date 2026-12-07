@@ -12,7 +12,6 @@ Route::middleware(['auth', 'active', 'role:Administrador'])
         // (users.toggle-status).
         Route::resource('users', UserController::class)->except(['show', 'destroy']);
         Route::patch('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
-        Route::patch('users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
 
         // Credenciales de MyGeotab (rotan periódicamente, ver
         // App\Support\MygeotabCredentials): se editan aquí en vez de en .env
@@ -20,4 +19,12 @@ Route::middleware(['auth', 'active', 'role:Administrador'])
         Route::get('mygeotab-credenciales', [MygeotabCredentialController::class, 'edit'])->name('mygeotab-credenciales.edit');
         Route::put('mygeotab-credenciales', [MygeotabCredentialController::class, 'update'])->name('mygeotab-credenciales.update');
         Route::post('mygeotab-credenciales/probar', [MygeotabCredentialController::class, 'probar'])->name('mygeotab-credenciales.probar');
+    });
+
+Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::patch('users/{user}/toggle-status', [UserController::class, 'toggleStatus'])
+            ->name('users.toggle-status');
     });

@@ -81,9 +81,19 @@ class ColaboradorContratoPolicy
 
     public function reenterContract(User $user, Colaborador $colaborador): bool
     {
-        return $this->puedeAcceder($user)
-            && ! $colaborador->is_active
-            && $colaborador->contratos()->exists();
+        if (! $this->puedeAcceder($user) || $colaborador->is_active) {
+            return false;
+        }
+
+        // El administrador puede activar sin restricciones (por ejemplo, si el
+        // colaborador fue desactivado manualmente sin finalización formal).
+        if ($this->esAdministrador($user)) {
+            return true;
+        }
+
+        // Otros roles solo pueden reingresar si ya hubo una finalización formal.
+        return $colaborador->contratos()->exists()
+            || $colaborador->tieneFinalizacionConfirmada();
     }
 
     public function updateContractCargo(

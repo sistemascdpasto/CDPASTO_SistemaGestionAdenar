@@ -62,9 +62,12 @@ class ContratosController extends Controller
         $colaboradores = $this->consultaContratos($filters)->paginate(15)->withQueryString();
 
         $colaboradores->getCollection()->transform(function (Colaborador $colaborador) use ($contratoVigencia): Colaborador {
+            $tieneFinalizacion = (bool) $colaborador->tiene_finalizacion;
             $vigencia = $contratoVigencia->calcularEstadoVigencia(
                 $colaborador->ultima_fecha_prorroga ?? $colaborador->fecha_retiro_empresa,
-                (bool) $colaborador->tiene_finalizacion,
+                $tieneFinalizacion,
+                // Inactivo sin finalización formal: no mostrar como vencido.
+                ! $colaborador->is_active && ! $tieneFinalizacion,
             );
 
             $colaborador->setAttribute('estado_contrato', $vigencia['estado']);
@@ -204,7 +207,12 @@ class ContratosController extends Controller
             ?? $colaborador->contrato_fecha_hasta;
 
         $tieneFinalizacion = $colaborador->tieneFinalizacionConfirmada();
-        $estadoVigenciaActual = $contratoVigencia->calcularEstadoVigencia($fechaVigenteActual, $tieneFinalizacion);
+        $estadoVigenciaActual = $contratoVigencia->calcularEstadoVigencia(
+            $fechaVigenteActual,
+            $tieneFinalizacion,
+            // Inactivo sin finalización formal: no mostrar como vencido.
+            ! $colaborador->is_active && ! $tieneFinalizacion,
+        );
 
         $fechasFinalizacion = $this->fechasFinalizacion(
             $colaborador,

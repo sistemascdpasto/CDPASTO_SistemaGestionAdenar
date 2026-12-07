@@ -785,14 +785,26 @@ class ColaboradorController extends Controller
         DB::transaction(function () use ($colaborador, $datos, $tipo, $esFinalizacion, $usuarioId, $nuevaFechaRetiro, $documento, $contratoVigencia): void {
             $colaborador = Colaborador::query()->lockForUpdate()->findOrFail($colaborador->id);
             $contratoActual = $contratoVigencia->contratoActual($colaborador);
-            $contratoDestino = $this->resolverContratoDestino(
-                $colaborador,
-                $datos,
-                $contratoActual,
-                $nuevaFechaRetiro,
-                $usuarioId,
-                $contratoVigencia,
-            );
+            $contratoDestino = $esFinalizacion
+                ? (! empty($datos['contrato_id'])
+                    ? $colaborador->contratos()->find($datos['contrato_id'])
+                    : $contratoActual)
+                : $this->resolverContratoDestino(
+                    $colaborador,
+                    $datos,
+                    $contratoActual,
+                    $nuevaFechaRetiro,
+                    $usuarioId,
+                    $contratoVigencia,
+                );
+
+            if (! $contratoDestino) {
+                throw ValidationException::withMessages([
+                    'contrato_id' => $esFinalizacion
+                        ? 'Debe existir un contrato registrado para poder finalizarlo.'
+                        : 'Debe existir un contrato registrado para asociar esta prórroga.',
+                ]);
+            }
 
             // Fecha anterior propia de la secuencia de este contrato.
             $fechaAnteriorSecuencia = $this->fechaFinSecuencia($contratoDestino)?->toDateString()

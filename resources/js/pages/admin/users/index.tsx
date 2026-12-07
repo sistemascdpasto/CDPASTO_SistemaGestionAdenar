@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
 import { FormEventHandler, useEffect, useRef, useState } from 'react';
 
@@ -38,6 +38,9 @@ interface UsersPaginator {
 }
 
 export default function UsersIndex({ users, filters }: { users: UsersPaginator; filters: { search: string } }) {
+    const { props } = usePage<{ flash: { error?: string; success?: string } }>();
+    const flashError = props.flash?.error ?? null;
+
     const [search, setSearch] = useState(filters.search);
     const debouncedSearch = useDebouncedValue(search);
     const isFirstRender = useRef(true);
@@ -55,9 +58,19 @@ export default function UsersIndex({ users, filters }: { users: UsersPaginator; 
         router.get(route('admin.users.index'), { search }, { preserveState: true, replace: true });
     };
 
+    const [toggleError, setToggleError] = useState<string | null>(null);
+
     const toggleStatus = (user: UserRow) => {
-        router.patch(route('admin.users.toggle-status', user.id), {}, { preserveScroll: true });
+        setToggleError(null);
+        router.patch(route('admin.users.toggle-status', user.id), {}, {
+            preserveScroll: true,
+            onError: (errors) => {
+                setToggleError(Object.values(errors)[0] ?? 'No se pudo cambiar el estado del usuario.');
+            },
+        });
     };
+
+    const errorMostrado = toggleError ?? flashError;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -85,6 +98,19 @@ export default function UsersIndex({ users, filters }: { users: UsersPaginator; 
                 </form>
 
                 <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
+                    {errorMostrado && (
+                        <div className="flex items-center gap-2 rounded-t-lg border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-400">
+                            <span className="font-medium">Error:</span> {errorMostrado}
+                            <button
+                                type="button"
+                                onClick={() => setToggleError(null)}
+                                className="ml-auto text-red-500 hover:text-red-700"
+                                aria-label="Cerrar"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>

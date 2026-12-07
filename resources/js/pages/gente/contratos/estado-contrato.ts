@@ -1,4 +1,4 @@
-export type EstadoContrato = 'finalizado' | 'sin_fecha' | 'vencido' | 'por_vencer' | 'vigente';
+export type EstadoContrato = 'finalizado' | 'inactivo' | 'sin_fecha' | 'vencido' | 'por_vencer' | 'vigente';
 
 type PresentacionEstadoContrato = {
     label: string;
@@ -8,6 +8,8 @@ type PresentacionEstadoContrato = {
 export function presentarEstadoContrato(estado: EstadoContrato, dias: number | null): PresentacionEstadoContrato {
     switch (estado) {
         case 'finalizado':
+            return { label: 'Inactivo', variant: 'secondary' };
+        case 'inactivo':
             return { label: 'Inactivo', variant: 'secondary' };
         case 'sin_fecha':
             return { label: 'Sin fecha fin', variant: 'secondary' };

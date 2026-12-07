@@ -28,6 +28,7 @@ class ContratoVigenciaService
     public function calcularEstadoVigencia(
         CarbonInterface|string|null $fechaFin,
         bool $finalizado = false,
+        bool $inactivo = false,
     ): array {
         $dias = $fechaFin
             ? (int) Carbon::today()->diffInDays(Carbon::parse($fechaFin)->startOfDay(), false)
@@ -35,6 +36,9 @@ class ContratoVigenciaService
 
         $estado = match (true) {
             $finalizado => 'finalizado',
+            // Colaborador desactivado manualmente sin finalización formal: no
+            // debe mostrarse como "vencido" sino como "inactivo".
+            $inactivo => 'inactivo',
             $dias === null => 'sin_fecha',
             $dias < 0 => 'vencido',
             $dias <= (int) config('gente.dias_alerta_vencimiento_contrato', 35) => 'por_vencer',

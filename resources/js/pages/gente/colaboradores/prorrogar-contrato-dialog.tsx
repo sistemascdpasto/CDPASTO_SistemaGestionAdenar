@@ -386,8 +386,9 @@ export function ProrrogarContratoDialog({
                                         </SelectTrigger>
                                         <SelectContent>
                                             {contratosConSecuencia.map((c) => (
-                                                <SelectItem key={c.id} value={String(c.id)}>
+                                                <SelectItem key={c.id} value={String(c.id)} disabled={!c.fecha_inicio || !c.fecha_fin}>
                                                     Contrato {c.numero} · {c.tipo_contrato || 'Sin tipo'} ({formatearFechaVisual(c.fecha_inicio)} — {formatearFechaVisual(c.fecha_fin_secuencia)}) {c.estado === 'activo' ? '· Activo' : '· Histórico'}
+                                                    {(!c.fecha_inicio || !c.fecha_fin) ? ' · Sin fechas' : ''}
                                                 </SelectItem>
                                             ))}
                                             <SelectItem value="__nuevo_contrato__" className="text-cyan-700 dark:text-cyan-400 font-medium">
@@ -395,6 +396,12 @@ export function ProrrogarContratoDialog({
                                             </SelectItem>
                                         </SelectContent>
                                     </Select>
+                                    {contratoSeleccionado && (!contratoSeleccionado.fecha_inicio || !contratoSeleccionado.fecha_fin) && (
+                                        <p className="text-sm text-red-600 dark:text-red-400">
+                                            El contrato seleccionado no tiene fecha de inicio y fecha de fin. Complete esos datos antes de registrar una prórroga.
+                                        </p>
+                                    )}
+                                    <InputError message={errors.contrato_id} />
                                 </div>
 
                                 {crearNuevoContrato && (
@@ -528,7 +535,7 @@ export function ProrrogarContratoDialog({
                         )}
                         <Button
                             type="submit"
-                            disabled={processing || !data.fecha_retiro_empresa}
+                            disabled={processing || !data.fecha_retiro_empresa || (!crearNuevoContrato && contratoSeleccionado !== null && (!contratoSeleccionado?.fecha_inicio || !contratoSeleccionado?.fecha_fin))}
                             className="bg-amber-600 text-white hover:bg-amber-700"
                         >
                             {processing ? 'Guardando…' : 'Confirmar prórroga'}

@@ -98,6 +98,23 @@ class ColaboradorRegistrosDuranteContratoTest extends TestCase
         $this->assertSame(0, $colaborador->prorrogas()->count());
     }
 
+    public function test_it_rejects_a_prorroga_when_the_contract_is_missing_start_or_end_date(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = $this->colaboradorCompleto();
+        $contrato = $this->crearContrato($colaborador, ['fecha_fin' => null]);
+
+        $this->actingAs($user)->patch(
+            route('gente.colaboradores.prorrogar-contrato', $colaborador),
+            [
+                'fecha_inicio_prorroga' => '2027-01-01',
+                'fecha_retiro_empresa' => '2027-12-31',
+            ],
+        )->assertSessionHasErrors('contrato_id');
+
+        $this->assertSame(0, $contrato->prorrogas()->count());
+    }
+
     public function test_prorroga_contract_id_is_not_nullable_in_the_database(): void
     {
         $columns = collect(DB::select("PRAGMA table_info('contrato_prorrogas')"));
