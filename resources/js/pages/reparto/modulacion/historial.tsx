@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Calendar, ChevronDown, Eye, FileSpreadsheet, FileText, Filter, MapPinned, Pencil, Search, Trash2, Truck, X } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Calendar, ChevronDown, Eye, FileSpreadsheet, FileText, Filter, MapPinned, Pencil, Search, Trash2, Truck, Users, X } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx-js-style';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -24,6 +24,8 @@ interface RutaDetalle {
     placa: string;
     doc_tras: string;
     responsable: string;
+    responsable_cedula?: string;
+    tripulantes?: { nombres: string; cedula: string }[];
     destino: string;
     municipio?: string;
     barrio?: string;
@@ -135,20 +137,97 @@ const EXCEL_COLS = [14, 14, 24, 28, 22, 25, 32, 25, 16].map((wch) => ({ wch }));
 // ─── Columnas de detalle de ruta (configuración, sin JSX repetido) ─
 const Vacio = () => <span className="text-muted-foreground/70">—</span>;
 
-const COLUMNAS_RUTA: {
+/** Coincidencia insensible a mayúsculas de la búsqueda activa. */
+function coincide(texto: string | undefined | null, query: string): boolean {
+    const t = (texto ?? '').trim().toLowerCase();
+    const q = query.trim().toLowerCase();
+    return q !== '' && t !== '' && t.includes(q);
+}
+
+/** Resalta en color las coincidencias de la búsqueda dentro del texto. */
+function Resaltar({ texto, query }: { texto: string; query: string }) {
+    const q = query.trim();
+    if (!q || !texto) return <>{texto}</>;
+
+    const partes: ReactNode[] = [];
+    const textoLower = texto.toLowerCase();
+    const queryLower = q.toLowerCase();
+    let posicion = 0;
+    let hallazgo = textoLower.indexOf(queryLower, posicion);
+    let indice = 0;
+
+    while (hallazgo !== -1) {
+        if (hallazgo > posicion) partes.push(texto.slice(posicion, hallazgo));
+        partes.push(
+            <span key={`hl-${indice++}`} className="rounded bg-amber-200 px-0.5 font-semibold text-amber-950 dark:bg-amber-400/40 dark:text-amber-100">
+                {texto.slice(hallazgo, hallazgo + q.length)}
+            </span>,
+        );
+        posicion = hallazgo + q.length;
+        hallazgo = textoLower.indexOf(queryLower, posicion);
+    }
+    if (posicion < texto.length) partes.push(texto.slice(posicion));
+
+    return <>{partes}</>;
+}
+
+type ColumnaRuta = {
     render: (r: RutaDetalle) => ReactNode;
     title: (r: RutaDetalle) => string;
     className: string;
-}[] = [
+};
+
+/**
+ * Columnas de la tabla. La de responsable resalta en color a la persona
+ * que coincide con la búsqueda activa (nombre, cédula o tripulante).
+ */
+const columnasRuta = (query: string): ColumnaRuta[] => [
     {
         className: 'text-xs font-mono',
         title: (r) => r.doc_tras || '—',
         render: (r) => r.doc_tras || <Vacio />,
     },
     {
-        className: 'text-xs font-medium',
+        className: 'flex flex-col text-xs font-medium',
         title: (r) => r.responsable || '—',
-        render: (r) => r.responsable || <Vacio />,
+        render: (r) => {
+            if (!r.responsable) return <Vacio />;
+
+            const nombreCoincide = coincide(r.responsable, query);
+            const cedulaCoincide = coincide(r.responsable_cedula, query);
+
+            // Tripulante (que no es el responsable) que coincide con la búsqueda.
+            const tripulanteCoincidente =
+                !nombreCoincide && !cedulaCoincide
+                    ? (r.tripulantes ?? []).find((t) => coincide(t.nombres, query) || coincide(t.cedula, query))
+                    : undefined;
+
+            return (
+                <>
+                    {nombreCoincide || cedulaCoincide ? (
+                        <span className="inline-flex flex-col">
+                            <Resaltar texto={r.responsable} query={query} />
+                            {cedulaCoincide && r.responsable_cedula && (
+                                <span className="font-mono text-[10px] text-muted-foreground">
+                                    <Resaltar texto={r.responsable_cedula} query={query} />
+                                </span>
+                            )}
+                        </span>
+                    ) : (
+                        <span>{r.responsable}</span>
+                    )}
+                    {tripulanteCoincidente && (
+                        <span className="mt-0.5 inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 dark:bg-sky-400/30 dark:text-sky-100">
+                            <Users className="size-3 shrink-0" />
+                            {tripulanteCoincidente.nombres || 'Tripulante'}
+                            {tripulanteCoincidente.cedula && (
+                                <span className="font-mono font-normal opacity-80">{tripulanteCoincidente.cedula}</span>
+                            )}
+                        </span>
+                    )}
+                </>
+            );
+        },
     },
     {
         className: 'flex flex-col text-xs',
@@ -186,7 +265,7 @@ function ColumnaRutas({
 }: {
     rutas: RutaDetalle[];
     visibleRutas: RutaDetalle[];
-    columna: (typeof COLUMNAS_RUTA)[number];
+    columna: ColumnaRuta;
 }) {
     return (
         <TableCell className="align-top">
@@ -306,6 +385,9 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
     const debouncedPlaca = useDebouncedValue(placa);
     const debouncedDocTransporte = useDebouncedValue(docTransporte);
     const debouncedSearch = useDebouncedValue(search);
+
+    // Columnas con la búsqueda activa para resaltar a la persona filtrada.
+    const columnasRutaActivas = useMemo(() => columnasRuta(debouncedSearch), [debouncedSearch]);
 
     const isFirstRender = useRef(true);
 
@@ -656,7 +738,7 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                                 <div className="text-[11px] capitalize text-muted-foreground">{getDiaSemana(plan.fecha)}</div>
                                             </TableCell>
 
-                                            {COLUMNAS_RUTA.map((columna, i) => (
+                                            {columnasRutaActivas.map((columna, i) => (
                                                 <ColumnaRutas key={i} rutas={rutas} visibleRutas={visibleRutas} columna={columna} />
                                             ))}
 

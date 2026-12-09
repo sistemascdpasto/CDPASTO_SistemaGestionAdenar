@@ -279,7 +279,12 @@ export default function ColaboradorShow({
     const canManageColaboradores = auth.isAdmin || auth.roles.includes('Gente');
     const puedeEditar = canManageColaboradores && colaborador.is_active && !colaborador.tiene_finalizacion;
 
-    const tieneAlgunDocumento = documentoFields.some((doc) => documentosDe(colaborador, doc.key).length > 0);
+    // Los documentos contractuales (contrato, prórroga, preaviso) se gestionan
+    // y visualizan en /modules/gente/contratos — no se duplican en este perfil.
+    const DOCUMENTOS_CONTRACTUALES = ['documento_contrato', 'documento_prorroga', 'documento_preaviso_terminacion'];
+    const documentosVisibles = documentoFields.filter((doc) => !DOCUMENTOS_CONTRACTUALES.includes(doc.key));
+
+    const tieneAlgunDocumento = documentosVisibles.some((doc) => documentosDe(colaborador, doc.key).length > 0);
     const [preview, setPreview] = useState<DocumentoPreview | null>(null);
 
     // Condiciones de salud — editar / eliminar
@@ -567,7 +572,7 @@ export default function ColaboradorShow({
                             <CvSection titulo="Documentos">
                                 <div className="grid gap-5 sm:grid-cols-2">
                                     {documentoGrupos.map((grupo) => {
-                                        const camposDelGrupo = documentoFields.filter((doc) => doc.grupo === grupo && documentosDe(colaborador, doc.key).length > 0);
+                                        const camposDelGrupo = documentosVisibles.filter((doc) => doc.grupo === grupo && documentosDe(colaborador, doc.key).length > 0);
                                         if (camposDelGrupo.length === 0) return null;
                                         return (
                                             <div key={grupo} className="space-y-2">

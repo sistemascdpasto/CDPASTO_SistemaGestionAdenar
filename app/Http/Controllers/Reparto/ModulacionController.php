@@ -390,17 +390,53 @@ class ModulacionController extends Controller
             ? "{$municipios->implode(', ')} - {$barrios->implode(', ')}"
             : ($barrios->implode(', ') ?: $municipios->implode(', '));
 
+        $responsable = $this->responsableDeRepartoCompleto($item);
+
         return [
-            'id'          => $item->id,
-            'placa'       => $item->placa,
-            'doc_tras'    => trim((string) ($item->doc_tras ?? '')),
-            'responsable' => $this->responsableDeRuta($item),
+            'id'                 => $item->id,
+            'placa'              => $item->placa,
+            'doc_tras'           => trim((string) ($item->doc_tras ?? '')),
+            'responsable'        => $responsable['nombres'],
+            'responsable_cedula' => $responsable['cedula'],
+            'tripulantes'        => collect($item->tripulacion ?? [])
+                ->filter(fn ($m) => is_array($m))
+                ->map(fn ($m) => [
+                    'nombres' => trim((string) ($m['nombres'] ?? '')),
+                    'cedula'  => trim((string) ($m['cedula'] ?? '')),
+                ])
+                ->filter(fn ($m) => $m['nombres'] !== '' || $m['cedula'] !== '')
+                ->values()
+                ->all(),
             'destino'     => $destinoCompleto,
             'municipio'   => $municipios->implode(', '),
             'barrio'      => $barrios->implode(', '),
             'destinos'    => $destinos->all(),
             'cliente'     => $this->unirCampo($viajes, 'cliente'),
             'peso'        => $this->unirCampo($viajes, 'peso'),
+        ];
+    }
+
+    /**
+     * Responsable de reparto con nombres y cédula (para el resaltado
+     * del filtro por persona en el historial). Si la tripulación no
+     * declara responsable, cae a las columnas del propio item.
+     *
+     * @return array{nombres: string, cedula: string}
+     */
+    private function responsableDeRepartoCompleto(ModulacionItem $item): array
+    {
+        $responsable = $item->responsableDeReparto();
+
+        if ($responsable) {
+            return [
+                'nombres' => trim((string) ($responsable['nombres'] ?? '')),
+                'cedula'  => trim((string) ($responsable['cedula'] ?? '')),
+            ];
+        }
+
+        return [
+            'nombres' => trim((string) ($item->nombres ?? '')),
+            'cedula'  => trim((string) ($item->cedula ?? '')),
         ];
     }
 
@@ -413,11 +449,6 @@ class ModulacionController extends Controller
             'barrio'    => trim((string) ($d['barrio'] ?? '')),
             'municipio' => trim((string) ($d['lugares'] ?? '')),
         ], $destinos);
-    }
-
-    private function responsableDeRuta(ModulacionItem $item): string
-    {
-        return trim((string) ($item->responsableDeReparto()['nombres'] ?? ''));
     }
 
     /** Valores únicos y no vacíos de un campo de los viajes, separados por coma. */
