@@ -38,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(fn ($user, string $ability) => in_array($ability, [
             'viewAnyContracts',
             'viewContract',
+            'manageContractFiles',
             'updateContract',
             'deleteContract',
             'deleteContractHistory',

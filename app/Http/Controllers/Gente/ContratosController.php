@@ -323,8 +323,8 @@ class ContratosController extends Controller
                 'fecha' => $doc->fecha_documento?->format('Y-m-d'),
                 'name' => $doc->nombre_original ?? $this->nombreArchivo($doc->path),
                 'tipo_contrato' => $doc->tipo_contrato,
-                'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $doc->contrato]) ?? false,
-                'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $doc->contrato]) ?? false,
+                'puede_editar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
+                'puede_eliminar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
             ];
         }
 
@@ -374,8 +374,8 @@ class ContratosController extends Controller
                 'documento_nombre' => $p->documento_nombre ?? $this->nombreArchivo($p->documento_path),
                 'registrado_por' => $p->registradoPor?->name,
                 'fecha_registro' => $p->created_at->format('d/m/Y H:i'),
-                'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $p->contrato]) ?? false,
-                'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $p->contrato]) ?? false,
+                'puede_editar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
+                'puede_eliminar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
             ])
             ->values()
             ->all();
@@ -469,8 +469,8 @@ class ContratosController extends Controller
                     'fecha_registro' => $c->created_at->format('d/m/Y H:i'),
                     'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $c]) ?? false,
                     'puede_eliminar' => request()->user()?->can('deleteContractHistory', [$colaborador, $c]) ?? false,
-                    // El permiso depende del estado de este contrato en particular.
-                    'puede_subir_documento' => request()->user()?->can('updateContract', [$colaborador, $c]) ?? false,
+                    // Subir o reemplazar el PDF no requiere que el contrato esté activo.
+                    'puede_subir_documento' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
                 ];
             })
             ->values()
@@ -580,8 +580,8 @@ class ContratosController extends Controller
             'name' => basename($doc->path),
             'path' => $this->urlDescargaArchivo($colaborador, 'documento', $doc->id),
             'fecha' => $doc->fecha_documento?->format('Y-m-d'),
-            'puede_editar' => request()->user()?->can('updateContract', [$colaborador, $doc->contrato]) ?? false,
-            'puede_eliminar' => request()->user()?->can('deleteContract', [$colaborador, $doc->contrato]) ?? false,
+            'puede_editar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
+            'puede_eliminar' => request()->user()?->can('manageContractFiles', $colaborador) ?? false,
         ];
 
         $lista = $fechasFinalizacion->values()->map(function (array $item) use ($preavisosDocs, $datos) {

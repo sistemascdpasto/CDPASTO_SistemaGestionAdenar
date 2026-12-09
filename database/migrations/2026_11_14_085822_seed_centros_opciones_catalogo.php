@@ -7,7 +7,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $centros = ['UC', 'UD', 'KA', 'SUR', 'JL', 'MOVILIZADOR', 'INCAPACIDAD JL'];
+        $centros = ['UC', 'UD'];
         $centrosTrabajo = ['Sura riesgo I', 'Sura riesgo IV'];
 
         foreach ($centros as $nombre) {

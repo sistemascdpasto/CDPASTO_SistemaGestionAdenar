@@ -561,15 +561,15 @@ class ColaboradorController extends Controller
     {
         $this->asegurarEditable($colaborador);
 
-        // Se recogen las rutas antes de borrar y los archivos se eliminan solo si el registro se borró.
-        $rutas = collect(ColaboradorDocumentoCampos::todas())
-            ->map(fn (string $campo) => $colaborador->{$campo})
-            ->merge($colaborador->documentos->pluck('path'))
-            ->filter(fn ($ruta) => is_string($ruta) && $ruta !== '')
+        // Rutas de todos los archivos del colaborador (tabla + imagen).
+        $rutas = $colaborador->documentos
+            ->pluck('path')
+            ->filter(fn ($r) => is_string($r) && $r !== '')
             ->all();
         $rutaImagen = $colaborador->imagen;
 
         $colaborador->delete();
+        // Todos los archivos están en el disco private.
         Storage::disk('private')->delete($rutas);
         $this->eliminarArchivoPrivado($rutaImagen);
 
@@ -617,28 +617,16 @@ class ColaboradorController extends Controller
     {
         $this->asegurarAccesoArchivoColaborador($request, $colaborador);
         $registro = $colaborador->documentos()->findOrFail($documento);
-        abort_unless($registro->path && Storage::disk('private')->exists($registro->path), 404);
 
-        return Storage::disk('private')->response(
+        $esContractual = in_array($registro->campo, ColaboradorDocumentoCampos::contractuales(), true);
+        $disk = Storage::disk($esContractual ? 'private' : 'public');
+
+        abort_unless($registro->path && $disk->exists($registro->path), 404);
+
+        return $disk->response(
             $registro->path,
             $registro->nombre_original ?: basename($registro->path),
         );
-    }
-
-    public function descargarDocumentoLegacy(Request $request, Colaborador $colaborador, string $campo): StreamedResponse
-    {
-        $this->asegurarAccesoArchivoColaborador($request, $colaborador);
-        abort_unless(
-            in_array($campo, ColaboradorDocumentoCampos::todas(), true)
-            && in_array($campo, $colaborador->getFillable(), true)
-            && ! in_array($campo, ColaboradorDocumentoCampos::contractuales(), true),
-            404,
-        );
-
-        $path = $colaborador->getAttribute($campo);
-        abort_unless(is_string($path) && Storage::disk('private')->exists($path), 404);
-
-        return Storage::disk('private')->response($path, basename($path));
     }
 
     public function descargarDocumentoLlamado(Request $request, Colaborador $colaborador, int $llamado): StreamedResponse
@@ -671,40 +659,6 @@ class ColaboradorController extends Controller
         }
 
         return back()->with('status', 'Documento eliminado y conservado para recuperación.');
-    }
-
-    /**
-     * Elimina el archivo guardado en una columna directa del colaborador (documentos no contractuales:
-     * cédula, licencia, carnet, etc.). Los documentos contractuales no se manejan aquí.
-     */
-    public function destroyDocumentoLegacy(Colaborador $colaborador, string $campo): RedirectResponse
-    {
-        abort_unless(
-            in_array($campo, ColaboradorDocumentoCampos::todas(), true)
-            && in_array($campo, $colaborador->getFillable(), true)
-            && ! in_array($campo, ColaboradorDocumentoCampos::contractuales(), true),
-            404,
-        );
-
-        $this->asegurarEditable($colaborador);
-
-        $path = $colaborador->getAttribute($campo);
-
-        if (! is_string($path) || $path === '') {
-            return back()->with('status', 'El archivo ya fue eliminado.');
-        }
-
-        DB::transaction(function () use ($colaborador, $campo): void {
-            $colaborador->setAttribute($campo, null);
-
-            if (! $colaborador->save()) {
-                throw new \RuntimeException('No fue posible eliminar el registro del documento.');
-            }
-        });
-
-        $this->eliminarArchivoPrivado($path);
-
-        return back()->with('status', 'Documento eliminado permanentemente.');
     }
 
     /* -----------------------------------------------------------------
@@ -1076,7 +1030,7 @@ class ColaboradorController extends Controller
             return Arr::except($data, ['imagen']);
         }
 
-        $this->eliminarArchivoPublico($colaborador->imagen);
+        $this->eliminarArchivoPrivado($colaborador->imagen);
 
         return [...$data, 'imagen' => $eliminar ? null : $request->file('imagen')->store('colaboradores', 'private')];
     }
@@ -1311,32 +1265,12 @@ class ColaboradorController extends Controller
     }
 
     /**
-     * @return array<string, array<int, array{path: string, fecha: ?string, deleteUrl: string}>>
+     * @return array<string, array<int, array{path: string, fecha: ?string, deleteUrl?: string}>>
      */
     private function documentPaths(Colaborador $colaborador): array
     {
-        $paths = [];
-
-        foreach (ColaboradorDocumentoCampos::todas() as $field) {
-            $path = $colaborador->{$field};
-            // Solo los campos no contractuales se guardan en columnas directas del colaborador.
-            // Los contractuales (documento_contrato, etc.) van siempre a colaborador_documentos.
-            if ($path && ! in_array($field, ColaboradorDocumentoCampos::contractuales(), true)) {
-                $paths[$field] = [[
-                    'path' => route('gente.colaboradores.documentos.legacy.download', [
-                        'colaborador' => $colaborador,
-                        'campo' => $field,
-                    ], false),
-                    'fecha' => null,
-                    'deleteUrl' => route('gente.colaboradores.documentos.legacy.destroy', [
-                        'colaborador' => $colaborador,
-                        'campo' => $field,
-                    ]),
-                ]];
-            } else {
-                $paths[$field] = [];
-            }
-        }
+        // Inicializar todos los campos en array vacío.
+        $paths = array_fill_keys(ColaboradorDocumentoCampos::todas(), []);
 
         foreach ($colaborador->documentos->filter->path as $documento) {
             $esContractual = in_array($documento->campo, ColaboradorDocumentoCampos::contractuales(), true);
@@ -1345,21 +1279,21 @@ class ColaboradorController extends Controller
                     $esContractual ? 'gente.contratos.archivos.download' : 'gente.colaboradores.documentos.download',
                     $esContractual ? [
                         'colaborador' => $colaborador,
-                        'tipo' => 'documento',
-                        'registro' => $documento->id,
+                        'tipo'        => 'documento',
+                        'registro'    => $documento->id,
                     ] : [
                         'colaborador' => $colaborador,
-                        'documento' => $documento->id,
+                        'documento'   => $documento->id,
                     ],
                     false,
                 ),
                 'fecha' => $documento->fecha_documento?->format('Y-m-d'),
-                ...(! $esContractual || (request()->user()?->can('deleteContract', [$colaborador, $documento->contrato]) ?? false)
-                ? ['deleteUrl' => route('gente.colaboradores.documentos.destroy', [
-                    'colaborador' => $colaborador,
-                    'documento' => $documento->id,
-                ])]
-                : []),
+                ...((! $esContractual || (request()->user()?->can('deleteContract', [$colaborador, $documento->contrato]) ?? false))
+                    ? ['deleteUrl' => route('gente.colaboradores.documentos.destroy', [
+                        'colaborador' => $colaborador,
+                        'documento'   => $documento->id,
+                    ])]
+                    : []),
             ];
         }
 

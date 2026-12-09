@@ -20,6 +20,16 @@ class ColaboradorContratoPolicy
         return $this->puedeAcceder($user);
     }
 
+    /**
+     * Subir, reemplazar o eliminar el archivo de un documento, prórroga o preaviso.
+     * No requiere que el contrato esté activo — un PDF se puede adjuntar a un
+     * contrato histórico o finalizado mientras el colaborador no esté finalizado.
+     */
+    public function manageContractFiles(User $user, Colaborador $colaborador): bool
+    {
+        return $this->puedeAcceder($user) && ! $colaborador->tieneFinalizacionConfirmada();
+    }
+
     public function updateContract(
         User $user,
         Colaborador $colaborador,

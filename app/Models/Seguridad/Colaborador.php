@@ -77,18 +77,6 @@ class Colaborador extends Model
         // QR SKAP
         'codigo_qr_skap',
 
-        // Documentos (legacy: columna de un solo archivo; los tipos de
-        // documento nuevos no tienen columna propia, viven solo en
-        // colaborador_documentos)
-        'documento_cedula',
-        'documento_licencia_conduccion',
-        'documento_carnet_manejo_defensivo',
-        'documento_certificado_manejo_defensivo',
-        'documento_carnet_ingreso_cd',
-        'documento_simit',
-        'documento_examen_medico_ocupacional',
-        'documento_recordatorio_vehiculo_licencia_conduccion',
-
         'is_active',
 
         // Wizard (HU01)

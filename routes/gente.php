@@ -122,8 +122,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('colaboradores.foto.destroy');
         Route::delete('colaboradores/{colaborador}/documentos/{documento}', [ColaboradorController::class, 'destroyDocumento'])
             ->name('colaboradores.documentos.destroy');
-        Route::delete('colaboradores/{colaborador}/documentos-legado/{campo}', [ColaboradorController::class, 'destroyDocumentoLegacy'])
-            ->name('colaboradores.documentos.legacy.destroy');
         Route::patch('colaboradores/{colaborador}/paso-2', [ColaboradorController::class, 'updatePaso2'])
             ->name('colaboradores.paso2.update');
         Route::patch('colaboradores/{colaborador}/paso-3', [ColaboradorController::class, 'updatePaso3'])
@@ -271,8 +269,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
             ->name('colaboradores.foto');
         Route::get('colaboradores/{colaborador}/documentos/{documento}/descargar', [ColaboradorController::class, 'descargarDocumento'])
             ->name('colaboradores.documentos.download');
-        Route::get('colaboradores/{colaborador}/documentos-legado/{campo}', [ColaboradorController::class, 'descargarDocumentoLegacy'])
-            ->name('colaboradores.documentos.legacy.download');
         Route::get('colaboradores/{colaborador}/llamados-atencion/{llamado}/documento', [ColaboradorController::class, 'descargarDocumentoLlamado'])
             ->name('colaboradores.llamados-atencion.documento');
 

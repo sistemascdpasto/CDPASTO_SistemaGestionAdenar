@@ -1173,41 +1173,48 @@ class ColaboradorWizardTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_eliminar_documento_legacy_limpia_su_columna_y_archivo(): void
+    public function test_eliminar_documento_deja_el_registro_en_recuperacion(): void
     {
         Storage::fake('private');
         $user = $this->genteUser();
-        $path = 'colaboradores/documentos/cedula-legacy.pdf';
+        $path = 'colaboradores/documentos/cedula.pdf';
         Storage::disk('private')->put($path, 'contenido');
         $colaborador = Colaborador::create([
             'cedula' => '900100214',
             'nombres' => 'Archivo',
-            'apellidos' => 'Legacy',
-            'documento_cedula' => $path,
+            'apellidos' => 'Cedula',
             'is_active' => true,
             'estado_registro' => 'completo',
             'wizard_step' => 4,
         ]);
+        $documento = $colaborador->documentos()->create([
+            'campo' => 'documento_cedula',
+            'path' => $path,
+            'nombre_original' => 'cedula.pdf',
+            'fecha_documento' => now()->toDateString(),
+        ]);
 
+        // El wizard muestra el documento desde colaborador_documentos.
         $this->actingAs($user)
             ->get(route('gente.colaboradores.edit', $colaborador))
             ->assertInertia(fn ($page) => $page
                 ->where(
                     'colaborador.documento_cedula.0.deleteUrl',
-                    route('gente.colaboradores.documentos.legacy.destroy', [
+                    route('gente.colaboradores.documentos.destroy', [
                         'colaborador' => $colaborador,
-                        'campo' => 'documento_cedula',
+                        'documento' => $documento->id,
                     ]),
                 ));
 
+        // Eliminar hace soft-delete del registro; el archivo se conserva.
         $this->actingAs($user)
-            ->delete(route('gente.colaboradores.documentos.legacy.destroy', [
+            ->delete(route('gente.colaboradores.documentos.destroy', [
                 'colaborador' => $colaborador,
-                'campo' => 'documento_cedula',
+                'documento' => $documento->id,
             ]))
             ->assertRedirect();
 
-        $this->assertNull($colaborador->fresh()->documento_cedula);
-        Storage::disk('private')->assertMissing($path);
+        $this->assertSoftDeleted($documento);
+        Storage::disk('private')->assertExists($path);
     }
 }
