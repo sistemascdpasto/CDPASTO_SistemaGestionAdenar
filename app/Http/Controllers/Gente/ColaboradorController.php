@@ -618,8 +618,8 @@ class ColaboradorController extends Controller
         $this->asegurarAccesoArchivoColaborador($request, $colaborador);
         $registro = $colaborador->documentos()->findOrFail($documento);
 
-        $esContractual = in_array($registro->campo, ColaboradorDocumentoCampos::contractuales(), true);
-        $disk = Storage::disk($esContractual ? 'private' : 'public');
+        // Todos los documentos (generales y contractuales) están en private.
+        $disk = Storage::disk('private');
 
         abort_unless($registro->path && $disk->exists($registro->path), 404);
 

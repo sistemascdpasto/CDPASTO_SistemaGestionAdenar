@@ -8,12 +8,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Elimina las 8 columnas de documentos legacy de la tabla colaboradores.
  *
- * Antes de correr esta migración en producción debe haberse ejecutado:
- *   php artisan gente:migrar-documentos-colaboradores-privados
- *
- * Ese comando hace el backfill de los paths a colaborador_documentos,
- * mueve los archivos de public → private y pone las columnas en NULL.
- * Esta migración simplemente elimina las columnas ya vacías.
+ * El backfill hacia colaborador_documentos y el traslado de archivos a
+ * private ya se ejecutaron en producción. Esta migración simplemente
+ * elimina las columnas ya vacías.
  */
 return new class extends Migration
 {
@@ -43,8 +40,7 @@ return new class extends Migration
 
             if ($conValor) {
                 throw new \RuntimeException(
-                    "La columna '{$columna}' aún tiene valores. "
-                    . 'Ejecute primero: php artisan gente:migrar-documentos-colaboradores-privados'
+                    "La columna '{$columna}' aún tiene valores; el backfill a colaborador_documentos no se completó."
                 );
             }
         }
