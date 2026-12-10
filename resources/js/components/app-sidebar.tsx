@@ -18,6 +18,7 @@ import {
     BellRing,
     Calendar,
     Clock,
+    ClipboardCheck,
     DollarSign,
     Fuel,
     GraduationCap,
@@ -140,6 +141,7 @@ export function AppSidebar() {
               { title: 'Mis Planeaciones de Ruta', url: '/portal/mis-rutas-reparto', icon: Route, color: '#D4102A' },
               { title: 'Mis Pruebas', url: '/portal/pruebas', icon: TestTube, color: '#3F7A22' },
               { title: 'Mis Tanqueadas', url: '/portal/mis-tanqueadas', icon: Fuel, color: '#2B6CB0' },
+              { title: 'Inspección 5S', url: '/modules/flota/inspecciones-5s', icon: ClipboardCheck, color: '#2B6CB0' },
           ]
         : [];
 

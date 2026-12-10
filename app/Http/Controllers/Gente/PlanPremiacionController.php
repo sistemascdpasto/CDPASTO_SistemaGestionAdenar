@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Gente\ChecklistPlanPremiacion;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
+use App\Services\Flota\Inspeccion5sCumplimientoService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -543,6 +544,18 @@ class PlanPremiacionController extends Controller
             ->get()
             ->keyBy('colaborador_id');
 
+        // 10b. Cumplimiento Inspección 5S por colaborador (un único query batch)
+        $listadoParaServicio = $colaboradores->map(fn ($c) => [
+            'id'     => $c->id,
+            'cedula' => $c->cedula,
+        ])->all();
+        $cumplimiento5s = (new Inspeccion5sCumplimientoService())->calcularPorPeriodo(
+            $listadoParaServicio,
+            $mes,
+            $anio,
+            $centro
+        );
+
         // 11. Procesar datos por colaborador
         $todosCalculados = $colaboradores->map(function ($colaborador) use (
             $conteosPorColaborador, $preguntasRutaPorColaborador, $promediosCalificaciones,
@@ -554,7 +567,7 @@ class PlanPremiacionController extends Controller
             $checklistPrePorDocumento, $checklistPrePorNombre,
             $checklistPostPorDocumento, $checklistPostPorNombre,
             $sacPorColaboradorId, $sacPorResponsable,
-            $checklistsManuales, $normStr, $centro
+            $checklistsManuales, $normStr, $centro, $cumplimiento5s
         ) {
             $aciRealizadas = (int) ($conteosPorColaborador[$colaborador->id] ?? 0);
             $porcentaje    = min(100.0, round(($aciRealizadas / self::META_BASE) * 100, 1));
@@ -739,12 +752,53 @@ class PlanPremiacionController extends Controller
             $resultadoRepartoLabel = "{$resultadoRepartoVal}%";
 
             // Resultado Flota (15 pts — solo Conductores)
+            // Estructura: CL Pre (7.5%) + Inspección 5S (7.5%).
+            // La 5S reemplaza al CL Post: si el colaborador estuvo programado
+            // en algún vehículo del período, su cumplimiento proviene del
+            // servicio Inspeccion5sCumplimientoService; si no tuvo planeación,
+            // se mantiene el CL Post manual como antes.
             if ($esConductor) {
-                $clPreOk  = $porcentajeChecklistPre  !== null && $porcentajeChecklistPre  >= 100;
-                $clPostOk = $porcentajeChecklistPost !== null && $porcentajeChecklistPost >= 100;
-                $resultadoFlotaVal   = ($clPreOk && $clPostOk) ? 15.0 : 0.0;
-                $resultadoFlotaLabel = "{$resultadoFlotaVal}%";
+                $clPreOk  = $porcentajeChecklistPre !== null && $porcentajeChecklistPre >= 100;
+
+                // Leer datos 5S del colaborador (calculados en batch antes del loop)
+                $datos5s         = $cumplimiento5s[$colaborador->id] ?? null;
+                $tiene5s         = $datos5s !== null && $datos5s['dias_evaluables'] > 0;
+                $porcentaje5sVal = $tiene5s ? (float) $datos5s['porcentaje'] : null;
+
+                if ($tiene5s) {
+                    // Columna Inspección 5S viene del servicio
+                    $porcentajeInspeccion5s      = $porcentaje5sVal;
+                    $porcentajeInspeccion5sLabel = $datos5s['porcentaje_label'];
+                    $dias5sEvaluables            = $datos5s['dias_evaluables'];
+                    $dias5sCumplidos             = $datos5s['dias_cumplidos'];
+                    $dias5sIncumplidos           = $datos5s['dias_incumplidos'];
+                    $dias5sExcluidos             = $datos5s['dias_excluidos'];
+                    // Resultado Flota: CL Pre (7.5) + proporcional 5S (7.5)
+                    $resultadoFlotaVal = round(
+                        ($clPreOk ? 7.5 : 0.0) + (($porcentaje5sVal / 100) * 7.5),
+                        2
+                    );
+                } else {
+                    // Sin planeación en el período: mantiene comportamiento original
+                    // con CL Post manual como segundo componente del 15%.
+                    $clPostOk = $porcentajeChecklistPost !== null && $porcentajeChecklistPost >= 100;
+                    $porcentajeInspeccion5s      = null;
+                    $porcentajeInspeccion5sLabel = 'N/A';
+                    $dias5sEvaluables            = 0;
+                    $dias5sCumplidos             = 0;
+                    $dias5sIncumplidos           = 0;
+                    $dias5sExcluidos             = 0;
+                    $resultadoFlotaVal = ($clPreOk && $clPostOk) ? 15.0 : 0.0;
+                }
+
+                $resultadoFlotaLabel = number_format($resultadoFlotaVal, $resultadoFlotaVal == round($resultadoFlotaVal) ? 0 : 2, ',', '.').'%';
             } else {
+                $porcentajeInspeccion5s      = null;
+                $porcentajeInspeccion5sLabel = 'N/A';
+                $dias5sEvaluables            = 0;
+                $dias5sCumplidos             = 0;
+                $dias5sIncumplidos           = 0;
+                $dias5sExcluidos             = 0;
                 $resultadoFlotaVal   = null;
                 $resultadoFlotaLabel = 'N/A';
             }
@@ -806,6 +860,12 @@ class PlanPremiacionController extends Controller
                 'porcentaje_checklist_post'    => $porcentajeChecklistPost,
                 'porcentaje_checklist_post_label' => $porcentajeChecklistPostLabel,
                 'promedio_checklist_post'      => $promedioClPost,
+                'porcentaje_inspeccion_5s'          => $porcentajeInspeccion5s,
+                'porcentaje_inspeccion_5s_label'    => $porcentajeInspeccion5sLabel,
+                'dias_5s_evaluables'                => $dias5sEvaluables,
+                'dias_5s_cumplidos'                 => $dias5sCumplidos,
+                'dias_5s_incumplidos'               => $dias5sIncumplidos,
+                'dias_5s_excluidos'                 => $dias5sExcluidos,
                 'resultado_reparto'            => $resultadoRepartoVal,
                 'resultado_reparto_label'      => $resultadoRepartoLabel,
                 'resultado_flota'              => $resultadoFlotaVal,

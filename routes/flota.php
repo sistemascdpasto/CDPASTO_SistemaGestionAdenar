@@ -7,6 +7,7 @@ use App\Http\Controllers\Flota\CarretaController;
 use App\Http\Controllers\Flota\CombustibleVoucherController;
 use App\Http\Controllers\Flota\DisponibilidadFlotaController;
 use App\Http\Controllers\Flota\ExtintorController;
+use App\Http\Controllers\Flota\Inspeccion5sController;
 use App\Http\Controllers\Flota\OcupacionCargaController;
 use App\Http\Controllers\Flota\SimitConsultaController;
 use App\Http\Controllers\Flota\VaradaController;
@@ -134,6 +135,29 @@ Route::middleware(['auth', 'active', 'role:Administrador|Flota', 'submodule.acce
         // Inspecciones (inicio y periódicas) con evidencias
         Route::post('extintores/{extintor}/inspecciones', [ExtintorController::class, 'storeInspeccion'])->name('extintores.inspecciones.store');
         Route::delete('extintores/{extintor}/inspecciones/{inspeccion}', [ExtintorController::class, 'destroyInspeccion'])->name('extintores.inspecciones.destroy');
+    });
+
+// ── Inspecciones 5S ───────────────────────────────────────────────────────────
+// Los colaboradores y personal de reparto acceden para ver su vehículo asignado
+// y diligenciar el formulario. Admin y Flota acceden también al historial completo.
+// IMPORTANTE: las rutas estáticas (historial, create) deben ir ANTES del wildcard {id}.
+Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flota'])
+    ->prefix('modules/flota')
+    ->name('flota.')
+    ->group(function () {
+        Route::get('inspecciones-5s', [Inspeccion5sController::class, 'index'])
+            ->name('inspecciones-5s.index');
+        Route::get('inspecciones-5s/create', [Inspeccion5sController::class, 'create'])
+            ->name('inspecciones-5s.create');
+        Route::post('inspecciones-5s', [Inspeccion5sController::class, 'store'])
+            ->name('inspecciones-5s.store');
+        // Historial: registrada antes del wildcard {id}; el controlador verifica rol internamente.
+        Route::get('inspecciones-5s/historial', [Inspeccion5sController::class, 'historial'])
+            ->name('inspecciones-5s.historial');
+        // Wildcard numérico al final para no capturar "historial" ni "create".
+        Route::get('inspecciones-5s/{id}', [Inspeccion5sController::class, 'show'])
+            ->name('inspecciones-5s.show')
+            ->where('id', '[0-9]+');
     });
 
 // Eliminar vehículos es exclusivo de Administrador; Flota conserva el resto

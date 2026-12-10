@@ -93,6 +93,12 @@ interface ColaboradorItem {
     porcentaje_checklist_post: number | null;
     porcentaje_checklist_post_label: string;
     promedio_checklist_post: number | null;
+    porcentaje_inspeccion_5s: number | null;
+    porcentaje_inspeccion_5s_label: string;
+    dias_5s_evaluables: number;
+    dias_5s_cumplidos: number;
+    dias_5s_incumplidos: number;
+    dias_5s_excluidos: number;
     resultado_reparto: number;
     resultado_reparto_label: string;
     resultado_flota: number;
@@ -193,7 +199,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     type ColKey = 'aci' | 'owd' | 'calificaciones' | 'pausas_activas' | 'epp' | 'res_seguridad'
                 | 'dpo' | 'ausentismo' | 'llegadas_tarde' | 'marcaciones' | 'res_gente'
                 | 'rechazos' | 'sac' | 'adherencia_tiempo' | 'rmd' | 'res_reparto'
-                | 'cl_pre' | 'cl_post' | 'res_flota'
+                | 'cl_pre' | 'cl_post' | 'inspeccion_5s' | 'res_flota'
                 | 'total';
 
     const columnasSeguridad: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
@@ -232,6 +238,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'res_reparto',       label: 'Resultado Reparto',          pilar: 'REPARTO' },
         { key: 'cl_pre',            label: 'CL Pre (7.5%)',              pilar: 'FLOTA' },
         { key: 'cl_post',           label: 'CL Post (7.5%)',             pilar: 'FLOTA' },
+        { key: 'inspeccion_5s',     label: 'Inspección 5S (7.5%)',       pilar: 'FLOTA' },
         { key: 'res_flota',         label: 'Resultado Flota',            pilar: 'FLOTA' },
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
@@ -242,11 +249,11 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
         const validKeys: ColKey[] = centroDestino === 'UD'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total']
-            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'res_flota', 'total'];
         const defaultKeys: ColKey[] = centroDestino === 'UD'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'res_flota', 'total']
-            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'res_reparto', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'cl_pre', 'inspeccion_5s', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'res_reparto', 'cl_pre', 'inspeccion_5s', 'res_flota', 'total'];
 
         try {
             const stored = localStorage.getItem(columnStorageKey(centroDestino));
@@ -294,7 +301,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         ? [cv('ausentismo'), cv('llegadas_tarde'), cv('res_gente')].filter(Boolean).length
         : [cv('dpo'), cv('ausentismo'), cv('marcaciones'), cv('res_gente')].filter(Boolean).length;
     const colSpanReparto   = [cv('rechazos'), cv('sac'), cv('adherencia_tiempo'), cv('rmd'), cv('res_reparto')].filter(Boolean).length;
-    const colSpanFlota     = [cv('cl_pre'), cv('cl_post'), cv('res_flota')].filter(Boolean).length;
+    const colSpanFlota     = [cv('cl_pre'), cv('cl_post'), cv('inspeccion_5s'), cv('res_flota')].filter(Boolean).length;
 
     const totalPages = Math.max(1, Math.ceil(colaboradores.length / pageSize));
     const safePage = Math.min(currentPage, totalPages);
@@ -916,6 +923,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
                                         {cv('cl_pre')    && <TableHead className="w-20 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Pre <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
                                         {cv('cl_post')   && <TableHead className="w-20 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Post <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
+                                        {cv('inspeccion_5s') && <TableHead className="w-24 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">Insp. 5S <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
                                         {cv('res_flota') && <TableHead className="w-20 px-2 text-right font-bold text-blue-700 dark:text-blue-400 bg-blue-100/50 dark:bg-blue-900/30 whitespace-nowrap">Resultado</TableHead>}
                                     </TableRow>
                                 </TableHeader>
@@ -1131,6 +1139,31 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                         </button>
                                                     ) : (
                                                         <span className="text-foreground">N/A</span>
+                                                    )}
+                                                </TableCell>
+                                                )}
+
+                                                {/* Inspección 5S */}
+                                                {cv('inspeccion_5s') && (
+                                                <TableCell className="px-2 py-1 text-right text-xs">
+                                                    {colab.porcentaje_inspeccion_5s !== null && colab.porcentaje_inspeccion_5s !== undefined ? (
+                                                        <span
+                                                            title={`Días evaluables: ${colab.dias_5s_evaluables} · Cumplidos: ${colab.dias_5s_cumplidos} · Incumplidos: ${colab.dias_5s_incumplidos} · Sin programación: ${colab.dias_5s_excluidos}`}
+                                                            className={`cursor-help tabular-nums ${
+                                                                colab.porcentaje_inspeccion_5s >= 100
+                                                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                                                    : colab.porcentaje_inspeccion_5s >= 70
+                                                                      ? 'text-amber-600 dark:text-amber-400'
+                                                                      : 'text-red-600 dark:text-red-400'
+                                                            }`}
+                                                        >
+                                                            {colab.porcentaje_inspeccion_5s_label}
+                                                            <span className="ml-1 text-[10px] text-muted-foreground">
+                                                                ({colab.dias_5s_cumplidos}/{colab.dias_5s_evaluables})
+                                                            </span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">N/A</span>
                                                     )}
                                                 </TableCell>
                                                 )}

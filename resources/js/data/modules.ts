@@ -250,6 +250,15 @@ export const modules: ModuleDef[] = [
             { title: 'Ocupación de Carga', slug: 'ocupacion-carga', icon: Weight },
             { title: 'Extintores', slug: 'extintores', icon: FlameKindling },
             { title: 'Análisis de Combustible', slug: 'combustible', icon: Fuel },
+            {
+                title: 'Inspección 5S',
+                slug: 'inspecciones-5s',
+                icon: ClipboardCheck,
+                // Colaboradores de Reparto también acceden a su propia
+                // inspección. Los roles se validan en el backend; aquí solo
+                // controlamos la visibilidad del ítem en el sidebar.
+                allowedRoles: ['Administrador', 'Flota', 'Reparto', 'Colaborador'],
+            },
         ],
     },
 ];
