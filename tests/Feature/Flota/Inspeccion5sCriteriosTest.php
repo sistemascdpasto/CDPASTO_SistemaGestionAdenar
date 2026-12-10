@@ -7,10 +7,16 @@ use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
+use App\Exports\Flota\Inspeccion5sExport;
+use App\Services\Flota\InspeccionService5s;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -30,6 +36,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_store_requires_corrective_action_for_no_and_sets_authenticated_responsible(): void
     {
+        Storage::fake('public');
         [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
         [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
 
@@ -42,6 +49,8 @@ class Inspeccion5sCriteriosTest extends TestCase
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 125000,
+                'firma_conductor' => UploadedFile::fake()->image('firma.png'),
                 'criterios' => $criterios,
             ])
             ->assertRedirect(route('flota.inspecciones-5s.index'))
@@ -54,6 +63,8 @@ class Inspeccion5sCriteriosTest extends TestCase
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 125000,
+                'firma_conductor' => UploadedFile::fake()->image('firma.png'),
                 'criterios' => $criterios,
             ])
             ->assertRedirect();
@@ -69,19 +80,113 @@ class Inspeccion5sCriteriosTest extends TestCase
         ]);
     }
 
+    public function test_store_requires_kilometraje_and_driver_signature(): void
+    {
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
+
+        $this->actingAs($user)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertSessionHasErrors(['kilometraje_actual', 'firma_conductor']);
+
+        $this->assertDatabaseCount('vehiculo_inspecciones_5s', 0);
+    }
+
+    public function test_saved_inspection_is_shown_as_completed_in_vehicle_list(): void
+    {
+        Storage::fake('public');
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
+
+        $this->actingAs($user)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 98500,
+                'firma_conductor' => UploadedFile::fake()->image('firma-conductor.png'),
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertRedirect();
+
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $this->assertSame(98500, $inspeccion->kilometraje_actual);
+        $this->assertSame($user->name, $inspeccion->nombre_firma_conductor);
+        $this->assertSame($user->id, $inspeccion->firma_conductor_user_id);
+        Storage::disk('public')->assertExists($inspeccion->firma_conductor_path);
+
+        $this->get(route('flota.inspecciones-5s.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('vehiculos_asignados.0.inspeccion_completada', true)
+                ->where('vehiculos_asignados.0.inspeccion_id', $inspeccion->id)
+            );
+    }
+
+    public function test_collaborator_can_select_a_past_date_to_view_completed_or_missed_inspections(): void
+    {
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $fecha = now('America/Bogota')->subDay()->toDateString();
+        $this->crearPlaneacion($fecha, $colaborador);
+
+        $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $fecha]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('fecha', $fecha)
+                ->where('vehiculos_asignados.0.jornada_vencida', true)
+                ->where('vehiculos_asignados.0.inspeccion_completada', false)
+            );
+    }
+
+    public function test_assigned_driver_can_edit_only_on_the_inspection_day(): void
+    {
+        [$user, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->toDateString());
+        $colaborador = $user->colaborador;
+
+        $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
+            ->assertOk();
+
+        $fechaAnterior = now('America/Bogota')->subDay()->toDateString();
+        [$modulacionAnterior, $itemAnterior] = $this->crearPlaneacion($fechaAnterior, $colaborador);
+        $inspeccionAnterior = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacionAnterior->id,
+            'modulacion_item_id' => $itemAnterior->id,
+            'placa' => $itemAnterior->placa,
+            'fecha' => $fechaAnterior,
+            'centro' => 'UC',
+            'colaborador_id' => $colaborador->id,
+            'colaborador_nombres' => $user->name,
+        ]);
+
+        $this->get(route('flota.inspecciones-5s.edit', $inspeccionAnterior->id))
+            ->assertForbidden();
+    }
+
     public function test_flota_can_edit_an_old_inspection_without_losing_its_corrective_action(): void
     {
+        Storage::fake('public');
+
         $user = User::factory()->create();
         $user->assignRole(Role::findOrCreate('Flota', 'web'));
         $fecha = now('America/Bogota')->subDay()->toDateString();
         [, $item, $inspeccion] = $this->crearInspeccionExistente($fecha);
+        $rutaEvidenciaExistente = "flota/inspecciones-5s/{$item->placa}/existente.jpg";
+        $inspeccion->update(['evidencias' => [$rutaEvidenciaExistente]]);
 
         $this->actingAs($user)
             ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('catalogo_criterios.0.descripcion', 'La cabina está libre de objetos innecesarios o ajenos a la operación.')
-                ->where('catalogo_criterios.10.descripcion', 'El conductor reporta oportunamente daños, faltantes o condiciones fuera del estándar.'));
+                ->where('catalogo_criterios.10.descripcion', 'El conductor reporta oportunamente daños, faltantes o condiciones fuera del estándar.')
+                ->where('evidencias_existentes.0', Storage::url($rutaEvidenciaExistente)));
 
         $criterios = $this->criteriosFormulario();
         $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => 'Conservar esta acción'];
@@ -89,10 +194,16 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->actingAs($user)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
                 'criterios' => $criterios,
+                'kilometraje_actual' => 130000,
                 'observaciones_generales' => 'Revisión por Flota',
+                'evidencias' => [UploadedFile::fake()->image('nueva.jpg')],
             ])
             ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
 
+        $evidenciasGuardadas = $inspeccion->fresh()->evidencias;
+        $this->assertCount(2, $evidenciasGuardadas);
+        $this->assertSame($rutaEvidenciaExistente, $evidenciasGuardadas[0]);
+        Storage::disk('public')->assertExists($evidenciasGuardadas[1]);
         $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
             'vehiculo_inspeccion_5s_id' => $inspeccion->id,
             'criterio' => 's1_c1',
@@ -100,6 +211,231 @@ class Inspeccion5sCriteriosTest extends TestCase
             'accion_correctiva' => 'Conservar esta acción',
             'responsable_id' => $user->id,
         ]);
+        $this->assertSame(130000, $inspeccion->fresh()->kilometraje_actual);
+
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
+            ->assertOk();
+    }
+
+    public function test_flota_can_permanently_delete_inspection_criteria_and_evidence(): void
+    {
+        Storage::fake('public');
+
+        [$driver, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $rutaEvidencia = "flota/inspecciones-5s/{$item->placa}/evidencia.jpg";
+        Storage::disk('public')->put($rutaEvidencia, 'evidencia');
+        $inspeccion->update(['evidencias' => [$rutaEvidencia]]);
+
+        $colaborador = User::factory()->create();
+        $colaborador->assignRole(Role::findOrCreate('Reparto', 'web'));
+
+        $this->actingAs($colaborador)
+            ->delete(route('flota.inspecciones-5s.destroy', $inspeccion->id))
+            ->assertForbidden();
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->from(route('flota.inspecciones-5s.historial'))
+            ->actingAs($flota)
+            ->delete(route('flota.inspecciones-5s.destroy', $inspeccion->id))
+            ->assertRedirect(route('flota.inspecciones-5s.historial'));
+
+        $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccion->id]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+        ]);
+        Storage::disk('public')->assertMissing($rutaEvidencia);
+    }
+
+    public function test_flota_can_register_review_signature_without_replacing_driver_signature(): void
+    {
+        Storage::fake('public');
+        [$driver, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $firmaConductor = "flota/inspecciones-5s/{$inspeccion->placa}/firmas/conductor.png";
+        Storage::disk('public')->put($firmaConductor, 'firma conductor');
+        $inspeccion->update([
+            'firma_conductor_path' => $firmaConductor,
+            'nombre_firma_conductor' => $driver->name,
+            'firma_conductor_user_id' => $driver->id,
+        ]);
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('puede_firmar_flota', true)
+                ->where('nombre_firma_flota', $flota->name)
+                ->where('firma_conductor_url', Storage::url($firmaConductor)));
+
+        $this->actingAs($flota)
+            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                'criterios' => $this->criteriosFormulario(),
+                'kilometraje_actual' => 135000,
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
+
+        $inspeccion->refresh();
+        $this->assertSame($driver->name, $inspeccion->nombre_firma_conductor);
+        $this->assertSame($driver->id, $inspeccion->firma_conductor_user_id);
+        $this->assertSame($flota->name, $inspeccion->nombre_firma_flota);
+        $this->assertSame($flota->id, $inspeccion->firma_flota_user_id);
+        $this->assertNotNull($inspeccion->firma_flota_path);
+        Storage::disk('public')->assertExists($inspeccion->firma_conductor_path);
+        Storage::disk('public')->assertExists($inspeccion->firma_flota_path);
+    }
+
+    public function test_conductor_cannot_submit_flota_review_signature(): void
+    {
+        Storage::fake('public');
+        [$conductor, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->toDateString());
+
+        $this->actingAs($conductor)
+            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                'criterios' => $this->criteriosFormulario(),
+                'kilometraje_actual' => 120000,
+                'firma_conductor' => UploadedFile::fake()->image('firma-conductor.png'),
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            ])
+            ->assertSessionHasErrors('firma_flota');
+
+        $this->assertNull($inspeccion->fresh()->firma_flota_path);
+    }
+
+    public function test_inspection_excel_includes_evaluations_metrics_and_embedded_evidence(): void
+    {
+        Storage::fake('public');
+        [, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $inspeccion->update(['colaborador_cedula' => $item->cedula]);
+        $item->update([
+            'tripulacion' => [[
+                'cedula' => '1122334455',
+                'nombres' => 'Auxiliar Prueba',
+                'cargo' => 'Auxiliar',
+            ]],
+            'viajes' => [[
+                'lugares' => 'Pasto',
+                'barrio' => 'Centro',
+                'destinos' => [
+                    ['lugares' => 'Pasto', 'barrio' => 'Centro'],
+                    ['lugares' => 'Ipiales', 'barrio' => 'Terminal'],
+                ],
+            ]],
+        ]);
+        $evidencias = [
+            UploadedFile::fake()->image('interior.jpg')->store("flota/inspecciones-5s/{$item->placa}", 'public'),
+            UploadedFile::fake()->image('exterior.jpg')->store("flota/inspecciones-5s/{$item->placa}", 'public'),
+        ];
+        $inspeccion->update(['evidencias' => $evidencias]);
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+        $nombreArchivo = 'Inspeccion_5S_abc123_'.$inspeccion->fecha->format('Ymd').'.xlsx';
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.exportar-excel', $inspeccion->id))
+            ->assertDownload($nombreArchivo);
+
+        $noAsignado = User::factory()->create();
+        $noAsignado->assignRole(Role::findOrCreate('Reparto', 'web'));
+        $this->actingAs($noAsignado)
+            ->get(route('flota.inspecciones-5s.exportar-excel', $inspeccion->id))
+            ->assertForbidden();
+
+        $inspeccion->load(['modulacionItem.modulacion', 'criterios.responsable']);
+        $tripulantes = app(InspeccionService5s::class)->tripulantesDelItem($inspeccion->modulacionItem);
+        $contenido = Excel::raw(
+            new Inspeccion5sExport($inspeccion, $tripulantes),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        $archivoTemporal = tempnam(sys_get_temp_dir(), 'inspeccion-5s-');
+        file_put_contents($archivoTemporal, $contenido);
+
+        try {
+            $hoja = IOFactory::load($archivoTemporal)->getActiveSheet();
+
+            $this->assertSame('FORMULARIO DE INSPECCIÓN 5S – FLOTA DE VEHÍCULOS.', $hoja->getCell('A1')->getValue());
+            $this->assertSame(11, $hoja->getCell('D26')->getValue());
+            $this->assertSame(10, $hoja->getCell('H26')->getValue());
+            $this->assertSame(1, $hoja->getCell('L26')->getValue());
+            $this->assertSame('90,91%', $hoja->getCell('G27')->getValue());
+            $this->assertSame('NO CUMPLE', $hoja->getCell('H13')->getValue());
+            $this->assertSame('Auxiliar Prueba', $hoja->getCell('B7')->getValue());
+            $this->assertSame('Pasto - Centro, Ipiales - Terminal', $hoja->getCell('B9')->getValue());
+            $this->assertSame('SIN EVIDENCIA REGISTRADA', $hoja->getCell('J31')->getValue());
+            $this->assertCount(2, $hoja->getDrawingCollection());
+        } finally {
+            unlink($archivoTemporal);
+        }
+    }
+
+    public function test_management_history_searches_colaborador_by_name_or_identification_in_one_filter(): void
+    {
+        $fecha = now('America/Bogota')->subDay()->toDateString();
+        [, , $inspeccion] = $this->crearInspeccionExistente($fecha);
+        $inspeccion->update([
+            'colaborador_nombres' => 'Maria Alvarez',
+            'colaborador_cedula' => '1234567890',
+        ]);
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+        $this->actingAs($flota);
+
+        $this->get(route('flota.inspecciones-5s.historial', [
+            'fecha_desde' => $fecha,
+            'fecha_hasta' => $fecha,
+        ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.colaborador', '')
+                ->where('inspecciones.total', 1)
+            );
+
+        foreach (['Maria', '456789'] as $busqueda) {
+            $this->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $fecha,
+                'fecha_hasta' => $fecha,
+                'colaborador' => $busqueda,
+            ]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('filters.colaborador', $busqueda)
+                    ->where('inspecciones.total', 1)
+                    ->where('inspecciones.data.0.id', $inspeccion->id)
+                );
+        }
+    }
+
+    public function test_management_history_summarizes_completed_and_missing_inspections_for_current_filters(): void
+    {
+        $fecha = now('America/Bogota')->subDay()->toDateString();
+        [$driver] = $this->crearInspeccionExistente($fecha);
+        [, $planeacionSinInspeccion] = $this->crearPlaneacion($fecha, $driver->colaborador);
+        $planeacionSinInspeccion->update(['placa' => 'XYZ789']);
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->actingAs($flota)
+                ->get(route('flota.inspecciones-5s.historial', [
+                    'fecha_desde' => $fecha,
+                    'fecha_hasta' => $fecha,
+                    'centro' => 'UC',
+                ]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('resumen.realizadas', 1)
+                    ->where('resumen.faltantes', 1)
+                );
     }
 
     public function test_assigned_crew_member_can_view_criteria_and_corrective_action(): void

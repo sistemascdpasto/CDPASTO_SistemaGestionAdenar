@@ -69,6 +69,13 @@ class VehiculoInspeccion5s extends Model
         'colaborador_id',
         'colaborador_nombres',
         'colaborador_cedula',
+        'kilometraje_actual',
+        'firma_conductor_path',
+        'nombre_firma_conductor',
+        'firma_conductor_user_id',
+        'firma_flota_path',
+        'nombre_firma_flota',
+        'firma_flota_user_id',
         'observaciones_generales',
         'evidencias',
     ];
@@ -77,6 +84,7 @@ class VehiculoInspeccion5s extends Model
     {
         return [
             'fecha'         => 'date:Y-m-d',
+            'kilometraje_actual' => 'integer',
             'evidencias'    => 'array',
         ];
     }

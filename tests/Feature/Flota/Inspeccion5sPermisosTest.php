@@ -39,4 +39,16 @@ class Inspeccion5sPermisosTest extends TestCase
             ->post(route('flota.inspecciones-5s.store'), [])
             ->assertForbidden();
     }
+
+    public function test_flota_y_administracion_entran_directamente_al_historial(): void
+    {
+        foreach (['Flota', 'Administrador'] as $nombreRol) {
+            $user = User::factory()->create();
+            $user->assignRole(Role::findOrCreate($nombreRol, 'web'));
+
+            $this->actingAs($user)
+                ->get(route('flota.inspecciones-5s.index', ['fecha' => '2026-12-10']))
+                ->assertRedirect(route('flota.inspecciones-5s.historial'));
+        }
+    }
 }

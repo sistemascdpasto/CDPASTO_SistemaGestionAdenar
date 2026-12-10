@@ -3,7 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardCheck, ImageIcon, Truck, User, Users, XCircle } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardCheck, FileSpreadsheet, ImageIcon, Truck, User, Users, XCircle } from 'lucide-react';
 import { useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -47,6 +47,11 @@ interface InspeccionDetalle {
     puntaje: number;
     porcentaje: number;
     observaciones_generales: string | null;
+    kilometraje_actual: number | null;
+    firma_conductor_url: string | null;
+    nombre_firma_conductor: string | null;
+    firma_flota_url: string | null;
+    nombre_firma_flota: string | null;
     evidencias: string[];
     tripulantes: Tripulante[];
     created_at: string | null;
@@ -153,6 +158,13 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                         </h1>
                         <p className="text-muted-foreground text-sm">Registrada el {inspeccion.created_at ?? '—'}</p>
                     </div>
+                    <a
+                        href={route('flota.inspecciones-5s.exportar-excel', inspeccion.id)}
+                        className="bg-primary text-primary-foreground hover:bg-primary/90 ml-auto inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                    >
+                        <FileSpreadsheet className="h-4 w-4" />
+                        Descargar Excel
+                    </a>
                 </div>
 
                 {/* Resumen */}
@@ -174,6 +186,9 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                     <CalendarDays className="h-3 w-3" />
                                     <span>{formatFecha(inspeccion.fecha)}</span>
                                 </div>
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                    Kilometraje: <span className="text-foreground font-medium">{inspeccion.kilometraje_actual ?? '—'} km</span>
+                                </p>
                             </div>
                         </div>
 
@@ -253,6 +268,43 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                 </div>
                             </div>
                         )}
+
+                        {/* Firmas */}
+                        <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border overflow-hidden rounded-xl border shadow-sm">
+                            <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
+                                <p className="text-foreground text-sm font-semibold">Firmas</p>
+                            </div>
+                            <div className="grid gap-6 p-5 md:grid-cols-2">
+                                {[
+                                    {
+                                        titulo: 'Firma del conductor',
+                                        firma: inspeccion.firma_conductor_url,
+                                        nombre: inspeccion.nombre_firma_conductor,
+                                    },
+                                    {
+                                        titulo: 'Firma de revisado por Flota',
+                                        firma: inspeccion.firma_flota_url,
+                                        nombre: inspeccion.nombre_firma_flota,
+                                    },
+                                ].map((item) => (
+                                    <div key={item.titulo} className="grid content-start gap-3">
+                                        <p className="text-foreground text-sm font-medium">{item.titulo}</p>
+                                        {item.firma ? (
+                                            <img
+                                                src={item.firma}
+                                                alt={item.titulo}
+                                                className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                            />
+                                        ) : (
+                                            <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                                Sin firma registrada
+                                            </div>
+                                        )}
+                                        <p className="text-center text-sm font-semibold text-foreground">{item.nombre || '—'}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     </div>
 
                     {/* Columna lateral — quién y quiénes */}

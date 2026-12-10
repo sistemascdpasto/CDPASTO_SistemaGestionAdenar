@@ -1,5 +1,8 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
@@ -51,8 +54,16 @@ interface Props {
     tripulantes: Tripulante[];
     criterios?: Partial<Record<CriterioKey, CriterioData>>;
     catalogo_criterios: CriterioDefinicion[];
+    evidencias_existentes?: string[];
     observaciones_generales?: string;
     responsable_nombre: string;
+    kilometraje_actual?: number | null;
+    firma_conductor_url?: string | null;
+    nombre_firma_conductor?: string;
+    puede_firmar_conductor?: boolean;
+    firma_flota_url?: string | null;
+    nombre_firma_flota?: string;
+    puede_firmar_flota?: boolean;
 }
 
 type FormData = {
@@ -60,8 +71,11 @@ type FormData = {
     modulacion_item_id: number;
     fecha: string;
     criterios: Record<CriterioKey, CriterioData>;
+    kilometraje_actual: string;
     observaciones_generales: string;
     evidencias: File[];
+    firma_conductor: File | null;
+    firma_flota: File | null;
 };
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
@@ -163,13 +177,23 @@ export default function Inspeccion5sCreate({
     tripulantes,
     criterios,
     catalogo_criterios,
+    evidencias_existentes = [],
     observaciones_generales,
     responsable_nombre,
+    kilometraje_actual,
+    firma_conductor_url,
+    nombre_firma_conductor = '',
+    puede_firmar_conductor = false,
+    firma_flota_url,
+    nombre_firma_flota = '',
+    puede_firmar_flota = false,
 }: Props) {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const firmaConductorRef = useRef<FirmaPadHandle>(null);
+    const firmaFlotaRef = useRef<FirmaPadHandle>(null);
     const [previews, setPreviews] = useState<{ url: string; name: string }[]>([]);
 
-    const { data, setData, post, put, processing, errors } = useForm<FormData>({
+    const { data, setData, post, put, transform, processing, errors } = useForm<FormData>({
         modulacion_id,
         modulacion_item_id,
         fecha,
@@ -186,9 +210,13 @@ export default function Inspeccion5sCreate({
             s5_c1: criterios?.s5_c1 ?? { resultado: true, accion_correctiva: '' },
             s5_c2: criterios?.s5_c2 ?? { resultado: true, accion_correctiva: '' },
         },
+        kilometraje_actual: kilometraje_actual == null ? '' : String(kilometraje_actual),
         observaciones_generales: observaciones_generales ?? '',
         evidencias: [],
+        firma_conductor: null,
+        firma_flota: null,
     });
+    const totalEvidencias = evidencias_existentes.length + (data.evidencias?.length ?? 0);
 
     // Puntaje en tiempo real
     const puntaje = Object.values(data.criterios).filter((criterio) => criterio.resultado).length;
@@ -218,7 +246,7 @@ export default function Inspeccion5sCreate({
     const handleFiles = (files: FileList | null) => {
         if (!files) return;
 
-        const nuevos = Array.from(files).slice(0, 5 - (data.evidencias?.length ?? 0));
+        const nuevos = Array.from(files).slice(0, Math.max(0, 5 - totalEvidencias));
 
         const nuevasPreviews = nuevos.map((f) => ({ url: URL.createObjectURL(f), name: f.name }));
         setPreviews((prev) => [...prev, ...nuevasPreviews]);
@@ -232,8 +260,17 @@ export default function Inspeccion5sCreate({
         setPreviews(nuevasPrev);
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const [firmaConductor, firmaFlota] = await Promise.all([
+            puede_firmar_conductor ? firmaConductorRef.current?.getFile() : null,
+            puede_firmar_flota ? firmaFlotaRef.current?.getFile() : null,
+        ]);
+        transform((formData) => ({
+            ...formData,
+            firma_conductor: firmaConductor ?? formData.firma_conductor,
+            firma_flota: firmaFlota ?? formData.firma_flota,
+        }));
         const options = { forceFormData: true };
 
         if (inspeccion_id) {
@@ -315,6 +352,27 @@ export default function Inspeccion5sCreate({
                         )}
                     </div>
 
+                    {/* Kilometraje actual */}
+                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm">
+                        <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
+                            <p className="text-foreground text-sm font-semibold">Kilometraje actual</p>
+                        </div>
+                        <div className="grid gap-1.5 p-5 sm:max-w-sm">
+                            <Label htmlFor="kilometraje_actual">Kilometraje del vehículo (km)</Label>
+                            <Input
+                                id="kilometraje_actual"
+                                type="number"
+                                min={0}
+                                step={1}
+                                required
+                                value={data.kilometraje_actual}
+                                onChange={(e) => setData('kilometraje_actual', e.target.value)}
+                                aria-invalid={Boolean(errors.kilometraje_actual)}
+                            />
+                            {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
+                        </div>
+                    </div>
+
                     {/* Las 5S */}
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border overflow-hidden rounded-xl border shadow-sm">
                         <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
@@ -372,15 +430,29 @@ export default function Inspeccion5sCreate({
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border overflow-hidden rounded-xl border shadow-sm">
                         <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
                             <p className="text-foreground text-sm font-semibold">Evidencias fotográficas</p>
-                            <p className="text-muted-foreground mt-0.5 text-xs">Opcional. Máximo 5 fotos (JPG, PNG, WEBP · máx. 5 MB cada una).</p>
+                            <p className="text-muted-foreground mt-0.5 text-xs">
+                                Opcional. Máximo 5 fotos (JPG, PNG, WEBP · máx. 5 MB cada una). Para el Excel, las tres primeras se asignan por orden:
+                                interior, exterior y zona de carga.
+                            </p>
                         </div>
                         <div className="space-y-3 p-5">
                             {/* Previews */}
-                            {previews.length > 0 && (
+                            {totalEvidencias > 0 && (
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                                    {evidencias_existentes.map((url, i) => (
+                                        <div
+                                            key={`existente-${i}`}
+                                            className="border-sidebar-border/70 relative aspect-square overflow-hidden rounded-lg border"
+                                        >
+                                            <img src={url} alt={`Evidencia guardada ${i + 1}`} className="h-full w-full object-cover" />
+                                            <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+                                                Guardada
+                                            </span>
+                                        </div>
+                                    ))}
                                     {previews.map((p, i) => (
                                         <div
-                                            key={i}
+                                            key={`nueva-${i}`}
                                             className="group border-sidebar-border/70 relative aspect-square overflow-hidden rounded-lg border"
                                         >
                                             <img src={p.url} alt={p.name} className="h-full w-full object-cover" />
@@ -397,7 +469,7 @@ export default function Inspeccion5sCreate({
                             )}
 
                             {/* Botón de carga */}
-                            {(data.evidencias?.length ?? 0) < 5 && (
+                            {totalEvidencias < 5 && (
                                 <>
                                     <input
                                         ref={fileInputRef}
@@ -413,7 +485,7 @@ export default function Inspeccion5sCreate({
                                         className="border-sidebar-border/70 text-muted-foreground hover:border-primary/50 hover:text-primary dark:border-sidebar-border flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-6 text-sm transition-colors"
                                     >
                                         <Upload className="h-4 w-4" />
-                                        Agregar foto{(data.evidencias?.length ?? 0) > 0 ? ` (${data.evidencias?.length}/5)` : ''}
+                                        Agregar foto{totalEvidencias > 0 ? ` (${totalEvidencias}/5)` : ''}
                                     </button>
                                 </>
                             )}
@@ -472,6 +544,72 @@ export default function Inspeccion5sCreate({
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border px-5 py-4 shadow-sm">
                         <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Responsable del diligenciamiento</p>
                         <p className="text-foreground mt-1 text-sm font-semibold">{responsable_nombre}</p>
+                    </div>
+
+                    {/* Firmas */}
+                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border overflow-hidden rounded-xl border shadow-sm">
+                        <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
+                            <p className="text-foreground text-sm font-semibold">Firmas</p>
+                            <p className="text-muted-foreground mt-0.5 text-xs">
+                                La firma de revisión se completa posteriormente por Flota.
+                            </p>
+                        </div>
+                        <div className="grid gap-6 p-5 md:grid-cols-2">
+                            <div className="grid content-start gap-3">
+                                <Label>Firma del conductor</Label>
+                                {firma_conductor_url ? (
+                                    <img
+                                        src={firma_conductor_url}
+                                        alt="Firma del conductor"
+                                        className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                    />
+                                ) : puede_firmar_conductor ? (
+                                    <FirmaPad
+                                        ref={firmaConductorRef}
+                                        label=""
+                                        fileName="firma-conductor.png"
+                                        helpText="Firme aquí."
+                                        canvasClassName="w-full"
+                                    />
+                                ) : (
+                                    <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                        Sin firma registrada
+                                    </div>
+                                )}
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="nombre_firma_conductor">Nombre del conductor</Label>
+                                    <Input id="nombre_firma_conductor" value={nombre_firma_conductor} readOnly />
+                                </div>
+                                {errors.firma_conductor && <p className="text-[11px] text-red-500">{errors.firma_conductor}</p>}
+                            </div>
+                            <div className="grid content-start gap-3">
+                                <Label>Firma de revisado por Flota</Label>
+                                {firma_flota_url ? (
+                                    <img
+                                        src={firma_flota_url}
+                                        alt="Firma de revisión de Flota"
+                                        className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                    />
+                                ) : puede_firmar_flota ? (
+                                    <FirmaPad
+                                        ref={firmaFlotaRef}
+                                        label=""
+                                        fileName="firma-revision-flota.png"
+                                        helpText="Firme aquí para registrar la revisión."
+                                        canvasClassName="w-full"
+                                    />
+                                ) : (
+                                    <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                        Pendiente de revisión por Flota
+                                    </div>
+                                )}
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="nombre_firma_flota">Nombre del revisor de Flota</Label>
+                                    <Input id="nombre_firma_flota" value={nombre_firma_flota} readOnly placeholder="Se asignará al firmar" />
+                                </div>
+                                {errors.firma_flota && <p className="text-[11px] text-red-500">{errors.firma_flota}</p>}
+                            </div>
+                        </div>
                     </div>
 
                     {/* Botones */}

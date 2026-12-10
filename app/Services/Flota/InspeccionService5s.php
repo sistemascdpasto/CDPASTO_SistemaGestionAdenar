@@ -61,10 +61,8 @@ class InspeccionService5s
 
             $centro = $modulacion->centro ?? $this->inferirCentro($item->placa);
 
-            // ¿Ya existe una inspección 5S para este vehículo y jornada?
-            $inspeccion = \App\Models\Flota\VehiculoInspeccion5s::where('placa', strtoupper(trim($item->placa)))
-                ->where('fecha', $fecha)
-                ->where('centro', $centro)
+            // El item de planeación es la referencia estable de la jornada.
+            $inspeccion = \App\Models\Flota\VehiculoInspeccion5s::where('modulacion_item_id', $item->id)
                 ->first(['id', 'colaborador_nombres']);
 
             return [
