@@ -233,7 +233,6 @@ function TarjetaVehiculo({ vehiculo }: { vehiculo: VehiculoAsignado }) {
 
 export default function Inspecciones5sIndex({
     vehiculos_asignados,
-    fecha,
     hoy,
     sin_colaborador,
     colaborador_nombre,
