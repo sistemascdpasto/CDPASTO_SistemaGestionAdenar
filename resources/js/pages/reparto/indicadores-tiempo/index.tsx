@@ -18,6 +18,7 @@ import {
     PointElement,
     Tooltip,
     Legend,
+    type ChartData,
     type ChartOptions,
     type TooltipItem,
 } from 'chart.js';
@@ -40,7 +41,7 @@ import {
     BarChart3,
 } from 'lucide-react';
 import { useState, Fragment } from 'react';
-import { Bar, Doughnut } from 'react-chartjs-2';
+import { Bar, Chart as MixedChart, Doughnut } from 'react-chartjs-2';
 
 ChartJS.register(
     BarController, BarElement,
@@ -464,7 +465,7 @@ export default function IndicadoresTiempoIndex({
     const hasFilters = fechaDesde || fechaHasta || cargo || placasSel.length > 0;
 
     // ── Gráfica diaria ──────────────────────────────────────────────────────
-    const diarioData: ChartOptions<'bar'>['data'] | unknown = {
+    const diarioData: ChartData<'bar' | 'line', number[], string> = {
         labels: por_dia.map(p => p.fecha),
         datasets: [
             {
@@ -490,7 +491,7 @@ export default function IndicadoresTiempoIndex({
             },
         ],
     };
-    const diarioOpts: ChartOptions<'bar'> = {
+    const diarioOpts: ChartOptions<'bar' | 'line'> = {
         responsive: true, maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
@@ -833,7 +834,7 @@ export default function IndicadoresTiempoIndex({
                                         </div>
                                         <p className="text-[10px] text-muted-foreground mb-3">Línea: promedio del día · Columnas: jornadas problemáticas · Pasa el cursor para ver placas y personas</p>
                                         {por_dia.length > 0
-                                            ? <div style={{ height: 260 }}><Bar data={diarioData} options={diarioOpts} /></div>
+                                            ? <div style={{ height: 260 }}><MixedChart<'bar' | 'line'> type="bar" data={diarioData} options={diarioOpts} /></div>
                                             : <div className="h-40 flex items-center justify-center text-muted-foreground text-sm">Sin datos</div>
                                         }
                                     </div>

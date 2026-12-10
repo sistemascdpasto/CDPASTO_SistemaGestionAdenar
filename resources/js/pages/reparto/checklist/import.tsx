@@ -330,7 +330,7 @@ export default function ChecklistImport({ registros, placas, filters, flash, dup
         setIsUploading(true);
         const fd = new FormData();
         fd.append('archivo', file);
-        router.post(route('reparto.checklist.import.store'), fd as unknown as Record<string, unknown>, {
+        router.post(route('reparto.checklist.import.store'), fd, {
             onSuccess: () => { setIsUploading(false); if (fileInputRef.current) fileInputRef.current.value = ''; },
             onError:   () => setIsUploading(false),
         });

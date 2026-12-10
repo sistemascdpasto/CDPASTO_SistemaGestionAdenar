@@ -11,7 +11,20 @@ export type ColaboradorRecord = {
     id: number;
     estado_registro: 'borrador' | 'completo';
     wizard_step: number | null;
-    [key: string]: string | number | boolean | null | DocumentInfo[] | undefined;
+    hijos?: HijoColaboradorRecord[] | null;
+    [key: string]: string | number | boolean | null | DocumentInfo[] | HijoColaboradorRecord[] | undefined;
+};
+
+export type HijoColaboradorRecord = {
+    nombre?: string | null;
+    fecha_nacimiento?: string | null;
+    edad?: string | number | null;
+};
+
+export type HijoFormData = {
+    nombre: string;
+    fecha_nacimiento: string;
+    edad: string;
 };
 
 export type Paso1FormData = {
@@ -37,7 +50,7 @@ export type Paso1FormData = {
 
     // Información personal
     nombre_pareja: string;
-    hijos: { nombre: string; fecha_nacimiento: string; edad: string }[];
+    hijos: HijoFormData[];
 
     // Contactos de emergencia
     emergencia_parentezco_1: string;
@@ -69,7 +82,7 @@ export type Paso1FormData = {
     documento_arl: File[];
     documento_runt: File[];
 
-    [key: string]: string | boolean | File | File[] | { nombre: string; fecha_nacimiento: string; edad: string }[] | null;
+    [key: string]: string | boolean | File | File[] | HijoFormData[] | null;
 };
 
 export type Paso2FormData = {

@@ -12,7 +12,7 @@ import { DepartamentoCiudadSelect } from './components/departamento-ciudad-selec
 import { PhotoUploader } from './components/photo-uploader';
 import { SelectConOtro, SelectSimpleConOtro } from './components/select-con-otro';
 import { SimpleFileField } from './components/simple-file-field';
-import { type ColaboradorRecord, type Paso1FormData, type UsuarioVinculable } from './types';
+import { type ColaboradorRecord, type HijoFormData, type Paso1FormData, type UsuarioVinculable } from './types';
 import { type WizardCatalogos } from './catalogos';
 import { errorDeArchivo } from './utils';
 import { urlFotoColaborador } from '@/lib/colaborador-foto';
@@ -25,6 +25,12 @@ interface Paso1Props {
 
 export function Paso1DatosPersonales({ colaborador, catalogos, usuarios }: Paso1Props) {
     const esNuevo = !colaborador;
+    const hijosIniciales: HijoFormData[] =
+        colaborador?.hijos?.map((hijo) => ({
+            nombre: hijo.nombre ?? '',
+            fecha_nacimiento: hijo.fecha_nacimiento ?? '',
+            edad: String(hijo.edad ?? ''),
+        })) ?? [];
 
     const { data, setData, post, processing, errors, transform } = useForm<Paso1FormData>({
         user_id: colaborador?.user_id?.toString() ?? '',
@@ -49,6 +55,7 @@ export function Paso1DatosPersonales({ colaborador, catalogos, usuarios }: Paso1
 
         // Información personal
         nombre_pareja: (colaborador?.nombre_pareja as string) ?? '',
+        hijos: hijosIniciales,
 
         // Contactos de emergencia
         emergencia_parentezco_1: (colaborador?.emergencia_parentezco_1 as string) ?? '',
@@ -84,8 +91,6 @@ export function Paso1DatosPersonales({ colaborador, catalogos, usuarios }: Paso1
     const edadCalculada = useMemo(() => calcularEdad(data.fecha_nacimiento), [data.fecha_nacimiento]);
 
     // ── Hijos (lista dinámica) ───────────────────────────────────────────────
-    type Hijo = { nombre: string; fecha_nacimiento: string; edad: string };
-
     const calcularEdadHijo = (fechaNac: string): string => {
         if (!fechaNac) return '';
         const nac = new Date(fechaNac);
@@ -96,13 +101,11 @@ export function Paso1DatosPersonales({ colaborador, catalogos, usuarios }: Paso1
         if (aun) edad -= 1;
         return edad >= 0 ? String(edad) : '';
     };
-    const [hijosList, setHijosList] = useState<Hijo[]>(
-        Array.isArray(colaborador?.hijos) ? (colaborador.hijos as Hijo[]) : [],
-    );
+    const [hijosList, setHijosList] = useState<HijoFormData[]>(hijosIniciales);
 
     const agregarHijo = () => setHijosList((prev) => [...prev, { nombre: '', fecha_nacimiento: '', edad: '' }]);
     const removerHijo = (index: number) => setHijosList((prev) => prev.filter((_, i) => i !== index));
-    const actualizarHijo = (index: number, campo: keyof Hijo, valor: string) =>
+    const actualizarHijo = (index: number, campo: keyof HijoFormData, valor: string) =>
         setHijosList((prev) => prev.map((h, i) => (i === index ? { ...h, [campo]: valor } : h)));
 
     const submit: FormEventHandler = (e) => {

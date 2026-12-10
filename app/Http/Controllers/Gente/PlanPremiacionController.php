@@ -787,7 +787,7 @@ class PlanPremiacionController extends Controller
                     $dias5sEvaluables            = 0;
                     $dias5sCumplidos             = 0;
                     $dias5sIncumplidos           = 0;
-                    $dias5sExcluidos             = 0;
+                    $dias5sExcluidos             = $datos5s['dias_excluidos'] ?? 0;
                     $resultadoFlotaVal = ($clPreOk && $clPostOk) ? 15.0 : 0.0;
                 }
 

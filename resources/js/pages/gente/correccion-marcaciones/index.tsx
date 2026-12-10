@@ -140,12 +140,25 @@ interface Catalogos {
     centros_costo: string[];
 }
 
-interface PageProps {
+type FilterValue = string | string[] | null | undefined;
+
+interface Filters {
+    fecha_desde?: FilterValue;
+    fecha_hasta?: FilterValue;
+    identificacion?: FilterValue;
+    nombre_completo?: FilterValue;
+    cargo?: FilterValue;
+    tipo?: FilterValue;
+    centro_costo?: FilterValue;
+    estado_validacion?: FilterValue;
+}
+
+interface PageProps extends Record<string, unknown> {
     data: RegistrosPaginator;
     indicadores: Indicadores;
     totales_por_fecha: PorFecha[];
     catalogos: Catalogos;
-    filters: Record<string, unknown>;
+    filters: Filters;
     hay_datos: boolean;
 }
 
@@ -164,6 +177,10 @@ function pct(numerador: number, denominador: number): number {
     return Math.round((numerador / denominador) * 100);
 }
 
+function filterToString(value: FilterValue): string {
+    return Array.isArray(value) ? value.join(',') : value ?? '';
+}
+
 // ─────────── Vista ──────────────────────────────────────────────────────────
 
 export default function CorreccionMarcacionesIndex() {
@@ -171,14 +188,14 @@ export default function CorreccionMarcacionesIndex() {
     const { data, indicadores, totales_por_fecha, catalogos, filters, hay_datos } = props;
 
     // ── Estado de filtros (actualización inmediata al cambiar) ─────────────
-    const [fechaDesde, setFechaDesde] = useState<string>(filters?.fecha_desde ?? '');
-    const [fechaHasta, setFechaHasta] = useState<string>(filters?.fecha_hasta ?? '');
-    const [buscarIdent, setBuscarIdent]  = useState<string>(Array.isArray(filters?.identificacion) ? filters.identificacion.join(',') : (filters?.identificacion ?? ''));
-    const [buscarNombre, setBuscarNombre] = useState<string>(Array.isArray(filters?.nombre_completo) ? filters.nombre_completo.join(',') : (filters?.nombre_completo ?? ''));
-    const [filtroCargo, setFiltroCargo]   = useState<string>(filters?.cargo ?? '');
-    const [filtroTipo, setFiltroTipo]     = useState<string>(filters?.tipo ?? '');
-    const [filtroCentro, setFiltroCentro] = useState<string>(filters?.centro_costo ?? '');
-    const [filtroEstadoVal, setFiltroEstadoVal] = useState<string>(filters?.estado_validacion ?? '');
+    const [fechaDesde, setFechaDesde] = useState<string>(filterToString(filters?.fecha_desde));
+    const [fechaHasta, setFechaHasta] = useState<string>(filterToString(filters?.fecha_hasta));
+    const [buscarIdent, setBuscarIdent] = useState<string>(filterToString(filters?.identificacion));
+    const [buscarNombre, setBuscarNombre] = useState<string>(filterToString(filters?.nombre_completo));
+    const [filtroCargo, setFiltroCargo] = useState<string>(filterToString(filters?.cargo));
+    const [filtroTipo, setFiltroTipo] = useState<string>(filterToString(filters?.tipo));
+    const [filtroCentro, setFiltroCentro] = useState<string>(filterToString(filters?.centro_costo));
+    const [filtroEstadoVal, setFiltroEstadoVal] = useState<string>(filterToString(filters?.estado_validacion));
 
     // Mensaje flash
     const [flashMsg, setFlashMsg] = useState<FlashStatus>(props.flash?.status);
@@ -192,8 +209,8 @@ export default function CorreccionMarcacionesIndex() {
 
     // Aplicar filtros de inmediato (router.get)
     const aplicarFiltros = useMemo(
-        () => debounce((override?: Partial<Record<string, unknown>>) => {
-            const q: Record<string, unknown> = {
+        () => debounce(() => {
+            const q: Record<string, string> = {
                 fecha_desde: fechaDesde || '',
                 fecha_hasta: fechaHasta || '',
                 identificacion: buscarIdent || '',
@@ -202,7 +219,6 @@ export default function CorreccionMarcacionesIndex() {
                 tipo: filtroTipo === 'todos' ? '' : filtroTipo,
                 centro_costo: filtroCentro === 'todos' ? '' : filtroCentro,
                 estado_validacion: filtroEstadoVal === 'todos' ? '' : filtroEstadoVal,
-                ...(override ?? {}),
             };
             router.get(route('gente.correccion-marcaciones.index'), q, {
                 preserveState: true,
@@ -670,7 +686,8 @@ export default function CorreccionMarcacionesIndex() {
                                         const label = l.label;
                                         const isPrev = /anterior|prev|«/i.test(label);
                                         const isNext = /siguiente|next|»/i.test(label);
-                                        if (l.url === null) {
+                                        const url = l.url;
+                                        if (url === null) {
                                             return (
                                                 <Button key={idx} size="sm" variant="outline" disabled className="h-8 px-3 text-xs opacity-60">
                                                     {isPrev ? <ChevronLeft className="size-4" /> : isNext ? <ChevronRight className="size-4" /> : label.replace(/&laquo;|Previous|&raquo;|Next/gi, '')}
@@ -682,7 +699,7 @@ export default function CorreccionMarcacionesIndex() {
                                                 key={idx}
                                                 size="sm"
                                                 variant={l.active ? 'default' : 'outline'}
-                                                onClick={() => router.get(l.url, {}, { preserveState: true, replace: true })}
+                                                onClick={() => router.get(url, {}, { preserveState: true, replace: true })}
                                                 className={`h-8 px-3 text-xs min-w-[32px] ${l.active ? '' : 'font-normal'}`}
                                             >
                                                 {isPrev ? <ChevronLeft className="size-4" /> : isNext ? <ChevronRight className="size-4" /> : (
@@ -849,10 +866,10 @@ export default function CorreccionMarcacionesIndex() {
 
 // ─────────── Utilidades internas ───────────────────────────────────────────
 
-function debounce<T extends (...args: unknown[]) => unknown>(fn: T, delay: number) {
+function debounce<TArgs extends unknown[]>(fn: (...args: TArgs) => void, delay: number) {
     let t: ReturnType<typeof setTimeout> | null = null;
-    return function (this: unknown, ...args: Parameters<T>) {
+    return (...args: TArgs) => {
         if (t) clearTimeout(t);
-        t = setTimeout(() => fn.apply(this, args), delay);
+        t = setTimeout(() => fn(...args), delay);
     };
 }

@@ -68,10 +68,6 @@ class Inspeccion5sCumplimientoService
             ])
             ->get();
 
-        if ($items->isEmpty()) {
-            return [];
-        }
-
         // ── 2. Inspecciones realizadas en el período ──────────────────────────
         // Una inspección cubre a TODA la tripulación del vehículo ese día.
         $placasYFechas = $items->map(fn ($i) => [

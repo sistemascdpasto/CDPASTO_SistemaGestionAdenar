@@ -80,6 +80,7 @@ import {
     Cell,
     Pie,
     PieChart,
+    type PieSectorDataItem,
     ResponsiveContainer,
     Tooltip,
     XAxis,
@@ -190,6 +191,14 @@ interface PortalConfig {
     imagen_hero_url: string | null;
 }
 
+interface Filters {
+    buscar?: string | null;
+    carpeta_id?: string | number | null;
+    estado?: string | null;
+    fecha_inicio?: string | null;
+    fecha_fin?: string | null;
+}
+
 export default function CapacitacionesAdminIndex({
     carpetas = [],
 
@@ -218,16 +227,16 @@ export default function CapacitacionesAdminIndex({
     graficaActividad?: GraficaActividadItem[];
     portalConfig?: PortalConfig;
     carpetaCarruselId?: number;
-    filters?: Record<string, unknown>;
+    filters?: Filters;
 }) {
     // Asignar colaboradores recibidos del backend a colaboradoresDetalle para uso interno
     const colaboradoresDetalle = colaboradores || [];
     // Filtros del panel
-    const [busqueda, setBusqueda] = useState(filters?.buscar || '');
-    const [carpetaFiltro, setCarpetaFiltro] = useState(filters?.carpeta_id || 'todas');
-    const [estadoFiltro, setEstadoFiltro] = useState(filters?.estado || 'todos');
-    const [fechaInicio, setFechaInicio] = useState(filters?.fecha_inicio || '');
-    const [fechaFin, setFechaFin] = useState(filters?.fecha_fin || '');
+    const [busqueda, setBusqueda] = useState<string>(filters?.buscar ?? '');
+    const [carpetaFiltro, setCarpetaFiltro] = useState<string>(String(filters?.carpeta_id ?? 'todas'));
+    const [estadoFiltro, setEstadoFiltro] = useState<string>(filters?.estado ?? 'todos');
+    const [fechaInicio, setFechaInicio] = useState<string>(filters?.fecha_inicio ?? '');
+    const [fechaFin, setFechaFin] = useState<string>(filters?.fecha_fin ?? '');
     const [ordenamientoTabla, setOrdenamientoTabla] = useState<'critico_a_completo' | 'completo_a_critico' | 'nombre'>('critico_a_completo');
 
     // Despliegue seguro de la tabla de trabajadores (Desplegada por defecto)
@@ -263,7 +272,7 @@ export default function CapacitacionesAdminIndex({
         fd.append('titulo_hero', heroTitulo);
         fd.append('subtitulo_hero', heroSubtitulo);
         if (heroImagen) fd.append('imagen_hero', heroImagen);
-        router.post(route('capacitaciones.portal-config.update'), fd as unknown as Record<string, unknown>, {
+        router.post(route('capacitaciones.portal-config.update'), fd, {
             forceFormData: true,
             onFinish: () => setHeroGuardando(false),
             onSuccess: () => setHeroOpen(false),
@@ -342,13 +351,16 @@ export default function CapacitacionesAdminIndex({
         });
     };
 
-    const cambiarFiltroEstado = (nuevoEstado?: Record<string, unknown> | string) => {
+    const cambiarFiltroEstado = (nuevoEstado: PieSectorDataItem | string) => {
         let key = 'todos';
         if (typeof nuevoEstado === 'string') {
             key = nuevoEstado;
-        } else if (nuevoEstado?.key) {
-            key = nuevoEstado.key;
-        } else if (nuevoEstado?.payload?.key) {
+        } else if (
+            nuevoEstado.payload
+            && typeof nuevoEstado.payload === 'object'
+            && 'key' in nuevoEstado.payload
+            && typeof nuevoEstado.payload.key === 'string'
+        ) {
             key = nuevoEstado.payload.key;
         }
 

@@ -65,7 +65,7 @@ class InspeccionService5s
             $inspeccion = \App\Models\Flota\VehiculoInspeccion5s::where('placa', strtoupper(trim($item->placa)))
                 ->where('fecha', $fecha)
                 ->where('centro', $centro)
-                ->first(['id', 'colaborador_nombres', 'puntaje']);
+                ->first(['id', 'colaborador_nombres']);
 
             return [
                 'modulacion_id'          => $modulacion->id,

@@ -7,10 +7,34 @@ use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class VehiculoInspeccion5s extends Model
 {
     protected $table = 'vehiculo_inspecciones_5s';
+
+    private const CRITERIOS = [
+        'seiri' => [
+            'label' => 'Clasificar (Seiri)',
+            'descripcion' => '¿El vehículo contiene únicamente los elementos necesarios para la jornada?',
+        ],
+        'seiton' => [
+            'label' => 'Ordenar (Seiton)',
+            'descripcion' => '¿Cada elemento tiene un lugar definido y está en su lugar?',
+        ],
+        'seiso' => [
+            'label' => 'Limpiar (Seiso)',
+            'descripcion' => '¿El vehículo se encuentra limpio por dentro y por fuera?',
+        ],
+        'seiketsu' => [
+            'label' => 'Estandarizar (Seiketsu)',
+            'descripcion' => '¿Se mantienen los estándares de señalización, EPP y dotación requeridos?',
+        ],
+        'shitsuke' => [
+            'label' => 'Sostener (Shitsuke)',
+            'descripcion' => '¿El colaborador conoce y aplica los estándares de forma autónoma?',
+        ],
+    ];
 
     protected $fillable = [
         'modulacion_id',
@@ -21,22 +45,6 @@ class VehiculoInspeccion5s extends Model
         'colaborador_id',
         'colaborador_nombres',
         'colaborador_cedula',
-        // Seiri — Clasificar
-        'seiri_ok',
-        'seiri_observacion',
-        // Seiton — Ordenar
-        'seiton_ok',
-        'seiton_observacion',
-        // Seiso — Limpiar
-        'seiso_ok',
-        'seiso_observacion',
-        // Seiketsu — Estandarizar
-        'seiketsu_ok',
-        'seiketsu_observacion',
-        // Shitsuke — Sostener
-        'shitsuke_ok',
-        'shitsuke_observacion',
-        // General
         'observaciones_generales',
         'evidencias',
     ];
@@ -45,11 +53,6 @@ class VehiculoInspeccion5s extends Model
     {
         return [
             'fecha'         => 'date:Y-m-d',
-            'seiri_ok'      => 'boolean',
-            'seiton_ok'     => 'boolean',
-            'seiso_ok'      => 'boolean',
-            'seiketsu_ok'   => 'boolean',
-            'shitsuke_ok'   => 'boolean',
             'evidencias'    => 'array',
         ];
     }
@@ -71,6 +74,11 @@ class VehiculoInspeccion5s extends Model
         return $this->belongsTo(Colaborador::class);
     }
 
+    public function criterios(): HasMany
+    {
+        return $this->hasMany(VehiculoInspeccion5sCriterio::class, 'vehiculo_inspeccion_5s_id');
+    }
+
     // ── Helpers de negocio ────────────────────────────────────────────────────
 
     /**
@@ -78,13 +86,7 @@ class VehiculoInspeccion5s extends Model
      */
     public function puntaje(): int
     {
-        return collect([
-            $this->seiri_ok,
-            $this->seiton_ok,
-            $this->seiso_ok,
-            $this->seiketsu_ok,
-            $this->shitsuke_ok,
-        ])->filter()->count();
+        return $this->criterios->where('resultado', true)->count();
     }
 
     /**
@@ -98,41 +100,23 @@ class VehiculoInspeccion5s extends Model
     /**
      * Las cinco S como array listo para serializar.
      *
-     * @return array<string, array{ok: bool, observacion: string|null, label: string, descripcion: string}>
+     * @return array<string, array{ok: bool, accion_correctiva: string|null, responsable_nombre: string|null, label: string, descripcion: string}>
      */
     public function cincoS(): array
     {
-        return [
-            'seiri'    => [
-                'ok'          => $this->seiri_ok,
-                'observacion' => $this->seiri_observacion,
-                'label'       => 'Clasificar (Seiri)',
-                'descripcion' => '¿El vehículo contiene únicamente los elementos necesarios para la jornada?',
-            ],
-            'seiton'   => [
-                'ok'          => $this->seiton_ok,
-                'observacion' => $this->seiton_observacion,
-                'label'       => 'Ordenar (Seiton)',
-                'descripcion' => '¿Cada elemento tiene un lugar definido y está en su lugar?',
-            ],
-            'seiso'    => [
-                'ok'          => $this->seiso_ok,
-                'observacion' => $this->seiso_observacion,
-                'label'       => 'Limpiar (Seiso)',
-                'descripcion' => '¿El vehículo se encuentra limpio por dentro y por fuera?',
-            ],
-            'seiketsu' => [
-                'ok'          => $this->seiketsu_ok,
-                'observacion' => $this->seiketsu_observacion,
-                'label'       => 'Estandarizar (Seiketsu)',
-                'descripcion' => '¿Se mantienen los estándares de señalización, EPP y dotación requeridos?',
-            ],
-            'shitsuke' => [
-                'ok'          => $this->shitsuke_ok,
-                'observacion' => $this->shitsuke_observacion,
-                'label'       => 'Sostener (Shitsuke)',
-                'descripcion' => '¿El colaborador conoce y aplica los estándares de forma autónoma?',
-            ],
-        ];
+        $criterios = $this->criterios->keyBy('criterio');
+
+        return collect(self::CRITERIOS)
+            ->mapWithKeys(function (array $metadata, string $key) use ($criterios): array {
+                $criterio = $criterios->get($key);
+
+                return [$key => [
+                    'ok' => (bool) ($criterio?->resultado ?? true),
+                    'accion_correctiva' => $criterio?->accion_correctiva,
+                    'responsable_nombre' => $criterio?->responsable?->name,
+                    ...$metadata,
+                ]];
+            })
+            ->all();
     }
 }

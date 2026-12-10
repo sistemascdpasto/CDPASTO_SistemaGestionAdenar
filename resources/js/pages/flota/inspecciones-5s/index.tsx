@@ -34,6 +34,7 @@ interface VehiculoAsignado {
     inspeccion_completada: boolean;
     inspeccion_realizada_por: string | null;
     jornada_vencida: boolean;
+    puede_diligenciar: boolean;
 }
 
 interface Props {
@@ -181,7 +182,7 @@ function TarjetaVehiculo({ vehiculo }: { vehiculo: VehiculoAsignado }) {
                         </Link>
                     )}
 
-                    {estado === 'pendiente' && (
+                    {estado === 'pendiente' && vehiculo.puede_diligenciar && (
                         <Link
                             href={route('flota.inspecciones-5s.create', {
                                 modulacion_item_id: vehiculo.modulacion_item_id,
@@ -192,6 +193,12 @@ function TarjetaVehiculo({ vehiculo }: { vehiculo: VehiculoAsignado }) {
                             Diligenciar
                             <ChevronRight className="h-3.5 w-3.5" />
                         </Link>
+                    )}
+
+                    {estado === 'pendiente' && !vehiculo.puede_diligenciar && (
+                        <span className="inline-flex h-8 items-center rounded-lg border border-amber-200 px-3 text-xs font-medium text-amber-700 dark:border-amber-800 dark:text-amber-400">
+                            Solo el conductor diligencia
+                        </span>
                     )}
 
                     {estado === 'vencida' && (

@@ -22,7 +22,7 @@ import {
     RadialLinearScale,
     Tooltip,
     Legend,
-    type Chart,
+    type ChartData,
     type ChartOptions,
     type TooltipItem,
 } from 'chart.js';
@@ -100,7 +100,7 @@ function MapaVelocidad({ puntos, centro }: { puntos: Punto[]; centro: { lat: num
             document.head.appendChild(link);
         }
         Promise.all([import('leaflet'), import('react-leaflet')]).then(([L, RL]) => {
-            delete (L.Icon.Default.prototype as Record<string, unknown>)._getIconUrl;
+            Reflect.deleteProperty(L.Icon.Default.prototype, '_getIconUrl');
             L.Icon.Default.mergeOptions({
                 iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
                 shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
@@ -604,12 +604,12 @@ export default function IndicadoresIndex({
     };
 
     // ── Chart: top 10 placas ──────────────────────────────────────────────────
-    const chartPorPlaca = {
+    const chartPorPlaca: ChartData<'bar'> = {
         labels: porPlaca.map((e) => e.placa),
         datasets: [{
             label: 'Eventos',
             data: porPlaca.map((e) => e.total),
-            backgroundColor: (ctx: { chart: Chart<'line'> }) => {
+            backgroundColor: (ctx) => {
                 const { chart } = ctx;
                 const { ctx: c, chartArea } = chart;
                 if (!chartArea) return 'rgba(220,38,38,0.5)';

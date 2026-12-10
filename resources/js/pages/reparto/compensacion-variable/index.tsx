@@ -1113,9 +1113,9 @@ export default function CompensacionVariableIndex({
                     const wb = XLSX.read(bstr, { type: 'binary' });
                     const wsname = wb.SheetNames[0];
                     const ws = wb.Sheets[wsname];
-                    const parsedData: unknown[] = XLSX.utils.sheet_to_json(ws, { header: 1 });
+                    const parsedData = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
                     if (parsedData.length > 0) {
-                        const headers = ((parsedData as unknown[][])[0] || []).map((h: unknown) => String(h ?? '').trim());
+                        const headers = (parsedData[0] || []).map((h: unknown) => String(h ?? '').trim());
                         const rowCount = Math.max(0, parsedData.length - 1);
 
                         // Find the Identificador column index

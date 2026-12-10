@@ -20,6 +20,7 @@ import {
     RadialLinearScale,
     Tooltip,
     Legend,
+    type ChartData,
     type ChartOptions,
     type TooltipItem,
 } from 'chart.js';
@@ -41,7 +42,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Bar, Doughnut, Radar } from 'react-chartjs-2';
+import { Chart as MixedChart, Doughnut, Radar } from 'react-chartjs-2';
 
 ChartJS.register(
     BarController, BarElement,
@@ -452,7 +453,7 @@ export default function IndicadoresEntregaRangoIndex({
     };
 
     // ── Gráfica diaria ─────────────────────────────────────────────────────────
-    const diarioData: ChartOptions<'bar'>['data'] | unknown = {
+    const diarioData: ChartData<'bar' | 'line', number[], string> = {
         labels: por_dia.map(p => p.fecha),
         datasets: [
             {
@@ -476,7 +477,7 @@ export default function IndicadoresEntregaRangoIndex({
         ],
     };
 
-    const diarioOpts: ChartOptions<'bar'> = {
+    const diarioOpts: ChartOptions<'bar' | 'line'> = {
         responsive: true, maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
@@ -779,7 +780,7 @@ export default function IndicadoresEntregaRangoIndex({
                                 </div>
                                 <p className="text-[10px] text-muted-foreground mb-3">Línea: promedio · Columnas: jornadas · Tooltip: placas y personas</p>
                                 {por_dia.length > 0
-                                    ? <div style={{ height: 260 }}><Bar data={diarioData} options={diarioOpts} /></div>
+                                    ? <div style={{ height: 260 }}><MixedChart<'bar' | 'line'> type="bar" data={diarioData} options={diarioOpts} /></div>
                                     : <div className="h-40 flex items-center justify-center text-muted-foreground text-sm">Sin datos</div>
                                 }
                             </div>

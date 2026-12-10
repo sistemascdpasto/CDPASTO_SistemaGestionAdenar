@@ -38,7 +38,7 @@ interface EstadoColaborador {
 
 type EstadosPorColaborador = Record<string, EstadoColaborador | undefined>;
 
-interface PageProps {
+interface PageProps extends Record<string, unknown> {
     fecha_actual: string;
     colaboradores: ColaboradorResponsable[];
     estados_por_colaborador: EstadosPorColaborador;

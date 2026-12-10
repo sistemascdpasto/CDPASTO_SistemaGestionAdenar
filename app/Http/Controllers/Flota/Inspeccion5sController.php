@@ -12,8 +12,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -59,6 +62,7 @@ class Inspeccion5sController extends Controller
     public function create(Request $request, InspeccionService5s $servicio): Response|RedirectResponse
     {
         $colaborador = $this->colaboradorObligatorio($request);
+        $this->autorizarDiligenciamiento($colaborador);
         $fecha       = $this->fechaValida($request->input('fecha'));
 
         // Solo se puede diligenciar el día correspondiente
@@ -70,9 +74,71 @@ class Inspeccion5sController extends Controller
                 $servicio,
                 $colaborador,
                 (int) $request->input('modulacion_item_id'),
-                $fecha
+                $fecha,
+                (string) $request->user()->name
             ),
         };
+    }
+
+    // ── Editar inspección ─────────────────────────────────────────────────────
+
+    public function edit(Request $request, InspeccionService5s $servicio, int $id): Response
+    {
+        $inspeccion = VehiculoInspeccion5s::with([
+            'criterios.responsable',
+            'modulacionItem',
+        ])->findOrFail($id);
+
+        $this->autorizarEdicion($request, $servicio, $inspeccion);
+
+        $criterios = $inspeccion->criterios->keyBy('criterio')
+            ->map(fn ($criterio) => [
+                'resultado' => (bool) $criterio->resultado,
+                'accion_correctiva' => $criterio->accion_correctiva ?? '',
+            ])
+            ->all();
+
+        return Inertia::render('flota/inspecciones-5s/create', [
+            'inspeccion_id' => $inspeccion->id,
+            'modulacion_id' => $inspeccion->modulacion_id,
+            'modulacion_item_id' => $inspeccion->modulacion_item_id,
+            'placa' => $inspeccion->placa,
+            'placa_adicional' => $inspeccion->modulacionItem?->placa_adicional,
+            'centro' => $inspeccion->centro,
+            'fecha' => $inspeccion->fecha->format('Y-m-d'),
+            'tripulantes' => $inspeccion->modulacionItem
+                ? $servicio->tripulantesDelItem($inspeccion->modulacionItem)
+                : [],
+            'criterios' => $criterios,
+            'observaciones_generales' => $inspeccion->observaciones_generales ?? '',
+            'responsable_nombre' => (string) $request->user()->name,
+        ]);
+    }
+
+    // ── Actualizar inspección ─────────────────────────────────────────────────
+
+    public function update(Request $request, InspeccionService5s $servicio, int $id): RedirectResponse
+    {
+        $inspeccion = VehiculoInspeccion5s::with('criterios')->findOrFail($id);
+        $this->autorizarEdicion($request, $servicio, $inspeccion);
+        $validated = $request->validate($this->reglas($request, true), $this->mensajes());
+
+        $evidencias = $request->hasFile('evidencias')
+            ? $this->guardarEvidencias($request, $inspeccion->placa)
+            : $inspeccion->evidencias;
+
+        DB::transaction(function () use ($inspeccion, $validated, $evidencias): void {
+            $inspeccion->update([
+                'observaciones_generales' => $validated['observaciones_generales'] ?? null,
+                'evidencias' => $evidencias,
+            ]);
+
+            $this->guardarCriterios($inspeccion, $validated['criterios']);
+        });
+
+        return redirect()
+            ->route('flota.inspecciones-5s.show', $inspeccion->id)
+            ->with('success', "Inspección 5S del vehículo {$inspeccion->placa} actualizada exitosamente.");
     }
 
     // ── Guardar inspección ────────────────────────────────────────────────────
@@ -80,7 +146,8 @@ class Inspeccion5sController extends Controller
     public function store(Request $request, InspeccionService5s $servicio): RedirectResponse
     {
         $colaborador = $this->colaboradorObligatorio($request);
-        $validated   = $request->validate($this->reglas(), $this->mensajes());
+        $this->autorizarDiligenciamiento($colaborador);
+        $validated = $request->validate($this->reglas($request), $this->mensajes());
 
         // Regla de fecha en el backend (no confiar solo en el frontend)
         throw_unless(
@@ -105,26 +172,36 @@ class Inspeccion5sController extends Controller
 
         $this->evitarDuplicado($placa, $validated['fecha'], $centro);
 
-        $inspeccion = VehiculoInspeccion5s::create(
-            collect($validated)
-                ->only([
-                    'modulacion_item_id',
-                    'fecha',
-                    'observaciones_generales',
-                    ...$this->camposPilares(),
-                ])
-                ->merge([
-                    // Se toma del item para que no pueda llegar una modulación ajena
-                    'modulacion_id'       => $item->modulacion_id,
-                    'placa'               => $placa,
-                    'centro'              => $centro,
-                    'colaborador_id'      => $colaborador->id,
-                    'colaborador_nombres' => $this->nombreCompleto($colaborador),
-                    'colaborador_cedula'  => $colaborador->cedula,
-                    'evidencias'          => $this->guardarEvidencias($request, $placa),
-                ])
-                ->all()
-        );
+        $evidencias = $this->guardarEvidencias($request, $placa);
+
+        $inspeccion = DB::transaction(function () use (
+            $validated,
+            $item,
+            $placa,
+            $centro,
+            $colaborador,
+            $evidencias
+        ): VehiculoInspeccion5s {
+            $inspeccion = VehiculoInspeccion5s::create(
+                collect($validated)
+                    ->only(['modulacion_item_id', 'fecha', 'observaciones_generales'])
+                    ->merge([
+                        // Se toma del item para que no pueda llegar una modulación ajena
+                        'modulacion_id' => $item->modulacion_id,
+                        'placa' => $placa,
+                        'centro' => $centro,
+                        'colaborador_id' => $colaborador->id,
+                        'colaborador_nombres' => $this->nombreCompleto($colaborador),
+                        'colaborador_cedula' => $colaborador->cedula,
+                        'evidencias' => $evidencias,
+                    ])
+                    ->all()
+            );
+
+            $this->guardarCriterios($inspeccion, $validated['criterios']);
+
+            return $inspeccion;
+        });
 
         return redirect()
             ->route('flota.inspecciones-5s.show', $inspeccion->id)
@@ -135,7 +212,11 @@ class Inspeccion5sController extends Controller
 
     public function show(Request $request, InspeccionService5s $servicio, int $id): Response
     {
-        $inspeccion = VehiculoInspeccion5s::with(['modulacionItem.modulacion', 'colaborador'])
+        $inspeccion = VehiculoInspeccion5s::with([
+            'modulacionItem.modulacion',
+            'colaborador',
+            'criterios.responsable',
+        ])
             ->findOrFail($id);
 
         abort_unless(
@@ -166,6 +247,7 @@ class Inspeccion5sController extends Controller
                 ),
                 'created_at'              => $inspeccion->created_at?->format('Y-m-d H:i'),
             ],
+            'puede_editar' => $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
         ]);
     }
 
@@ -185,6 +267,7 @@ class Inspeccion5sController extends Controller
         $centro     = $request->input('centro', '');
 
         $inspecciones = VehiculoInspeccion5s::query()
+            ->with('criterios')
             ->whereDate('fecha', '>=', $fechaDesde)
             ->whereDate('fecha', '<=', $fechaHasta)
             ->when($placa !== '', fn ($q) => $q->where('placa', 'like', "%{$placa}%"))
@@ -222,6 +305,49 @@ class Inspeccion5sController extends Controller
             $this->colaboradorDelUsuario($request),
             fn (?Colaborador $c) => abort_unless((bool) $c, 403, 'Tu usuario no tiene un colaborador asociado.')
         );
+    }
+
+    private function autorizarDiligenciamiento(Colaborador $colaborador): void
+    {
+        abort_unless(
+            $this->esConductor($colaborador),
+            403,
+            'Solo el colaborador con cargo de conductor puede diligenciar la inspección 5S.'
+        );
+    }
+
+    private function esConductor(Colaborador $colaborador): bool
+    {
+        return str_contains(mb_strtoupper(trim((string) $colaborador->cargo), 'UTF-8'), 'CONDUCTOR');
+    }
+
+    private function autorizarEdicion(
+        Request $request,
+        InspeccionService5s $servicio,
+        VehiculoInspeccion5s $inspeccion
+    ): void {
+        abort_unless(
+            $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
+            403,
+            'Solo el conductor asignado durante la jornada o Flota/Administrador pueden editar esta inspección.'
+        );
+    }
+
+    private function usuarioPuedeEditar(
+        Request $request,
+        InspeccionService5s $servicio,
+        VehiculoInspeccion5s $inspeccion
+    ): bool {
+        if ($this->esGestion($request)) {
+            return true;
+        }
+
+        $colaborador = $this->colaboradorDelUsuario($request);
+
+        return $colaborador
+            && $this->esConductor($colaborador)
+            && $inspeccion->fecha->format('Y-m-d') === $this->hoy()
+            && $this->participaEnInspeccion($request, $servicio, $inspeccion);
     }
 
     private function esGestion(Request $request): bool
@@ -272,6 +398,7 @@ class Inspeccion5sController extends Controller
             ->map(fn (array $v) => [
                 ...$v,
                 'jornada_vencida' => ! $v['inspeccion_completada'] && $v['fecha'] < $hoy,
+                'puede_diligenciar' => $this->esConductor($colaborador),
             ])
             ->values();
     }
@@ -280,7 +407,8 @@ class Inspeccion5sController extends Controller
         InspeccionService5s $servicio,
         Colaborador $colaborador,
         int $itemId,
-        string $fecha
+        string $fecha,
+        string $responsableNombre
     ): Response|RedirectResponse {
         $this->autorizarAsignacion($servicio, $colaborador, $itemId, $fecha);
 
@@ -300,6 +428,7 @@ class Inspeccion5sController extends Controller
                 ]),
                 'modulacion_item_id' => $itemId,
                 'fecha'              => $fecha,
+                'responsable_nombre' => $responsableNombre,
             ]),
         };
     }
@@ -325,38 +454,66 @@ class Inspeccion5sController extends Controller
 
     // ── Helpers privados: validación ──────────────────────────────────────────
 
-    private function camposPilares(): array
+    private function guardarCriterios(VehiculoInspeccion5s $inspeccion, array $criterios): void
     {
-        return collect(self::PILARES)
-            ->flatMap(fn (string $s) => ["{$s}_ok", "{$s}_observacion"])
-            ->all();
+        foreach (self::PILARES as $pilar) {
+            $resultado = (bool) $criterios[$pilar]['resultado'];
+
+            $inspeccion->criterios()->updateOrCreate(
+                ['criterio' => $pilar],
+                [
+                    'resultado' => $resultado,
+                    'accion_correctiva' => $resultado
+                        ? null
+                        : trim((string) $criterios[$pilar]['accion_correctiva']),
+                    'responsable_id' => Auth::id(),
+                ]
+            );
+        }
     }
 
-    private function reglas(): array
+    private function reglas(Request $request, bool $edicion = false): array
     {
-        return [
-            'modulacion_id'           => ['required', 'integer', 'exists:modulaciones,id'],
-            'modulacion_item_id'      => ['required', 'integer', 'exists:modulacion_items,id'],
-            'fecha'                   => ['required', 'date_format:Y-m-d'],
-            ...collect(self::PILARES)->flatMap(fn (string $s) => [
-                "{$s}_ok"          => ['required', 'boolean'],
-                "{$s}_observacion" => ['nullable', 'string', 'max:500'],
-            ]),
+        $reglas = [
+            'criterios' => ['required', 'array:'.implode(',', self::PILARES)],
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
             'evidencias'              => ['nullable', 'array', 'max:5'],
             'evidencias.*'            => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];
+
+        if (! $edicion) {
+            $reglas += [
+                'modulacion_id' => ['required', 'integer', 'exists:modulaciones,id'],
+                'modulacion_item_id' => ['required', 'integer', 'exists:modulacion_items,id'],
+                'fecha' => ['required', 'date_format:Y-m-d'],
+            ];
+        }
+
+        foreach (self::PILARES as $pilar) {
+            $reglas["criterios.{$pilar}"] = ['required', 'array:resultado,accion_correctiva'];
+            $reglas["criterios.{$pilar}.resultado"] = ['required', 'boolean'];
+            $reglas["criterios.{$pilar}.accion_correctiva"] = [
+                'nullable',
+                'string',
+                'max:2000',
+                Rule::requiredIf(fn () => ! $request->boolean("criterios.{$pilar}.resultado")),
+            ];
+        }
+
+        return $reglas;
     }
 
     private function mensajes(): array
     {
-        return [
-            'seiri_ok.required'    => 'Debe responder si el vehículo tiene solo los elementos necesarios.',
-            'seiton_ok.required'   => 'Debe responder si cada elemento está en su lugar.',
-            'seiso_ok.required'    => 'Debe responder si el vehículo está limpio.',
-            'seiketsu_ok.required' => 'Debe responder si se mantienen los estándares.',
-            'shitsuke_ok.required' => 'Debe responder si el colaborador aplica los estándares.',
-        ];
+        $mensajes = [];
+
+        foreach (self::PILARES as $pilar) {
+            $mensajes["criterios.{$pilar}.resultado.required"] = 'Debe indicar Sí o No para cada criterio.';
+            $mensajes["criterios.{$pilar}.accion_correctiva.required"] =
+                'La acción correctiva es obligatoria cuando el resultado es No.';
+        }
+
+        return $mensajes;
     }
 
     // ── Helpers privados: utilidades ──────────────────────────────────────────
@@ -374,6 +531,6 @@ class Inspeccion5sController extends Controller
     // Retorna la fecha si tiene formato Y-m-d; en caso contrario, hoy en Colombia
     private function fechaValida(?string $fecha): string
     {
-        return Str::match('/^\d{4}-\d{2}-\d{2}$/', (string) $fecha) ?: $this->hoy();
+        return ($fecha && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) ? $fecha : $this->hoy();
     }
 }
