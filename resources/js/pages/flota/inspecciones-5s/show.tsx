@@ -11,17 +11,22 @@ import { useState } from 'react';
 interface CincoSItem {
     ok: boolean;
     accion_correctiva: string | null;
-    responsable_nombre: string | null;
-    label: string;
+    etapa: string;
     descripcion: string;
 }
 
 interface CincoS {
-    seiri: CincoSItem;
-    seiton: CincoSItem;
-    seiso: CincoSItem;
-    seiketsu: CincoSItem;
-    shitsuke: CincoSItem;
+    s1_c1: CincoSItem;
+    s1_c2: CincoSItem;
+    s2_c1: CincoSItem;
+    s2_c2: CincoSItem;
+    s3_c1: CincoSItem;
+    s3_c2: CincoSItem;
+    s3_c3: CincoSItem;
+    s4_c1: CincoSItem;
+    s4_c2: CincoSItem;
+    s5_c1: CincoSItem;
+    s5_c2: CincoSItem;
 }
 
 interface Tripulante {
@@ -37,6 +42,7 @@ interface InspeccionDetalle {
     centro: string;
     colaborador_nombres: string;
     colaborador_cedula: string | null;
+    responsable_nombre: string;
     cinco_s: CincoS;
     puntaje: number;
     porcentaje: number;
@@ -66,20 +72,20 @@ function formatFecha(fecha: string): string {
 }
 
 function PuntajeColor(puntaje: number): string {
-    if (puntaje >= 5) return 'text-green-600 dark:text-green-400';
-    if (puntaje >= 3) return 'text-amber-600 dark:text-amber-400';
+    if (puntaje >= 10) return 'text-green-600 dark:text-green-400';
+    if (puntaje >= 7) return 'text-amber-600 dark:text-amber-400';
     return 'text-red-600 dark:text-red-400';
 }
 
 function BgPuntaje(puntaje: number): string {
-    if (puntaje >= 5) return 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20';
-    if (puntaje >= 3) return 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20';
+    if (puntaje >= 10) return 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20';
+    if (puntaje >= 7) return 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20';
     return 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20';
 }
 
 function DotColor(puntaje: number): string {
-    if (puntaje >= 5) return 'bg-green-500';
-    if (puntaje >= 3) return 'bg-amber-500';
+    if (puntaje >= 10) return 'bg-green-500';
+    if (puntaje >= 7) return 'bg-amber-500';
     return 'bg-red-500';
 }
 
@@ -89,7 +95,7 @@ function FilaS({ item, numero }: { item: CincoSItem; numero: number }) {
     return (
         <TableRow>
             <TableCell className="text-center tabular-nums">{numero}</TableCell>
-            <TableCell className="font-semibold">{item.label}</TableCell>
+            <TableCell className="font-semibold">{item.etapa}</TableCell>
             <TableCell className="text-muted-foreground min-w-72 text-sm">{item.descripcion}</TableCell>
             <TableCell>
                 <span
@@ -104,7 +110,6 @@ function FilaS({ item, numero }: { item: CincoSItem; numero: number }) {
                 </span>
             </TableCell>
             <TableCell className="min-w-60 text-sm whitespace-pre-wrap">{!item.ok ? item.accion_correctiva || '—' : 'No requiere acción'}</TableCell>
-            <TableCell className="min-w-40 text-sm">{item.responsable_nombre || '—'}</TableCell>
         </TableRow>
     );
 }
@@ -124,7 +129,7 @@ function Lightbox({ src, onClose }: { src: string; onClose: () => void }) {
 export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
-    const cincoSKeys = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'] as const;
+    const cincoSKeys = ['s1_c1', 's1_c2', 's2_c1', 's2_c2', 's3_c1', 's3_c2', 's3_c3', 's4_c1', 's4_c2', 's5_c1', 's5_c2'] as const;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -174,10 +179,10 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
 
                         {/* Puntaje */}
                         <div className="text-right">
-                            <p className={`text-3xl font-bold ${PuntajeColor(inspeccion.puntaje)}`}>{inspeccion.puntaje}/5</p>
+                            <p className={`text-3xl font-bold ${PuntajeColor(inspeccion.puntaje)}`}>{inspeccion.puntaje}/11</p>
                             <p className="text-muted-foreground text-sm font-medium">{inspeccion.porcentaje}% de cumplimiento</p>
                             <div className="mt-1.5 flex justify-end gap-1.5">
-                                {[1, 2, 3, 4, 5].map((n) => (
+                                {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
                                     <div
                                         key={n}
                                         className={`h-2.5 w-2.5 rounded-full ${n <= inspeccion.puntaje ? DotColor(inspeccion.puntaje) : 'bg-muted'}`}
@@ -196,7 +201,7 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                 <p className="text-foreground text-sm font-semibold">Criterios 5S</p>
                             </div>
                             <div className="overflow-x-auto">
-                                <Table className="min-w-[960px]">
+                                <Table className="min-w-[900px]">
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead className="w-14 text-center">N.º</TableHead>
@@ -204,7 +209,6 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                             <TableHead>Criterio de inspección</TableHead>
                                             <TableHead className="w-32">Resultado</TableHead>
                                             <TableHead className="min-w-60">Acción correctiva</TableHead>
-                                            <TableHead className="min-w-40">Responsable</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -262,7 +266,7 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                 </p>
                             </div>
                             <div className="px-5 py-4">
-                                <p className="text-foreground text-sm font-medium">{inspeccion.colaborador_nombres}</p>
+                                <p className="text-foreground text-sm font-medium">{inspeccion.responsable_nombre}</p>
                                 {inspeccion.colaborador_cedula && (
                                     <p className="text-muted-foreground mt-0.5 font-mono text-xs">CC {inspeccion.colaborador_cedula}</p>
                                 )}

@@ -18,7 +18,15 @@ class Inspeccion5sCriteriosTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const CRITERIOS = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'];
+    private const CRITERIOS = [
+        's1_c1', 's1_c2',
+        's2_c1', 's2_c2',
+        's3_c1', 's3_c2', 's3_c3',
+        's4_c1', 's4_c2',
+        's5_c1', 's5_c2',
+    ];
+
+    private const CRITERIOS_LEGACY = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'];
 
     public function test_store_requires_corrective_action_for_no_and_sets_authenticated_responsible(): void
     {
@@ -26,7 +34,7 @@ class Inspeccion5sCriteriosTest extends TestCase
         [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
 
         $criterios = $this->criteriosFormulario();
-        $criterios['seiri'] = ['resultado' => false, 'accion_correctiva' => ''];
+        $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => ''];
 
         $this->actingAs($user)
             ->from(route('flota.inspecciones-5s.index'))
@@ -37,9 +45,9 @@ class Inspeccion5sCriteriosTest extends TestCase
                 'criterios' => $criterios,
             ])
             ->assertRedirect(route('flota.inspecciones-5s.index'))
-            ->assertSessionHasErrors('criterios.seiri.accion_correctiva');
+            ->assertSessionHasErrors('criterios.s1_c1.accion_correctiva');
 
-        $criterios['seiri']['accion_correctiva'] = 'Ajustar los elementos sueltos';
+        $criterios['s1_c1']['accion_correctiva'] = 'Ajustar los elementos sueltos';
 
         $this->actingAs($user)
             ->post(route('flota.inspecciones-5s.store'), [
@@ -51,10 +59,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertRedirect();
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
-        $this->assertSame(5, $inspeccion->criterios()->count());
+        $this->assertSame(11, $inspeccion->criterios()->count());
         $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
             'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 'seiri',
+            'criterio' => 's1_c1',
             'resultado' => false,
             'accion_correctiva' => 'Ajustar los elementos sueltos',
             'responsable_id' => $user->id,
@@ -70,10 +78,13 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
-            ->assertOk();
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('catalogo_criterios.0.descripcion', 'La cabina está libre de objetos innecesarios o ajenos a la operación.')
+                ->where('catalogo_criterios.10.descripcion', 'El conductor reporta oportunamente daños, faltantes o condiciones fuera del estándar.'));
 
         $criterios = $this->criteriosFormulario();
-        $criterios['seiri'] = ['resultado' => false, 'accion_correctiva' => 'Conservar esta acción'];
+        $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => 'Conservar esta acción'];
 
         $this->actingAs($user)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -84,7 +95,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
             'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 'seiri',
+            'criterio' => 's1_c1',
             'resultado' => false,
             'accion_correctiva' => 'Conservar esta acción',
             'responsable_id' => $user->id,
@@ -112,7 +123,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             'colaborador_nombres' => $driver->name,
         ]);
         $inspeccion->criterios()->create([
-            'criterio' => 'seiri',
+            'criterio' => 's1_c1',
             'resultado' => false,
             'accion_correctiva' => 'Asegurar la carga',
             'responsable_id' => $driver->id,
@@ -122,8 +133,9 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('inspeccion.cinco_s.seiri.accion_correctiva', 'Asegurar la carga')
-                ->where('inspeccion.cinco_s.seiri.responsable_nombre', $driver->name)
+                ->where('inspeccion.cinco_s.s1_c1.accion_correctiva', 'Asegurar la carga')
+                ->where('inspeccion.responsable_nombre', $driver->name)
+                ->has('inspeccion.cinco_s', 11)
             );
     }
 
@@ -133,14 +145,14 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion->criterios()->delete();
 
         Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
-            foreach (self::CRITERIOS as $criterio) {
+            foreach (self::CRITERIOS_LEGACY as $criterio) {
                 $table->boolean("{$criterio}_ok")->default(true);
                 $table->string("{$criterio}_observacion", 500)->nullable();
             }
         });
 
         $valoresLegacy = [];
-        foreach (self::CRITERIOS as $criterio) {
+        foreach (self::CRITERIOS_LEGACY as $criterio) {
             $valoresLegacy["{$criterio}_ok"] = $criterio !== 'seiri';
             $valoresLegacy["{$criterio}_observacion"] = $criterio === 'seiri'
                 ? 'Acción migrada'
@@ -150,14 +162,27 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $migration = require database_path('migrations/2026_12_10_100000_create_vehiculo_inspeccion_5s_criterios_table.php');
         $migration->up();
+        $criteriosMigration = require database_path('migrations/2026_12_10_120000_expand_vehiculo_inspeccion_5s_criteria.php');
+        $criteriosMigration->up();
 
-        $this->assertSame(5, $inspeccion->criterios()->count());
+        $this->assertSame(11, $inspeccion->criterios()->count());
         $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
             'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 'seiri',
+            'criterio' => 's1_c1',
             'resultado' => false,
             'accion_correctiva' => 'Acción migrada',
             'responsable_id' => $user->id,
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+            'criterio' => 's1_c2',
+            'resultado' => false,
+            'accion_correctiva' => 'Acción migrada',
+            'responsable_id' => $user->id,
+        ]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+            'criterio' => 'seiri',
         ]);
         $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'seiri_ok'));
     }
@@ -212,7 +237,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             'colaborador_nombres' => $user->name,
         ]);
         $inspeccion->criterios()->create([
-            'criterio' => 'seiri',
+            'criterio' => self::CRITERIOS[0],
             'resultado' => false,
             'accion_correctiva' => 'Conservar esta acción',
             'responsable_id' => $user->id,

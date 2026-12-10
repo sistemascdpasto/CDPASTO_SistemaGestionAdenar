@@ -13,26 +13,50 @@ class VehiculoInspeccion5s extends Model
 {
     protected $table = 'vehiculo_inspecciones_5s';
 
-    private const CRITERIOS = [
-        'seiri' => [
-            'label' => 'Clasificar (Seiri)',
-            'descripcion' => '¿El vehículo contiene únicamente los elementos necesarios para la jornada?',
+    public const CRITERIOS = [
+        's1_c1' => [
+            'etapa' => 'S1 – CLASIFICAR',
+            'descripcion' => 'La cabina está libre de objetos innecesarios o ajenos a la operación.',
         ],
-        'seiton' => [
-            'label' => 'Ordenar (Seiton)',
-            'descripcion' => '¿Cada elemento tiene un lugar definido y está en su lugar?',
+        's1_c2' => [
+            'etapa' => 'S1 – CLASIFICAR',
+            'descripcion' => 'Se retiraron residuos, elementos dañados o materiales que no se utilizan.',
         ],
-        'seiso' => [
-            'label' => 'Limpiar (Seiso)',
-            'descripcion' => '¿El vehículo se encuentra limpio por dentro y por fuera?',
+        's2_c1' => [
+            'etapa' => 'S2 – ORDENAR',
+            'descripcion' => 'Herramientas, equipos y accesorios están organizados y asegurados.',
         ],
-        'seiketsu' => [
-            'label' => 'Estandarizar (Seiketsu)',
-            'descripcion' => '¿Se mantienen los estándares de señalización, EPP y dotación requeridos?',
+        's2_c2' => [
+            'etapa' => 'S2 – ORDENAR',
+            'descripcion' => 'Documentos y elementos de uso frecuente están ubicados en un lugar definido.',
         ],
-        'shitsuke' => [
-            'label' => 'Sostener (Shitsuke)',
-            'descripcion' => '¿El colaborador conoce y aplica los estándares de forma autónoma?',
+        's3_c1' => [
+            'etapa' => 'S3 – LIMPIAR',
+            'descripcion' => 'La cabina, tablero, asientos y superficies interiores están limpios.',
+        ],
+        's3_c2' => [
+            'etapa' => 'S3 – LIMPIAR',
+            'descripcion' => 'El exterior del vehículo y los espejos se encuentran limpios.',
+        ],
+        's3_c3' => [
+            'etapa' => 'S3 – LIMPIAR',
+            'descripcion' => 'La zona de carga está limpia y libre de residuos.',
+        ],
+        's4_c1' => [
+            'etapa' => 'S4 – ESTANDARIZAR',
+            'descripcion' => 'Los elementos de seguridad y emergencia están organizados y accesibles.',
+        ],
+        's4_c2' => [
+            'etapa' => 'S4 – ESTANDARIZAR',
+            'descripcion' => 'Se mantienen las condiciones de orden y limpieza establecidas.',
+        ],
+        's5_c1' => [
+            'etapa' => 'S5 – DISCIPLINA',
+            'descripcion' => 'El conductor realiza y mantiene hábitos de orden y limpieza diariamente.',
+        ],
+        's5_c2' => [
+            'etapa' => 'S5 – DISCIPLINA',
+            'descripcion' => 'El conductor reporta oportunamente daños, faltantes o condiciones fuera del estándar.',
         ],
     ];
 
@@ -82,11 +106,16 @@ class VehiculoInspeccion5s extends Model
     // ── Helpers de negocio ────────────────────────────────────────────────────
 
     /**
-     * Puntaje 5S: número de ítems marcados OK (0–5).
+     * Puntaje 5S: número de ítems marcados Sí (0–11).
      */
     public function puntaje(): int
     {
-        return $this->criterios->where('resultado', true)->count();
+        $criterios = $this->criterios->keyBy('criterio');
+
+        return collect(self::CRITERIOS)
+            ->keys()
+            ->filter(fn (string $key) => (bool) ($criterios->get($key)?->resultado ?? true))
+            ->count();
     }
 
     /**
@@ -94,14 +123,22 @@ class VehiculoInspeccion5s extends Model
      */
     public function porcentaje(): int
     {
-        return intval(round(($this->puntaje() / 5) * 100));
+        return intval(round(($this->puntaje() / count(self::CRITERIOS)) * 100));
     }
 
-    /**
-     * Las cinco S como array listo para serializar.
-     *
-     * @return array<string, array{ok: bool, accion_correctiva: string|null, responsable_nombre: string|null, label: string, descripcion: string}>
-     */
+    public static function criterioKeys(): array
+    {
+        return array_keys(self::CRITERIOS);
+    }
+
+    public static function catalogoCriterios(): array
+    {
+        return collect(self::CRITERIOS)
+            ->map(fn (array $metadata, string $key) => ['key' => $key, ...$metadata])
+            ->values()
+            ->all();
+    }
+
     public function cincoS(): array
     {
         $criterios = $this->criterios->keyBy('criterio');
@@ -113,7 +150,6 @@ class VehiculoInspeccion5s extends Model
                 return [$key => [
                     'ok' => (bool) ($criterio?->resultado ?? true),
                     'accion_correctiva' => $criterio?->accion_correctiva,
-                    'responsable_nombre' => $criterio?->responsable?->name,
                     ...$metadata,
                 ]];
             })

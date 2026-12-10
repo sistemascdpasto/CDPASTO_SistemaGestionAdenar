@@ -16,12 +16,29 @@ interface Tripulante {
     cargo: string;
 }
 
-type CriterioKey = 'seiri' | 'seiton' | 'seiso' | 'seiketsu' | 'shitsuke';
+type CriterioKey =
+    | 's1_c1'
+    | 's1_c2'
+    | 's2_c1'
+    | 's2_c2'
+    | 's3_c1'
+    | 's3_c2'
+    | 's3_c3'
+    | 's4_c1'
+    | 's4_c2'
+    | 's5_c1'
+    | 's5_c2';
 
 type CriterioData = {
     resultado: boolean;
     accion_correctiva: string;
 };
+
+interface CriterioDefinicion {
+    key: CriterioKey;
+    etapa: string;
+    descripcion: string;
+}
 
 interface Props {
     inspeccion_id?: number;
@@ -32,7 +49,8 @@ interface Props {
     centro: string;
     fecha: string;
     tripulantes: Tripulante[];
-    criterios?: Record<CriterioKey, CriterioData>;
+    criterios?: Partial<Record<CriterioKey, CriterioData>>;
+    catalogo_criterios: CriterioDefinicion[];
     observaciones_generales?: string;
     responsable_nombre: string;
 }
@@ -55,38 +73,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Diligenciar', href: '#' },
 ];
 
-const CINCO_S: {
-    key: CriterioKey;
-    label: string;
-    descripcion: string;
-}[] = [
-    {
-        key: 'seiri',
-        label: 'Clasificar (Seiri)',
-        descripcion: '¿El vehículo contiene únicamente los elementos necesarios para la jornada?',
-    },
-    {
-        key: 'seiton',
-        label: 'Ordenar (Seiton)',
-        descripcion: '¿Cada elemento tiene un lugar definido y está en su lugar?',
-    },
-    {
-        key: 'seiso',
-        label: 'Limpiar (Seiso)',
-        descripcion: '¿El vehículo se encuentra limpio por dentro y por fuera?',
-    },
-    {
-        key: 'seiketsu',
-        label: 'Estandarizar (Seiketsu)',
-        descripcion: '¿Se mantienen los estándares de señalización, EPP y dotación requeridos?',
-    },
-    {
-        key: 'shitsuke',
-        label: 'Sostener (Shitsuke)',
-        descripcion: '¿El colaborador conoce y aplica los estándares de forma autónoma?',
-    },
-];
-
 function formatFecha(fecha: string): string {
     const [y, m, d] = fecha.split('-');
     return `${d}/${m}/${y}`;
@@ -98,15 +84,13 @@ function Item5S({
     numero,
     s,
     criterio,
-    responsableNombre,
     errorAccion,
     onChangeResultado,
     onChangeAccion,
 }: {
     numero: number;
-    s: (typeof CINCO_S)[0];
+    s: CriterioDefinicion;
     criterio: CriterioData;
-    responsableNombre: string;
     errorAccion?: string;
     onChangeResultado: (resultado: boolean) => void;
     onChangeAccion: (accion: string) => void;
@@ -114,7 +98,7 @@ function Item5S({
     return (
         <TableRow>
             <TableCell className="text-center tabular-nums">{numero}</TableCell>
-            <TableCell className="font-semibold">{s.label}</TableCell>
+            <TableCell className="font-semibold">{s.etapa}</TableCell>
             <TableCell className="text-muted-foreground min-w-72 text-sm">{s.descripcion}</TableCell>
             <TableCell>
                 <div className="flex shrink-0 gap-1.5">
@@ -162,7 +146,6 @@ function Item5S({
                 )}
                 {errorAccion && <p className="mt-1 text-[11px] text-red-500">{errorAccion}</p>}
             </TableCell>
-            <TableCell className="min-w-40 text-sm">{responsableNombre}</TableCell>
         </TableRow>
     );
 }
@@ -179,6 +162,7 @@ export default function Inspeccion5sCreate({
     fecha,
     tripulantes,
     criterios,
+    catalogo_criterios,
     observaciones_generales,
     responsable_nombre,
 }: Props) {
@@ -190,11 +174,17 @@ export default function Inspeccion5sCreate({
         modulacion_item_id,
         fecha,
         criterios: {
-            seiri: criterios?.seiri ?? { resultado: true, accion_correctiva: '' },
-            seiton: criterios?.seiton ?? { resultado: true, accion_correctiva: '' },
-            seiso: criterios?.seiso ?? { resultado: true, accion_correctiva: '' },
-            seiketsu: criterios?.seiketsu ?? { resultado: true, accion_correctiva: '' },
-            shitsuke: criterios?.shitsuke ?? { resultado: true, accion_correctiva: '' },
+            s1_c1: criterios?.s1_c1 ?? { resultado: true, accion_correctiva: '' },
+            s1_c2: criterios?.s1_c2 ?? { resultado: true, accion_correctiva: '' },
+            s2_c1: criterios?.s2_c1 ?? { resultado: true, accion_correctiva: '' },
+            s2_c2: criterios?.s2_c2 ?? { resultado: true, accion_correctiva: '' },
+            s3_c1: criterios?.s3_c1 ?? { resultado: true, accion_correctiva: '' },
+            s3_c2: criterios?.s3_c2 ?? { resultado: true, accion_correctiva: '' },
+            s3_c3: criterios?.s3_c3 ?? { resultado: true, accion_correctiva: '' },
+            s4_c1: criterios?.s4_c1 ?? { resultado: true, accion_correctiva: '' },
+            s4_c2: criterios?.s4_c2 ?? { resultado: true, accion_correctiva: '' },
+            s5_c1: criterios?.s5_c1 ?? { resultado: true, accion_correctiva: '' },
+            s5_c2: criterios?.s5_c2 ?? { resultado: true, accion_correctiva: '' },
         },
         observaciones_generales: observaciones_generales ?? '',
         evidencias: [],
@@ -223,7 +213,7 @@ export default function Inspeccion5sCreate({
     const errorAccionCorrectiva = (key: CriterioKey) => Object.entries(errors).find(([field]) => field === `criterios.${key}.accion_correctiva`)?.[1];
 
     const puntajeColor =
-        puntaje >= 5 ? 'text-green-600 dark:text-green-400' : puntaje >= 3 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400';
+        puntaje >= 10 ? 'text-green-600 dark:text-green-400' : puntaje >= 7 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400';
 
     const handleFiles = (files: FileList | null) => {
         if (!files) return;
@@ -298,7 +288,7 @@ export default function Inspeccion5sCreate({
 
                             {/* Puntaje en vivo */}
                             <div className="ml-auto text-right">
-                                <p className={`text-2xl font-bold ${puntajeColor}`}>{puntaje}/5</p>
+                                <p className={`text-2xl font-bold ${puntajeColor}`}>{puntaje}/11</p>
                                 <p className="text-muted-foreground text-xs">Puntaje actual</p>
                             </div>
                         </div>
@@ -342,17 +332,15 @@ export default function Inspeccion5sCreate({
                                         <TableHead>Criterio de inspección</TableHead>
                                         <TableHead className="w-36">Resultado</TableHead>
                                         <TableHead className="min-w-60">Acción correctiva</TableHead>
-                                        <TableHead className="min-w-40">Responsable</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {CINCO_S.map((s, index) => (
+                                    {catalogo_criterios.map((s, index) => (
                                         <Item5S
                                             key={s.key}
                                             numero={index + 1}
                                             s={s}
                                             criterio={data.criterios[s.key]}
-                                            responsableNombre={responsable_nombre}
                                             errorAccion={errorAccionCorrectiva(s.key)}
                                             onChangeResultado={(resultado) => cambiarResultado(s.key, resultado)}
                                             onChangeAccion={(accion) => cambiarAccionCorrectiva(s.key, accion)}
@@ -439,17 +427,12 @@ export default function Inspeccion5sCreate({
                         </div>
                     </div>
 
-                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border px-5 py-4 shadow-sm">
-                        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Responsable del diligenciamiento</p>
-                        <p className="text-foreground mt-1 text-sm font-semibold">{responsable_nombre}</p>
-                    </div>
-
                     {/* Resumen antes de guardar */}
                     <div
                         className={`rounded-xl border px-5 py-4 ${
-                            puntaje === 5
+                            puntaje === 11
                                 ? 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20'
-                                : puntaje >= 3
+                                : puntaje >= 7
                                   ? 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20'
                                   : 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20'
                         }`}
@@ -457,25 +440,25 @@ export default function Inspeccion5sCreate({
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="text-foreground text-sm font-semibold">
-                                    Puntaje 5S: {puntaje}/5 ({Math.round((puntaje / 5) * 100)}%)
+                                    Puntaje 5S: {puntaje}/11 ({Math.round((puntaje / 11) * 100)}%)
                                 </p>
                                 <p className="text-muted-foreground text-xs">
-                                    {puntaje === 5
+                                    {puntaje === 11
                                         ? 'Excelente — todos los criterios se cumplen.'
-                                        : puntaje >= 3
+                                        : puntaje >= 7
                                           ? 'Regular — hay criterios que mejorar.'
                                           : 'Crítico — se requiere acción inmediata.'}
                                 </p>
                             </div>
                             <div className="flex gap-1.5">
-                                {[1, 2, 3, 4, 5].map((n) => (
+                                {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
                                     <div
                                         key={n}
                                         className={`h-2.5 w-2.5 rounded-full ${
                                             n <= puntaje
-                                                ? puntaje === 5
+                                                ? puntaje === 11
                                                     ? 'bg-green-500'
-                                                    : puntaje >= 3
+                                                    : puntaje >= 7
                                                       ? 'bg-amber-500'
                                                       : 'bg-red-500'
                                                 : 'bg-muted'
@@ -484,6 +467,11 @@ export default function Inspeccion5sCreate({
                                 ))}
                             </div>
                         </div>
+                    </div>
+
+                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border px-5 py-4 shadow-sm">
+                        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Responsable del diligenciamiento</p>
+                        <p className="text-foreground mt-1 text-sm font-semibold">{responsable_nombre}</p>
                     </div>
 
                     {/* Botones */}

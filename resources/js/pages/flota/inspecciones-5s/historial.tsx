@@ -1,5 +1,4 @@
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -66,15 +65,15 @@ function formatFecha(fecha: string): string {
 
 function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number; porcentaje: number }) {
     const color =
-        puntaje >= 5
+        puntaje >= 10
             ? 'bg-green-100 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800'
-            : puntaje >= 3
+            : puntaje >= 7
               ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800'
               : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800';
 
     return (
         <Badge variant="outline" className={`text-[11px] font-semibold ${color}`}>
-            {puntaje}/5 · {porcentaje}%
+            {puntaje}/11 · {porcentaje}%
         </Badge>
     );
 }

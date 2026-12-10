@@ -25,8 +25,6 @@ class Inspeccion5sController extends Controller
 {
     private const ZONA = 'America/Bogota';
 
-    private const PILARES = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'];
-
     private const ROLES_GESTION = ['Administrador', 'Flota'];
 
     private const CENTROS = ['UC', 'UD'];
@@ -110,8 +108,9 @@ class Inspeccion5sController extends Controller
                 ? $servicio->tripulantesDelItem($inspeccion->modulacionItem)
                 : [],
             'criterios' => $criterios,
+            'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
             'observaciones_generales' => $inspeccion->observaciones_generales ?? '',
-            'responsable_nombre' => (string) $request->user()->name,
+            'responsable_nombre' => $this->responsableNombre($inspeccion),
         ]);
     }
 
@@ -234,6 +233,7 @@ class Inspeccion5sController extends Controller
                 'colaborador_nombres'     => $inspeccion->colaborador_nombres,
                 'colaborador_cedula'      => $inspeccion->colaborador_cedula,
                 'cinco_s'                 => $inspeccion->cincoS(),
+                'responsable_nombre'      => $this->responsableNombre($inspeccion),
                 'puntaje'                 => $inspeccion->puntaje(),
                 'porcentaje'              => $inspeccion->porcentaje(),
                 'observaciones_generales' => $inspeccion->observaciones_generales,
@@ -429,6 +429,7 @@ class Inspeccion5sController extends Controller
                 'modulacion_item_id' => $itemId,
                 'fecha'              => $fecha,
                 'responsable_nombre' => $responsableNombre,
+                'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
             ]),
         };
     }
@@ -456,16 +457,16 @@ class Inspeccion5sController extends Controller
 
     private function guardarCriterios(VehiculoInspeccion5s $inspeccion, array $criterios): void
     {
-        foreach (self::PILARES as $pilar) {
-            $resultado = (bool) $criterios[$pilar]['resultado'];
+        foreach (VehiculoInspeccion5s::criterioKeys() as $criterio) {
+            $resultado = (bool) $criterios[$criterio]['resultado'];
 
             $inspeccion->criterios()->updateOrCreate(
-                ['criterio' => $pilar],
+                ['criterio' => $criterio],
                 [
                     'resultado' => $resultado,
                     'accion_correctiva' => $resultado
                         ? null
-                        : trim((string) $criterios[$pilar]['accion_correctiva']),
+                        : trim((string) $criterios[$criterio]['accion_correctiva']),
                     'responsable_id' => Auth::id(),
                 ]
             );
@@ -474,8 +475,9 @@ class Inspeccion5sController extends Controller
 
     private function reglas(Request $request, bool $edicion = false): array
     {
+        $criterios = VehiculoInspeccion5s::criterioKeys();
         $reglas = [
-            'criterios' => ['required', 'array:'.implode(',', self::PILARES)],
+            'criterios' => ['required', 'array:'.implode(',', $criterios)],
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
             'evidencias'              => ['nullable', 'array', 'max:5'],
             'evidencias.*'            => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -489,14 +491,14 @@ class Inspeccion5sController extends Controller
             ];
         }
 
-        foreach (self::PILARES as $pilar) {
-            $reglas["criterios.{$pilar}"] = ['required', 'array:resultado,accion_correctiva'];
-            $reglas["criterios.{$pilar}.resultado"] = ['required', 'boolean'];
-            $reglas["criterios.{$pilar}.accion_correctiva"] = [
+        foreach ($criterios as $criterio) {
+            $reglas["criterios.{$criterio}"] = ['required', 'array:resultado,accion_correctiva'];
+            $reglas["criterios.{$criterio}.resultado"] = ['required', 'boolean'];
+            $reglas["criterios.{$criterio}.accion_correctiva"] = [
                 'nullable',
                 'string',
                 'max:2000',
-                Rule::requiredIf(fn () => ! $request->boolean("criterios.{$pilar}.resultado")),
+                Rule::requiredIf(fn () => ! $request->boolean("criterios.{$criterio}.resultado")),
             ];
         }
 
@@ -507,9 +509,9 @@ class Inspeccion5sController extends Controller
     {
         $mensajes = [];
 
-        foreach (self::PILARES as $pilar) {
-            $mensajes["criterios.{$pilar}.resultado.required"] = 'Debe indicar Sí o No para cada criterio.';
-            $mensajes["criterios.{$pilar}.accion_correctiva.required"] =
+        foreach (VehiculoInspeccion5s::criterioKeys() as $criterio) {
+            $mensajes["criterios.{$criterio}.resultado.required"] = 'Debe indicar Sí o No para cada criterio.';
+            $mensajes["criterios.{$criterio}.accion_correctiva.required"] =
                 'La acción correctiva es obligatoria cuando el resultado es No.';
         }
 
@@ -521,6 +523,17 @@ class Inspeccion5sController extends Controller
     private function hoy(): string
     {
         return now(self::ZONA)->toDateString();
+    }
+
+    private function responsableNombre(VehiculoInspeccion5s $inspeccion): string
+    {
+        return (string) (
+            $inspeccion->criterios
+                ->first(fn ($criterio) => $criterio->responsable?->name !== null)
+                ?->responsable?->name
+                ?? $inspeccion->colaborador_nombres
+                ?? ''
+        );
     }
 
     private function nombreCompleto(Colaborador $colaborador): string
