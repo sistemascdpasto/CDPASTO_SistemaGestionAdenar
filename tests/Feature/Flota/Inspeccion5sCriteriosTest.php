@@ -8,6 +8,9 @@ use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -122,6 +125,41 @@ class Inspeccion5sCriteriosTest extends TestCase
                 ->where('inspeccion.cinco_s.seiri.accion_correctiva', 'Asegurar la carga')
                 ->where('inspeccion.cinco_s.seiri.responsable_nombre', $driver->name)
             );
+    }
+
+    public function test_migration_resumes_when_criteria_table_exists_from_a_failed_attempt(): void
+    {
+        [$user, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $inspeccion->criterios()->delete();
+
+        Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
+            foreach (self::CRITERIOS as $criterio) {
+                $table->boolean("{$criterio}_ok")->default(true);
+                $table->string("{$criterio}_observacion", 500)->nullable();
+            }
+        });
+
+        $valoresLegacy = [];
+        foreach (self::CRITERIOS as $criterio) {
+            $valoresLegacy["{$criterio}_ok"] = $criterio !== 'seiri';
+            $valoresLegacy["{$criterio}_observacion"] = $criterio === 'seiri'
+                ? 'Acción migrada'
+                : null;
+        }
+        DB::table('vehiculo_inspecciones_5s')->where('id', $inspeccion->id)->update($valoresLegacy);
+
+        $migration = require database_path('migrations/2026_12_10_100000_create_vehiculo_inspeccion_5s_criterios_table.php');
+        $migration->up();
+
+        $this->assertSame(5, $inspeccion->criterios()->count());
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+            'criterio' => 'seiri',
+            'resultado' => false,
+            'accion_correctiva' => 'Acción migrada',
+            'responsable_id' => $user->id,
+        ]);
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'seiri_ok'));
     }
 
     private function crearUsuarioConColaborador(string $cargo, string $rol): array

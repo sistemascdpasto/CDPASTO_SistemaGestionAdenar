@@ -11,64 +11,87 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::create('vehiculo_inspeccion_5s_criterios', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('vehiculo_inspeccion_5s_id')
-                ->constrained('vehiculo_inspecciones_5s')
-                ->cascadeOnDelete();
-            $table->string('criterio', 20);
-            $table->boolean('resultado')->default(true);
-            $table->text('accion_correctiva')->nullable();
-            $table->foreignId('responsable_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamps();
-
-            $table->unique(
-                ['vehiculo_inspeccion_5s_id', 'criterio'],
-                'inspeccion_5s_criterio_unique'
-            );
-        });
-
-        DB::table('vehiculo_inspecciones_5s as inspecciones')
-            ->leftJoin('colaboradores as colaboradores', 'colaboradores.id', '=', 'inspecciones.colaborador_id')
-            ->select([
-                'inspecciones.id as inspeccion_id',
-                'inspecciones.created_at',
-                'inspecciones.updated_at',
-                'colaboradores.user_id as responsable_id',
-                ...collect(self::CRITERIOS)->flatMap(fn (string $criterio) => [
-                    "inspecciones.{$criterio}_ok",
-                    "inspecciones.{$criterio}_observacion",
-                ])->all(),
+        $criteriosTableExisted = Schema::hasTable('vehiculo_inspeccion_5s_criterios');
+        $legacyColumns = collect(self::CRITERIOS)
+            ->flatMap(fn (string $criterio) => [
+                "{$criterio}_ok",
+                "{$criterio}_observacion",
             ])
-            ->orderBy('inspecciones.id')
-            ->chunk(200, function ($inspecciones): void {
-                $registros = [];
+            ->all();
+        $presentLegacyColumns = array_filter(
+            $legacyColumns,
+            fn (string $column) => Schema::hasColumn('vehiculo_inspecciones_5s', $column)
+        );
 
-                foreach ($inspecciones as $inspeccion) {
-                    foreach (self::CRITERIOS as $criterio) {
-                        $registros[] = [
-                            'vehiculo_inspeccion_5s_id' => $inspeccion->inspeccion_id,
-                            'criterio' => $criterio,
-                            'resultado' => (bool) $inspeccion->{"{$criterio}_ok"},
-                            'accion_correctiva' => $inspeccion->{"{$criterio}_observacion"},
-                            'responsable_id' => $inspeccion->responsable_id,
-                            'created_at' => $inspeccion->created_at,
-                            'updated_at' => $inspeccion->updated_at,
-                        ];
-                    }
-                }
+        if ($presentLegacyColumns !== [] && count($presentLegacyColumns) !== count($legacyColumns)) {
+            throw new RuntimeException(
+                'The legacy 5S columns are only partially present; refusing to continue the migration.'
+            );
+        }
 
-                DB::table('vehiculo_inspeccion_5s_criterios')->insert($registros);
+        if ($presentLegacyColumns === [] && ! $criteriosTableExisted) {
+            throw new RuntimeException(
+                'The legacy 5S columns are missing and the criteria table did not previously exist.'
+            );
+        }
+
+        if (! $criteriosTableExisted) {
+            Schema::create('vehiculo_inspeccion_5s_criterios', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('vehiculo_inspeccion_5s_id')
+                    ->constrained('vehiculo_inspecciones_5s')
+                    ->cascadeOnDelete();
+                $table->string('criterio', 20);
+                $table->boolean('resultado')->default(true);
+                $table->text('accion_correctiva')->nullable();
+                $table->foreignId('responsable_id')->nullable()->constrained('users')->nullOnDelete();
+                $table->timestamps();
+
+                $table->unique(
+                    ['vehiculo_inspeccion_5s_id', 'criterio'],
+                    'inspeccion_5s_criterio_unique'
+                );
             });
+        }
 
-        Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
-            $table->dropColumn(collect(self::CRITERIOS)
-                ->flatMap(fn (string $criterio) => [
-                    "{$criterio}_ok",
-                    "{$criterio}_observacion",
+        if ($presentLegacyColumns !== []) {
+            DB::table('vehiculo_inspecciones_5s as inspecciones')
+                ->leftJoin('colaboradores as colaboradores', 'colaboradores.id', '=', 'inspecciones.colaborador_id')
+                ->select([
+                    'inspecciones.id as inspeccion_id',
+                    'inspecciones.created_at',
+                    'inspecciones.updated_at',
+                    'colaboradores.user_id as responsable_id',
+                    ...collect(self::CRITERIOS)->flatMap(fn (string $criterio) => [
+                        "inspecciones.{$criterio}_ok",
+                        "inspecciones.{$criterio}_observacion",
+                    ])->all(),
                 ])
-                ->all());
-        });
+                ->orderBy('inspecciones.id')
+                ->chunk(200, function ($inspecciones): void {
+                    $registros = [];
+
+                    foreach ($inspecciones as $inspeccion) {
+                        foreach (self::CRITERIOS as $criterio) {
+                            $registros[] = [
+                                'vehiculo_inspeccion_5s_id' => $inspeccion->inspeccion_id,
+                                'criterio' => $criterio,
+                                'resultado' => (bool) $inspeccion->{"{$criterio}_ok"},
+                                'accion_correctiva' => $inspeccion->{"{$criterio}_observacion"},
+                                'responsable_id' => $inspeccion->responsable_id,
+                                'created_at' => $inspeccion->created_at,
+                                'updated_at' => $inspeccion->updated_at,
+                            ];
+                        }
+                    }
+
+                    DB::table('vehiculo_inspeccion_5s_criterios')->insertOrIgnore($registros);
+                });
+
+            Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table) use ($legacyColumns): void {
+                $table->dropColumn($legacyColumns);
+            });
+        }
     }
 
     public function down(): void
