@@ -27,8 +27,12 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
     const getContext = () => canvasRef.current?.getContext('2d') ?? null;
 
     const posFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        const rect = canvasRef.current!.getBoundingClientRect();
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const canvas = canvasRef.current!;
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+            y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+        };
     };
 
     const start = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -104,7 +108,7 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
         <div className="grid gap-2">
             {(label || hasSignature) && (
                 <div className="flex items-center justify-between">
-                    {label && <Label className="text-xs font-medium text-foreground">{label}</Label>}
+                    {label && <Label className="text-foreground text-xs font-medium">{label}</Label>}
                     {hasSignature && (
                         <Button type="button" variant="ghost" size="sm" onClick={limpiar}>
                             Limpiar
@@ -116,7 +120,7 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
                 ref={canvasRef}
                 width={400}
                 height={150}
-                className={`touch-none rounded-md border border-input bg-white ${canvasClassName}`}
+                className={`border-input touch-none rounded-md border bg-white ${canvasClassName}`}
                 onPointerDown={start}
                 onPointerMove={move}
                 onPointerUp={end}

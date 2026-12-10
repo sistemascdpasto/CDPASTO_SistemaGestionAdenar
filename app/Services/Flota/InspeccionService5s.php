@@ -2,6 +2,7 @@
 
 namespace App\Services\Flota;
 
+use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -39,8 +40,9 @@ class InspeccionService5s
         $colaboradorId = $colaborador->id;
 
         // Busca todas las modulaciones del día (cualquier centro)
-        $modulaciones = Modulacion::with('items')
+        $modulaciones = Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
             ->whereDate('fecha', $fecha)
+            ->orderBy('id')
             ->get();
 
         $items = collect();
@@ -53,17 +55,21 @@ class InspeccionService5s
             }
         }
 
-        return $items->map(function (array $entry) use ($fecha) {
+        $inspecciones = $items->isEmpty()
+            ? collect()
+            : VehiculoInspeccion5s::query()
+                ->whereIn('modulacion_item_id', $items->map(fn (array $entry) => $entry['item']->id)->unique())
+                ->get(['id', 'modulacion_item_id', 'colaborador_nombres'])
+                ->keyBy('modulacion_item_id');
+
+        return $items->map(function (array $entry) use ($fecha, $inspecciones) {
             /** @var Modulacion $modulacion */
             $modulacion = $entry['modulacion'];
             /** @var ModulacionItem $item */
             $item = $entry['item'];
 
             $centro = $modulacion->centro ?? $this->inferirCentro($item->placa);
-
-            // El item de planeación es la referencia estable de la jornada.
-            $inspeccion = \App\Models\Flota\VehiculoInspeccion5s::where('modulacion_item_id', $item->id)
-                ->first(['id', 'colaborador_nombres']);
+            $inspeccion = $inspecciones->get($item->id);
 
             return [
                 'modulacion_id'          => $modulacion->id,

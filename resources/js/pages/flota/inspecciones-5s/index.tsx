@@ -206,7 +206,7 @@ export default function Inspecciones5sIndex({
                 )}
 
                 {/* Resumen de contadores */}
-                {!sin_colaborador && vehiculos_asignados.length > 0 && (
+                {!sin_colaborador && (
                     <div className="grid grid-cols-3 gap-3">
                         {[
                             {
@@ -258,10 +258,10 @@ export default function Inspecciones5sIndex({
                         <CardHeader className="shared-table-toolbar flex-row">
                             <div className="shared-table-heading">
                                 <Users className="shared-table-title-icon h-4 w-4" />
-                                <span className="shared-table-title">Vehículos asignados</span>
+                                <span className="shared-table-title">Inspecciones programadas de la jornada</span>
                             </div>
                             <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-900 dark:text-emerald-100 sm:text-xs">
-                                {ordenados.length} registro{ordenados.length !== 1 ? 's' : ''}
+                                {ordenados.length} programada{ordenados.length !== 1 ? 's' : ''}
                             </span>
                         </CardHeader>
                         <CardContent className="p-0">

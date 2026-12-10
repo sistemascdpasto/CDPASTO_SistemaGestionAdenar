@@ -60,6 +60,7 @@ interface InspeccionDetalle {
 interface Props {
     inspeccion: InspeccionDetalle;
     puede_editar: boolean;
+    puede_ver_historial: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -131,7 +132,7 @@ function Lightbox({ src, onClose }: { src: string; onClose: () => void }) {
 
 // ─── Página ────────────────────────────────────────────────────────────────────
 
-export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
+export default function Inspeccion5sShow({ inspeccion, puede_editar, puede_ver_historial }: Props) {
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
     const cincoSKeys = ['s1_c1', 's1_c2', 's2_c1', 's2_c2', 's3_c1', 's3_c2', 's3_c3', 's4_c1', 's4_c2', 's5_c1', 's5_c2'] as const;
@@ -293,14 +294,14 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                             <img
                                                 src={item.firma}
                                                 alt={item.titulo}
-                                                className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                                className="border-input h-[150px] w-full rounded-md border bg-white object-contain"
                                             />
                                         ) : (
-                                            <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                            <div className="border-input bg-muted/30 text-muted-foreground flex h-[150px] items-center justify-center rounded-md border border-dashed text-sm">
                                                 Sin firma registrada
                                             </div>
                                         )}
-                                        <p className="text-center text-sm font-semibold text-foreground">{item.nombre || '—'}</p>
+                                        <p className="text-foreground text-center text-sm font-semibold">{item.nombre || '—'}</p>
                                     </div>
                                 ))}
                             </div>
@@ -365,12 +366,14 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar }: Props) {
                                 <ArrowLeft className="h-4 w-4" />
                                 Volver a mis vehículos
                             </Link>
-                            <Link
-                                href={route('flota.inspecciones-5s.historial')}
-                                className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors"
-                            >
-                                Ver historial completo
-                            </Link>
+                            {puede_ver_historial && (
+                                <Link
+                                    href={route('flota.inspecciones-5s.historial')}
+                                    className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors"
+                                >
+                                    Ver historial completo
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>

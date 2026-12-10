@@ -123,7 +123,10 @@ class Inspeccion5sController extends Controller
             'criterios' => $criterios,
             'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
             'evidencias_existentes' => collect($inspeccion->evidencias ?? [])
-                ->map(fn (string $path) => Storage::url($path))
+                ->map(fn (string $path) => [
+                    'path' => $path,
+                    'url' => Storage::url($path),
+                ])
                 ->values()
                 ->all(),
             'observaciones_generales' => $inspeccion->observaciones_generales ?? '',
@@ -155,14 +158,16 @@ class Inspeccion5sController extends Controller
             $this->reglas(
                 $request,
                 true,
-                count($inspeccion->evidencias ?? []),
+                array_values($inspeccion->evidencias ?? []),
                 $esGestion,
                 $inspeccion
             ),
             $this->mensajes()
         );
 
-        $evidencias = $inspeccion->evidencias ?? [];
+        $evidenciasOriginales = array_values($inspeccion->evidencias ?? []);
+        $evidenciasAEliminar = $validated['evidencias_eliminar'] ?? [];
+        $evidencias = array_values(array_diff($evidenciasOriginales, $evidenciasAEliminar));
         if ($request->hasFile('evidencias')) {
             $evidencias = array_merge(
                 $evidencias,
@@ -197,6 +202,18 @@ class Inspeccion5sController extends Controller
 
             $this->guardarCriterios($inspeccion, $validated['criterios']);
         });
+
+        $archivosEliminados = $evidenciasAEliminar === []
+            || Storage::disk('public')->delete($evidenciasAEliminar);
+
+        if (! $archivosEliminados) {
+            Log::warning('No se pudieron eliminar todas las evidencias retiradas de una inspección 5S.', [
+                'inspeccion_id' => $inspeccion->id,
+                'cantidad_archivos' => count($evidenciasAEliminar),
+            ]);
+
+            return back()->with('error', 'La inspección se actualizó, pero no se pudieron eliminar todas las evidencias seleccionadas del almacenamiento.');
+        }
 
         return redirect()
             ->route('flota.inspecciones-5s.show', $inspeccion->id)
@@ -357,6 +374,7 @@ class Inspeccion5sController extends Controller
                 'created_at'              => $inspeccion->created_at?->format('Y-m-d H:i'),
             ],
             'puede_editar' => $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
+            'puede_ver_historial' => $this->esGestion($request),
         ]);
     }
 
@@ -658,18 +676,25 @@ class Inspeccion5sController extends Controller
     private function reglas(
         Request $request,
         bool $edicion = false,
-        int $evidenciasExistentes = 0,
+        array $evidenciasExistentes = [],
         bool $esGestion = false,
         ?VehiculoInspeccion5s $inspeccion = null
     ): array
     {
         $criterios = VehiculoInspeccion5s::criterioKeys();
+        $evidenciasSolicitadas = $request->input('evidencias_eliminar', []);
+        $evidenciasSolicitadas = is_array($evidenciasSolicitadas)
+            ? array_filter($evidenciasSolicitadas, 'is_string')
+            : [];
+        $evidenciasRestantes = count(array_diff($evidenciasExistentes, $evidenciasSolicitadas));
         $reglas = [
             'criterios' => ['required', 'array:'.implode(',', $criterios)],
             'kilometraje_actual' => ['required', 'integer', 'min:0'],
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
-            'evidencias'              => ['nullable', 'array', 'max:'.max(0, 5 - $evidenciasExistentes)],
-            'evidencias.*'            => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'evidencias' => ['nullable', 'array', 'max:'.max(0, 5 - $evidenciasRestantes)],
+            'evidencias.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'evidencias_eliminar' => ['nullable', 'array'],
+            'evidencias_eliminar.*' => ['required', 'string', 'distinct', Rule::in($evidenciasExistentes)],
         ];
 
         if (! $edicion) {

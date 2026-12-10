@@ -1,6 +1,6 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -8,7 +8,19 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
-import { AlertCircle, CheckCircle2, ChevronLeft, ClipboardCheck, LoaderCircle, Trash2, Truck, Upload, Users, XCircle } from 'lucide-react';
+import {
+    AlertCircle,
+    CalendarDays,
+    CheckCircle2,
+    ChevronLeft,
+    ClipboardCheck,
+    FileSpreadsheet,
+    LoaderCircle,
+    Trash2,
+    Upload,
+    Users,
+    XCircle,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -19,18 +31,7 @@ interface Tripulante {
     cargo: string;
 }
 
-type CriterioKey =
-    | 's1_c1'
-    | 's1_c2'
-    | 's2_c1'
-    | 's2_c2'
-    | 's3_c1'
-    | 's3_c2'
-    | 's3_c3'
-    | 's4_c1'
-    | 's4_c2'
-    | 's5_c1'
-    | 's5_c2';
+type CriterioKey = 's1_c1' | 's1_c2' | 's2_c1' | 's2_c2' | 's3_c1' | 's3_c2' | 's3_c3' | 's4_c1' | 's4_c2' | 's5_c1' | 's5_c2';
 
 type CriterioData = {
     resultado: boolean;
@@ -41,6 +42,11 @@ interface CriterioDefinicion {
     key: CriterioKey;
     etapa: string;
     descripcion: string;
+}
+
+interface EvidenciaExistente {
+    path: string;
+    url: string;
 }
 
 interface Props {
@@ -54,7 +60,7 @@ interface Props {
     tripulantes: Tripulante[];
     criterios?: Partial<Record<CriterioKey, CriterioData>>;
     catalogo_criterios: CriterioDefinicion[];
-    evidencias_existentes?: string[];
+    evidencias_existentes?: EvidenciaExistente[];
     observaciones_generales?: string;
     responsable_nombre: string;
     kilometraje_actual?: number | null;
@@ -74,6 +80,7 @@ type FormData = {
     kilometraje_actual: string;
     observaciones_generales: string;
     evidencias: File[];
+    evidencias_eliminar: string[];
     firma_conductor: File | null;
     firma_flota: File | null;
 };
@@ -113,7 +120,7 @@ function Item5S({
         <TableRow>
             <TableCell className="text-center tabular-nums">{numero}</TableCell>
             <TableCell className="font-semibold">{s.etapa}</TableCell>
-            <TableCell className="text-muted-foreground min-w-72 text-sm">{s.descripcion}</TableCell>
+            <TableCell className="text-foreground min-w-72 text-sm">{s.descripcion}</TableCell>
             <TableCell>
                 <div className="flex shrink-0 gap-1.5">
                     <button
@@ -122,8 +129,8 @@ function Item5S({
                         onClick={() => onChangeResultado(true)}
                         className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
                             criterio.resultado
-                                ? 'border-green-500 bg-green-500 text-white dark:border-green-600 dark:bg-green-600'
-                                : 'border-input bg-background text-muted-foreground hover:border-green-400 hover:text-green-600'
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-primary'
                         }`}
                     >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -155,10 +162,8 @@ function Item5S({
                         aria-required="true"
                         required
                     />
-                ) : (
-                    <span className="text-muted-foreground text-sm">No requiere acción</span>
-                )}
-                {errorAccion && <p className="mt-1 text-[11px] text-red-500">{errorAccion}</p>}
+                ) : null}
+                {!criterio.resultado && errorAccion && <p className="mt-1 text-[11px] text-red-500">{errorAccion}</p>}
             </TableCell>
         </TableRow>
     );
@@ -193,7 +198,7 @@ export default function Inspeccion5sCreate({
     const firmaFlotaRef = useRef<FirmaPadHandle>(null);
     const [previews, setPreviews] = useState<{ url: string; name: string }[]>([]);
 
-    const { data, setData, post, put, transform, processing, errors } = useForm<FormData>({
+    const { data, setData, post, put, transform, processing, errors, clearErrors } = useForm<FormData>({
         modulacion_id,
         modulacion_item_id,
         fecha,
@@ -213,10 +218,12 @@ export default function Inspeccion5sCreate({
         kilometraje_actual: kilometraje_actual == null ? '' : String(kilometraje_actual),
         observaciones_generales: observaciones_generales ?? '',
         evidencias: [],
+        evidencias_eliminar: [],
         firma_conductor: null,
         firma_flota: null,
     });
-    const totalEvidencias = evidencias_existentes.length + (data.evidencias?.length ?? 0);
+    const evidenciasActivas = evidencias_existentes.filter((evidencia) => !data.evidencias_eliminar.includes(evidencia.path));
+    const totalEvidencias = evidenciasActivas.length + (data.evidencias?.length ?? 0);
 
     // Puntaje en tiempo real
     const puntaje = Object.values(data.criterios).filter((criterio) => criterio.resultado).length;
@@ -229,6 +236,7 @@ export default function Inspeccion5sCreate({
                 accion_correctiva: resultado ? '' : data.criterios[key].accion_correctiva,
             },
         });
+        clearErrors();
     };
 
     const cambiarAccionCorrectiva = (key: CriterioKey, accion_correctiva: string) => {
@@ -236,12 +244,10 @@ export default function Inspeccion5sCreate({
             ...data.criterios,
             [key]: { ...data.criterios[key], accion_correctiva },
         });
+        clearErrors();
     };
 
     const errorAccionCorrectiva = (key: CriterioKey) => Object.entries(errors).find(([field]) => field === `criterios.${key}.accion_correctiva`)?.[1];
-
-    const puntajeColor =
-        puntaje >= 10 ? 'text-green-600 dark:text-green-400' : puntaje >= 7 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400';
 
     const handleFiles = (files: FileList | null) => {
         if (!files) return;
@@ -258,6 +264,10 @@ export default function Inspeccion5sCreate({
         const nuevasPrev = previews.filter((_, i) => i !== index);
         setData('evidencias', nuevas);
         setPreviews(nuevasPrev);
+    };
+
+    const eliminarEvidenciaExistente = (path: string) => {
+        setData('evidencias_eliminar', [...data.evidencias_eliminar, path]);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -285,91 +295,105 @@ export default function Inspeccion5sCreate({
             <Head title={`${inspeccion_id ? 'Editar' : 'Inspección'} 5S — ${placa}`} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                {/* Encabezado */}
-                <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        onClick={() => router.visit(route('flota.inspecciones-5s.index', { fecha }))}
-                        className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
-                    >
-                        <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <div>
-                        <h1 className="text-foreground flex items-center gap-2 text-xl font-semibold">
-                            <ClipboardCheck className="text-primary h-5 w-5" />
-                            {inspeccion_id ? 'Editar inspección 5S' : 'Formulario de Inspección 5S'}
-                        </h1>
-                        <p className="text-muted-foreground text-sm">{formatFecha(fecha)}</p>
-                    </div>
-                </div>
+                <Card className="page-title-card">
+                    <CardHeader className="p-0">
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    aria-label="Volver a inspecciones"
+                                    onClick={() => router.visit(route('flota.inspecciones-5s.index', { fecha }))}
+                                    className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </button>
+                                <div
+                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm"
+                                    style={{ background: 'var(--brand-green-gradient)' }}
+                                >
+                                    <ClipboardCheck className="h-7 w-7 text-white" />
+                                </div>
+                                <div>
+                                    <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+                                        {inspeccion_id ? 'Editar inspección 5S' : 'Formulario de Inspección 5S'}
+                                    </h1>
+                                </div>
+                            </div>
+                            {inspeccion_id && (
+                                <a
+                                    href={route('flota.inspecciones-5s.exportar-excel', inspeccion_id)}
+                                    className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                                >
+                                    <FileSpreadsheet className="h-4 w-4" />
+                                    Descargar Excel
+                                </a>
+                            )}
+                        </div>
+                    </CardHeader>
+                    <CardContent className="border-sidebar-border/70 dark:border-sidebar-border mt-4 border-t p-0 pt-3">
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                            <span className="text-muted-foreground inline-flex items-center gap-1.5">
+                                <CalendarDays className="h-4 w-4" />
+                                <span className="text-foreground font-medium">{formatFecha(fecha)}</span>
+                            </span>
+                            <span className="text-muted-foreground">
+                                Placa:{' '}
+                                <span className="text-foreground font-mono font-semibold">
+                                    {placa}
+                                    {placa_adicional ? ` + ${placa_adicional}` : ''}
+                                </span>
+                            </span>
+                            <span className="text-muted-foreground">
+                                Centro: <span className="text-foreground font-semibold">{centro}</span>
+                            </span>
+                        </div>
+                    </CardContent>
+                </Card>
 
                 <form onSubmit={handleSubmit} className="space-y-5">
-                    {/* Info del vehículo */}
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm">
                         <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
-                            <p className="text-foreground text-sm font-semibold">Vehículo</p>
+                            <p className="text-foreground text-sm font-semibold">Información de la jornada</p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-4 px-5 py-4">
-                            <div className="bg-muted flex h-10 w-10 items-center justify-center rounded-full">
-                                <Truck className="text-muted-foreground h-5 w-5" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <span className="font-mono text-lg font-semibold tracking-wide">{placa}</span>
-                                    {placa_adicional && <span className="text-muted-foreground font-mono text-sm">+ {placa_adicional}</span>}
-                                    <Badge variant="outline" className="px-1.5 text-[10px]">
-                                        {centro}
-                                    </Badge>
-                                </div>
-                                <p className="text-muted-foreground text-xs">Fecha de jornada: {formatFecha(fecha)}</p>
-                            </div>
-
-                            {/* Puntaje en vivo */}
-                            <div className="ml-auto text-right">
-                                <p className={`text-2xl font-bold ${puntajeColor}`}>{puntaje}/11</p>
-                                <p className="text-muted-foreground text-xs">Puntaje actual</p>
-                            </div>
-                        </div>
-
-                        {/* Tripulación */}
-                        {tripulantes.length > 0 && (
-                            <div className="border-sidebar-border/40 dark:border-sidebar-border/30 border-t px-5 py-3">
-                                <div className="mb-2 flex items-center gap-1.5">
+                        <div className="grid gap-6 p-5 md:grid-cols-[1fr_16rem]">
+                            <div className="grid content-start gap-2">
+                                <div className="flex items-center gap-1.5">
                                     <Users className="text-muted-foreground h-3.5 w-3.5" />
                                     <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">Tripulación</p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {tripulantes.map((t, i) => (
-                                        <div
-                                            key={i}
-                                            className="border-sidebar-border/60 bg-muted/40 flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
-                                        >
-                                            <span className="font-medium">{t.nombres}</span>
-                                            {t.cargo && <span className="text-muted-foreground">· {t.cargo}</span>}
-                                        </div>
-                                    ))}
+                                    {tripulantes.length > 0 ? (
+                                        tripulantes.map((tripulante, index) => (
+                                            <div
+                                                key={`${tripulante.cedula}-${index}`}
+                                                className="border-sidebar-border/60 bg-muted/40 flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
+                                            >
+                                                <span className="font-medium">{tripulante.nombres}</span>
+                                                {tripulante.cargo && <span className="text-muted-foreground">· {tripulante.cargo}</span>}
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <span className="text-muted-foreground text-sm">Sin tripulación registrada</span>
+                                    )}
                                 </div>
                             </div>
-                        )}
-                    </div>
-
-                    {/* Kilometraje actual */}
-                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm">
-                        <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
-                            <p className="text-foreground text-sm font-semibold">Kilometraje actual</p>
-                        </div>
-                        <div className="grid gap-1.5 p-5 sm:max-w-sm">
-                            <Label htmlFor="kilometraje_actual">Kilometraje del vehículo (km)</Label>
-                            <Input
-                                id="kilometraje_actual"
-                                type="number"
-                                min={0}
-                                step={1}
-                                required
-                                value={data.kilometraje_actual}
-                                onChange={(e) => setData('kilometraje_actual', e.target.value)}
-                                aria-invalid={Boolean(errors.kilometraje_actual)}
-                            />
-                            {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
+                            <div className="grid content-start gap-1.5">
+                                <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
+                                <Input
+                                    id="kilometraje_actual"
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    required
+                                    value={data.kilometraje_actual}
+                                    onChange={(e) => {
+                                        setData('kilometraje_actual', e.currentTarget.value);
+                                        clearErrors('kilometraje_actual');
+                                    }}
+                                    aria-invalid={Boolean(errors.kilometraje_actual)}
+                                />
+                                {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
+                            </div>
                         </div>
                     </div>
 
@@ -439,15 +463,23 @@ export default function Inspeccion5sCreate({
                             {/* Previews */}
                             {totalEvidencias > 0 && (
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
-                                    {evidencias_existentes.map((url, i) => (
+                                    {evidenciasActivas.map((evidencia, i) => (
                                         <div
-                                            key={`existente-${i}`}
-                                            className="border-sidebar-border/70 relative aspect-square overflow-hidden rounded-lg border"
+                                            key={evidencia.path}
+                                            className="group border-sidebar-border/70 relative aspect-square overflow-hidden rounded-lg border"
                                         >
-                                            <img src={url} alt={`Evidencia guardada ${i + 1}`} className="h-full w-full object-cover" />
+                                            <img src={evidencia.url} alt={`Evidencia guardada ${i + 1}`} className="h-full w-full object-cover" />
                                             <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
                                                 Guardada
                                             </span>
+                                            <button
+                                                type="button"
+                                                aria-label={`Eliminar evidencia guardada ${i + 1}`}
+                                                onClick={() => eliminarEvidenciaExistente(evidencia.path)}
+                                                className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                            >
+                                                <Trash2 className="h-3 w-3" />
+                                            </button>
                                         </div>
                                     ))}
                                     {previews.map((p, i) => (
@@ -550,9 +582,7 @@ export default function Inspeccion5sCreate({
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border overflow-hidden rounded-xl border shadow-sm">
                         <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
                             <p className="text-foreground text-sm font-semibold">Firmas</p>
-                            <p className="text-muted-foreground mt-0.5 text-xs">
-                                La firma de revisión se completa posteriormente por Flota.
-                            </p>
+                            <p className="text-muted-foreground mt-0.5 text-xs">La firma de revisión se completa posteriormente por Flota.</p>
                         </div>
                         <div className="grid gap-6 p-5 md:grid-cols-2">
                             <div className="grid content-start gap-3">
@@ -561,7 +591,7 @@ export default function Inspeccion5sCreate({
                                     <img
                                         src={firma_conductor_url}
                                         alt="Firma del conductor"
-                                        className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                        className="border-input h-[150px] w-full rounded-md border bg-white object-contain"
                                     />
                                 ) : puede_firmar_conductor ? (
                                     <FirmaPad
@@ -569,10 +599,10 @@ export default function Inspeccion5sCreate({
                                         label=""
                                         fileName="firma-conductor.png"
                                         helpText="Firme aquí."
-                                        canvasClassName="w-full"
+                                        canvasClassName="h-[150px] w-full"
                                     />
                                 ) : (
-                                    <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                    <div className="border-input bg-muted/30 text-muted-foreground flex h-[150px] items-center justify-center rounded-md border border-dashed text-sm">
                                         Sin firma registrada
                                     </div>
                                 )}
@@ -588,7 +618,7 @@ export default function Inspeccion5sCreate({
                                     <img
                                         src={firma_flota_url}
                                         alt="Firma de revisión de Flota"
-                                        className="h-[150px] w-full rounded-md border border-input bg-white object-contain"
+                                        className="border-input h-[150px] w-full rounded-md border bg-white object-contain"
                                     />
                                 ) : puede_firmar_flota ? (
                                     <FirmaPad
@@ -596,10 +626,10 @@ export default function Inspeccion5sCreate({
                                         label=""
                                         fileName="firma-revision-flota.png"
                                         helpText="Firme aquí para registrar la revisión."
-                                        canvasClassName="w-full"
+                                        canvasClassName="h-[150px] w-full"
                                     />
                                 ) : (
-                                    <div className="flex h-[150px] items-center justify-center rounded-md border border-dashed border-input bg-muted/30 text-sm text-muted-foreground">
+                                    <div className="border-input bg-muted/30 text-muted-foreground flex h-[150px] items-center justify-center rounded-md border border-dashed text-sm">
                                         Pendiente de revisión por Flota
                                     </div>
                                 )}
