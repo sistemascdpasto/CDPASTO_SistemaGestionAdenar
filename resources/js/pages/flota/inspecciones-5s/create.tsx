@@ -780,7 +780,6 @@ export default function Inspeccion5sCreate({
                             )}
                         </div>
                     </form>
-                )}
 
                 {!solo_lectura && (
                     <AlertDialog open={evidenciaAEliminar !== null} onOpenChange={(open) => !open && setEvidenciaAEliminar(null)}>
