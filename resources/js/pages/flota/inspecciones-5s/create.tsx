@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     CalendarDays,
@@ -224,11 +224,15 @@ export default function Inspeccion5sCreate({
     const [previews, setPreviews] = useState<{ url: string; name: string }[]>([]);
     const [evidenciaAEliminar, setEvidenciaAEliminar] = useState<EvidenciaAEliminar | null>(null);
     const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    // Errores: combinamos los de Inertia (servidor) con los del useForm (local)
+    const serverErrors = (usePage().props.errors ?? {}) as Record<string, string>;
+    const errors = { ...formErrors, ...serverErrors };
     const pageBreadcrumbs = breadcrumbs.map((item, index) =>
         index === breadcrumbs.length - 1 ? { ...item, title: solo_lectura ? 'Detalle' : inspeccion_id ? 'Editar' : 'Diligenciar' } : item,
     );
 
-    const { data, setData, post, put, transform, processing, errors, clearErrors } = useForm<FormData>({
+    const { data, setData, errors: formErrors } = useForm<FormData>({
         modulacion_id,
         modulacion_item_id,
         fecha,
@@ -266,7 +270,6 @@ export default function Inspeccion5sCreate({
                 accion_correctiva: resultado ? '' : data.criterios[key].accion_correctiva,
             },
         });
-        clearErrors();
     };
 
     const cambiarAccionCorrectiva = (key: CriterioKey, accion_correctiva: string) => {
@@ -274,7 +277,6 @@ export default function Inspeccion5sCreate({
             ...data.criterios,
             [key]: { ...data.criterios[key], accion_correctiva },
         });
-        clearErrors();
     };
 
     const errorAccionCorrectiva = (key: CriterioKey) => Object.entries(errors).find(([field]) => field === `criterios.${key}.accion_correctiva`)?.[1];
@@ -320,17 +322,44 @@ export default function Inspeccion5sCreate({
             puede_firmar_conductor ? firmaConductorRef.current?.getFile() : null,
             puede_firmar_flota ? firmaFlotaRef.current?.getFile() : null,
         ]);
-        transform((formData) => ({
-            ...formData,
-            firma_conductor: firmaConductor ?? formData.firma_conductor,
-            firma_flota: firmaFlota ?? formData.firma_flota,
-        }));
-        const options = { forceFormData: true };
+
+        // Construimos el FormData manualmente para garantizar que todos los
+        // campos lleguen al backend sin importar el estado interno de useForm.
+        const fd = new FormData();
+
+        fd.append('modulacion_id',           String(data.modulacion_id));
+        fd.append('modulacion_item_id',      String(data.modulacion_item_id));
+        fd.append('fecha',                   data.fecha);
+        fd.append('kilometraje_actual',      String(data.kilometraje_actual));
+        fd.append('observaciones_generales', data.observaciones_generales ?? '');
+
+        // Criterios anidados en formato array de Laravel
+        Object.entries(data.criterios).forEach(([key, criterio]) => {
+            fd.append(`criterios[${key}][resultado]`,         criterio.resultado ? '1' : '0');
+            fd.append(`criterios[${key}][accion_correctiva]`, criterio.accion_correctiva ?? '');
+        });
+
+        // Evidencias nuevas
+        (data.evidencias ?? []).forEach((archivo: File) => fd.append('evidencias[]', archivo));
+
+        // Rutas de evidencias a eliminar
+        (data.evidencias_eliminar ?? []).forEach((path: string) => fd.append('evidencias_eliminar[]', path));
+
+        // Firmas (solo la que corresponde a este perfil)
+        if (firmaConductor) fd.append('firma_conductor', firmaConductor);
+        if (firmaFlota)     fd.append('firma_flota',     firmaFlota);
+
+        const opciones = {
+            preserveScroll: true,
+            onStart: () => setSubmitting(true),
+            onFinish: () => setSubmitting(false),
+        };
 
         if (inspeccion_id) {
-            put(route('flota.inspecciones-5s.update', inspeccion_id), options);
+            fd.append('_method', 'PUT');
+            router.post(route('flota.inspecciones-5s.update', inspeccion_id), fd, opciones);
         } else {
-            post(route('flota.inspecciones-5s.store'), options);
+            router.post(route('flota.inspecciones-5s.store'), fd, opciones);
         }
     };
 
@@ -350,95 +379,56 @@ export default function Inspeccion5sCreate({
                     </div>
                 )}
 
-                <Card className="page-title-card bg-background border-0">
-                    <CardHeader className="p-0">
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="bg-muted/50 border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm">
-                                    <ClipboardCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-                                </div>
-                                <div>
-                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">
-                                        {solo_lectura
-                                            ? inspeccion_pendiente
-                                                ? 'Jornada pendiente de inspección 5S'
-                                                : 'Detalle de inspección 5S'
-                                            : inspeccion_id
-                                              ? 'Editar inspección 5S'
-                                              : 'Formulario de Inspección 5S'}
-                                    </h1>
-                                </div>
+                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
+                    <div className="mb-4 flex items-center justify-between gap-4">
+                        <div className="flex shrink-0 items-center gap-3">
+                            <div
+                                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                style={{ background: 'var(--brand-green-gradient)' }}
+                            >
+                                <ClipboardCheck className="h-7 w-7 text-white" />
                             </div>
-                            {inspeccion_id && (
-                                <div className="flex flex-wrap gap-2">
-                                    <a
-                                        href={route('flota.inspecciones-5s.exportar-excel', inspeccion_id)}
-                                        className="brand-green-gradient inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-700 px-3 py-1.5 text-xs font-medium text-white transition hover:brightness-110"
-                                    >
-                                        <FileSpreadsheet className="h-3.5 w-3.5" />
-                                        Descargar Excel
-                                    </a>
-                                </div>
-                            )}
+                            <div>
+                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+                                    {solo_lectura
+                                        ? inspeccion_pendiente
+                                            ? 'Jornada pendiente de inspección 5S'
+                                            : 'Detalle de inspección 5S'
+                                        : inspeccion_id
+                                          ? 'Editar inspección 5S'
+                                          : 'Formulario de Inspección 5S'}
+                                </h1>
+                                <p className="text-muted-foreground mt-0.5 text-sm">
+                                    {placa}
+                                    {placa_adicional ? ` + ${placa_adicional}` : ''} · {centro} · {formatFecha(fecha)}
+                                </p>
+                            </div>
                         </div>
-                    </CardHeader>
-                </Card>
-
-                {inspeccion_pendiente ? (
-                    <div className="space-y-5">
-                        <Card>
-                            <CardHeader>
-                                <div>
-                                    <p className="text-foreground text-sm font-semibold">Inspección pendiente</p>
-                                    <p className="text-muted-foreground mt-1 text-sm">Aún no existe un registro de inspección para esta jornada.</p>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="space-y-5">
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                    <div>
-                                        <p className="text-muted-foreground text-xs">Fecha</p>
-                                        <p className="text-foreground mt-1 text-sm">{formatFecha(fecha)}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-muted-foreground text-xs">Centro</p>
-                                        <p className="text-foreground mt-1 text-sm">{centro}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-muted-foreground text-xs">Vehículo</p>
-                                        <p className="text-foreground mt-1 font-mono text-sm">
-                                            {placa}
-                                            {placa_adicional ? ` + ${placa_adicional}` : ''}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div>
-                                    <p className="text-foreground text-sm font-semibold">Tripulación programada</p>
-                                    <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                        {tripulantes.length > 0 ? (
-                                            tripulantes.map((tripulante, index) => (
-                                                <div key={`${tripulante.cedula}-${index}`} className="min-w-0">
-                                                    <p className="text-foreground text-sm">{tripulante.nombres}</p>
-                                                    {tripulante.cargo && <p className="text-muted-foreground mt-1 text-xs">{tripulante.cargo}</p>}
-                                                    {tripulante.cedula && (
-                                                        <p className="text-muted-foreground mt-1 font-mono text-[11px]">CC {tripulante.cedula}</p>
-                                                    )}
-                                                </div>
-                                            ))
-                                        ) : (
-                                            <span className="text-muted-foreground text-sm">Sin tripulación registrada</span>
-                                        )}
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <div className="flex justify-end">
-                            <Button type="button" variant="outline" onClick={() => router.visit(route('flota.inspecciones-5s.historial'))}>
-                                Volver al historial
-                            </Button>
-                        </div>
+                        {inspeccion_id && (
+                            <div className="flex shrink-0 flex-nowrap items-center gap-2">
+                                <a
+                                    href={route('flota.inspecciones-5s.exportar-excel', inspeccion_id)}
+                                    className="brand-green-gradient inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-700 px-3 py-1.5 text-xs font-medium text-white transition hover:brightness-110"
+                                >
+                                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                                    Descargar Excel
+                                </a>
+                            </div>
+                        )}
                     </div>
-                ) : (
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-5">
+                    {inspeccion_pendiente && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 dark:border-amber-800 dark:bg-amber-900/20">
+                            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                                Esta jornada aún no tiene inspección registrada.
+                            </p>
+                            <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+                                El conductor de la tripulación deberá diligenciarla el día de la jornada.
+                            </p>
+                        </div>
+                    )}
                         <div className="grid gap-5 lg:grid-cols-3">
                             <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm lg:col-start-3 lg:row-start-1">
                                 <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
@@ -486,12 +476,35 @@ export default function Inspeccion5sCreate({
                                             value={data.kilometraje_actual}
                                             onChange={(e) => {
                                                 setData('kilometraje_actual', e.currentTarget.value);
-                                                clearErrors('kilometraje_actual');
                                             }}
                                             aria-invalid={Boolean(errors.kilometraje_actual)}
                                         />
                                         {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
                                     </div>
+
+                                    {/* Tripulación — dentro de la card lateral */}
+                                    {tripulantes.length > 0 && (
+                                        <div className="border-t pt-3">
+                                            <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+                                                <Users className="h-3.5 w-3.5" />
+                                                Tripulación
+                                            </p>
+                                            <div className="space-y-2">
+                                                {tripulantes.map((tripulante, index) => (
+                                                    <div key={`${tripulante.cedula}-${index}`} className="min-w-0">
+                                                        <p className="text-foreground text-sm font-normal">{tripulante.nombres}</p>
+                                                        {tripulante.cargo && (
+                                                            <p className="text-muted-foreground text-xs">{tripulante.cargo}</p>
+                                                        )}
+                                                        {tripulante.cedula && (
+                                                            <p className="text-muted-foreground font-mono text-[11px]">CC {tripulante.cedula}</p>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div className="flex items-center justify-between gap-3 border-t pt-3">
                                         <div>
                                             <p className="text-muted-foreground text-xs">Puntaje 5S</p>
@@ -543,30 +556,6 @@ export default function Inspeccion5sCreate({
                                         </TableBody>
                                     </Table>
                                 </div>
-                            </div>
-                        </div>
-
-                        <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm">
-                            <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
-                                <p className="text-foreground flex items-center gap-1.5 text-sm font-semibold">
-                                    <Users className="text-muted-foreground h-4 w-4" />
-                                    Tripulación
-                                </p>
-                            </div>
-                            <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-                                {tripulantes.length > 0 ? (
-                                    tripulantes.map((tripulante, index) => (
-                                        <div key={`${tripulante.cedula}-${index}`} className="min-w-0">
-                                            <p className="text-foreground text-sm font-normal">{tripulante.nombres}</p>
-                                            {tripulante.cargo && <p className="text-foreground mt-1 text-xs font-normal">{tripulante.cargo}</p>}
-                                            {tripulante.cedula && (
-                                                <p className="text-muted-foreground mt-1 font-mono text-[11px]">CC {tripulante.cedula}</p>
-                                            )}
-                                        </div>
-                                    ))
-                                ) : (
-                                    <span className="text-muted-foreground text-sm">Sin tripulación registrada</span>
-                                )}
                             </div>
                         </div>
 
@@ -783,8 +772,8 @@ export default function Inspeccion5sCreate({
                                     >
                                         Cancelar
                                     </Button>
-                                    <Button type="submit" disabled={processing} className="gap-2">
-                                        {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
+                                    <Button type="submit" disabled={submitting} className="gap-2">
+                                        {submitting && <LoaderCircle className="h-4 w-4 animate-spin" />}
                                         {inspeccion_id ? 'Actualizar inspección' : 'Guardar inspección'}
                                     </Button>
                                 </>

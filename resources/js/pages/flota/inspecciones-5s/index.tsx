@@ -5,6 +5,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, ChevronRight, ClipboardCheck, Eye, Filter, Pencil, Truck, Users } from 'lucide-react';
+import { useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -79,13 +80,29 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
     const { props } = usePage<{ flash?: { error?: string; success?: string } }>();
     const flashError = props.flash?.error;
 
+    const [filtroColaborador, setFiltroColaborador] = useState('');
+    const [filtroPlaca, setFiltroPlaca] = useState('');
+
     const completadas = vehiculos_asignados.filter((v) => estadoDeVehiculo(v) === 'completada');
     const pendientes = vehiculos_asignados.filter((v) => estadoDeVehiculo(v) === 'pendiente');
     const vencidas = vehiculos_asignados.filter((v) => estadoDeVehiculo(v) === 'vencida');
     const ordenEstados: Record<Estado, number> = { pendiente: 0, completada: 1, vencida: 2 };
-    const ordenados = [...vehiculos_asignados].sort(
-        (a, b) => b.fecha.localeCompare(a.fecha) || ordenEstados[estadoDeVehiculo(a)] - ordenEstados[estadoDeVehiculo(b)],
-    );
+
+    const vehiculosFiltrados = [...vehiculos_asignados]
+        .filter((v) => {
+            if (filtroPlaca && !v.placa.toUpperCase().includes(filtroPlaca.toUpperCase())) return false;
+            if (filtroColaborador) {
+                const q = filtroColaborador.toLowerCase();
+                const enTripulacion = v.tripulantes.some(
+                    (t) => t.nombres.toLowerCase().includes(q) || t.cedula.includes(q),
+                );
+                if (!enTripulacion) return false;
+            }
+            return true;
+        })
+        .sort((a, b) => b.fecha.localeCompare(a.fecha) || ordenEstados[estadoDeVehiculo(a)] - ordenEstados[estadoDeVehiculo(b)]);
+
+    const ordenados = vehiculosFiltrados;
 
     const cambiarFecha = (nuevaFecha: string) => {
         router.get(route('flota.inspecciones-5s.index'), { fecha: nuevaFecha }, { preserveScroll: true, replace: true });
@@ -96,28 +113,26 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
             <Head title="Inspección 5S de Vehículos" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card border-0">
-                    <CardHeader className="p-0">
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-3">
-                                <div
-                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
-                                    style={{ background: 'var(--brand-green-gradient)' }}
-                                >
-                                    <ClipboardCheck className="h-7 w-7 text-white" />
-                                </div>
-                                <div>
-                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">Inspección 5S de Vehículos</h1>
-                                    <p className="text-muted-foreground mt-1 text-xs">
-                                        {colaborador_nombre
-                                            ? `Hola, ${colaborador_nombre}. Consulta tus jornadas asignadas.`
-                                            : 'Consulta las inspecciones asignadas a tu usuario.'}
-                                    </p>
-                                </div>
+                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
+                    <div className="mb-4 flex items-center justify-between gap-4">
+                        <div className="flex shrink-0 items-center gap-3">
+                            <div
+                                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                style={{ background: 'var(--brand-green-gradient)' }}
+                            >
+                                <ClipboardCheck className="h-7 w-7 text-white" />
+                            </div>
+                            <div>
+                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Inspección 5S de Vehículos</h1>
+                                <p className="text-muted-foreground mt-0.5 text-sm">
+                                    {colaborador_nombre
+                                        ? `Hola, ${colaborador_nombre}. Consulta tus jornadas asignadas.`
+                                        : 'Consulta las inspecciones asignadas a tu usuario.'}
+                                </p>
                             </div>
                         </div>
-                    </CardHeader>
-                </Card>
+                    </div>
+                </div>
 
                 {/* Flash de error (ej. intentó abrir formulario de otra fecha) */}
                 {flashError && (
@@ -144,7 +159,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                     <CardContent className="grid grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
                             <label htmlFor="fecha-inspeccion" className="text-foreground mb-1 block text-[11px] font-medium">
-                                Fecha de jornada (vacío: todas)
+                                Fecha de jornada
                             </label>
                             <Input
                                 id="fecha-inspeccion"
@@ -153,6 +168,33 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                 max={hoy}
                                 onChange={(event) => cambiarFecha(event.target.value)}
                                 className="h-9 text-sm"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="filtro-colaborador" className="text-foreground mb-1 block text-[11px] font-medium">
+                                Colaborador
+                            </label>
+                            <Input
+                                id="filtro-colaborador"
+                                type="text"
+                                placeholder="Nombre o cédula…"
+                                value={filtroColaborador}
+                                onChange={(e) => setFiltroColaborador(e.target.value)}
+                                className="h-9 text-sm"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="filtro-placa" className="text-foreground mb-1 block text-[11px] font-medium">
+                                Placa
+                            </label>
+                            <Input
+                                id="filtro-placa"
+                                type="text"
+                                placeholder="ABC123…"
+                                value={filtroPlaca}
+                                onChange={(e) => setFiltroPlaca(e.target.value.toUpperCase())}
+                                className="h-9 font-mono text-sm uppercase"
+                                maxLength={8}
                             />
                         </div>
                     </CardContent>

@@ -116,17 +116,23 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
                     )}
                 </div>
             )}
-            <canvas
-                ref={canvasRef}
-                width={400}
-                height={150}
-                className={`border-input touch-none rounded-md border bg-white ${canvasClassName}`}
-                onPointerDown={start}
-                onPointerMove={move}
-                onPointerUp={end}
-                onPointerLeave={end}
-            />
-            {helpText && <p className="text-muted-foreground text-xs">{helpText}</p>}
+            <div className="relative">
+                <canvas
+                    ref={canvasRef}
+                    width={400}
+                    height={150}
+                    className={`border-input touch-none rounded-md border bg-white ${canvasClassName}`}
+                    onPointerDown={start}
+                    onPointerMove={move}
+                    onPointerUp={end}
+                    onPointerLeave={end}
+                />
+                {helpText && !hasSignature && (
+                    <p className="text-muted-foreground pointer-events-none absolute inset-0 flex items-center justify-center text-xs">
+                        {helpText}
+                    </p>
+                )}
+            </div>
         </div>
     );
 });

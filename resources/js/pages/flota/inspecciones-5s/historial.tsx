@@ -170,42 +170,43 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
             <Head title="Historial Inspecciones 5S" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card border-0">
-                    <CardHeader className="p-0">
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-center gap-3">
-                                <div className="bg-muted/50 border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm sm:h-14 sm:w-14">
-                                    <ClipboardCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-                                </div>
-                                <div>
-                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">Historial de Inspecciones 5S</h1>
-                                    <p className="text-muted-foreground mt-1 text-xs">
-                                        {resumen.realizadas} inspecciones realizadas · {resumen.faltantes} faltantes
-                                    </p>
-                                </div>
+                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
+                    <div className="mb-4 flex items-center justify-between gap-4">
+                        <div className="flex shrink-0 items-center gap-3">
+                            <div
+                                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                style={{ background: 'var(--brand-green-gradient)' }}
+                            >
+                                <ClipboardCheck className="h-7 w-7 text-white" />
                             </div>
-                            <div className="flex items-center">
-                                <div className="flex gap-1.5">
-                                    {['', 'UC', 'UD'].map((codigoCentro) => (
-                                        <button
-                                            key={codigoCentro || 'todos'}
-                                            type="button"
-                                            onClick={() => setCentro(codigoCentro)}
-                                            aria-pressed={centro === codigoCentro}
-                                            className={`rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
-                                                centro === codigoCentro
-                                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                                    : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
-                                            }`}
-                                        >
-                                            {codigoCentro || 'Todos'}
-                                        </button>
-                                    ))}
-                                </div>
+                            <div>
+                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Historial de Inspecciones 5S</h1>
+                                <p className="text-muted-foreground mt-0.5 text-sm">
+                                    {resumen.realizadas} inspecciones realizadas · {resumen.faltantes} faltantes
+                                </p>
                             </div>
                         </div>
-                    </CardHeader>
-                </Card>
+                        <div className="flex shrink-0 items-center gap-2">
+                            <div className="flex gap-1.5">
+                                {['', 'UC', 'UD'].map((codigoCentro) => (
+                                    <button
+                                        key={codigoCentro || 'todos'}
+                                        type="button"
+                                        onClick={() => setCentro(codigoCentro)}
+                                        aria-pressed={centro === codigoCentro}
+                                        className={`rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
+                                            centro === codigoCentro
+                                                ? 'bg-emerald-600 text-white shadow-sm'
+                                                : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+                                        }`}
+                                    >
+                                        {codigoCentro || 'Todos'}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 {props.flash?.success && (
                     <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300">
