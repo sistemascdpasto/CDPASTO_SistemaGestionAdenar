@@ -174,7 +174,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
                                 <div className="bg-muted/50 border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm sm:h-14 sm:w-14">
-                                    <ClipboardCheck className="text-primary h-6 w-6" />
+                                    <ClipboardCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
                                 </div>
                                 <div>
                                     <h1 className="text-foreground text-xl font-semibold tracking-tight">Historial de Inspecciones 5S</h1>
@@ -191,10 +191,10 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                                             type="button"
                                             onClick={() => setCentro(codigoCentro)}
                                             aria-pressed={centro === codigoCentro}
-                                            className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
+                                            className={`rounded-md px-3 py-1.5 text-xs font-bold transition-all ${
                                                 centro === codigoCentro
-                                                    ? 'border-primary bg-primary text-primary-foreground'
-                                                    : 'border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'
+                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                    : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
                                             }`}
                                         >
                                             {codigoCentro || 'Todos'}

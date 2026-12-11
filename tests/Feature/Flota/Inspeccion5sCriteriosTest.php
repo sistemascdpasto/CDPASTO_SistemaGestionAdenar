@@ -403,14 +403,16 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertSame($rutasGuardadas, $inspeccion->fresh()->evidencias);
     }
 
-    public function test_collaborators_do_not_receive_access_to_the_full_history_link(): void
+    public function test_viewing_an_inspection_uses_the_shared_form_in_read_only_mode(): void
     {
         [$conductor, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->toDateString());
 
         $this->actingAs($conductor)
             ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('puede_ver_historial', false));
+            ->assertInertia(fn ($page) => $page
+                ->component('flota/inspecciones-5s/create')
+                ->where('solo_lectura', true));
 
         $flota = User::factory()->create();
         $flota->assignRole(Role::findOrCreate('Flota', 'web'));
@@ -418,7 +420,9 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('puede_ver_historial', true));
+            ->assertInertia(fn ($page) => $page
+                ->component('flota/inspecciones-5s/create')
+                ->where('solo_lectura', true));
     }
 
     public function test_flota_can_permanently_delete_inspection_criteria_and_evidence(): void
@@ -673,9 +677,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('inspeccion.cinco_s.s1_c1.accion_correctiva', 'Asegurar la carga')
-                ->where('inspeccion.responsable_nombre', $driver->name)
-                ->has('inspeccion.cinco_s', 11)
+                ->component('flota/inspecciones-5s/create')
+                ->where('solo_lectura', true)
+                ->where('criterios.s1_c1.accion_correctiva', 'Asegurar la carga')
+                ->where('responsable_nombre', $driver->name)
             );
     }
 

@@ -99,8 +99,11 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 shadow-sm sm:h-14 sm:w-14">
-                                    <ClipboardCheck className="h-6 w-6 text-white" />
+                                <div
+                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
+                                    style={{ background: 'var(--brand-green-gradient)' }}
+                                >
+                                    <ClipboardCheck className="h-7 w-7 text-white" />
                                 </div>
                                 <div>
                                     <h1 className="text-xl font-semibold tracking-tight text-white">Inspección 5S de Vehículos</h1>

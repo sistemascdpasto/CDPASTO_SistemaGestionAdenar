@@ -101,51 +101,10 @@ class Inspeccion5sController extends Controller
 
         $this->autorizarEdicion($request, $servicio, $inspeccion);
 
-        $criterios = $inspeccion->criterios->keyBy('criterio')
-            ->map(fn ($criterio) => [
-                'resultado' => (bool) $criterio->resultado,
-                'accion_correctiva' => $criterio->accion_correctiva ?? '',
-            ])
-            ->all();
-        $puedeFirmarFlota = $this->esGestion($request);
-        $puedeFirmarConductor = ! $puedeFirmarFlota;
-
-        return Inertia::render('flota/inspecciones-5s/create', [
-            'inspeccion_id' => $inspeccion->id,
-            'modulacion_id' => $inspeccion->modulacion_id,
-            'modulacion_item_id' => $inspeccion->modulacion_item_id,
-            'placa' => $inspeccion->placa,
-            'placa_adicional' => $inspeccion->modulacionItem?->placa_adicional,
-            'centro' => $inspeccion->centro,
-            'fecha' => $inspeccion->fecha->format('Y-m-d'),
-            'tripulantes' => $inspeccion->modulacionItem
-                ? $servicio->tripulantesDelItem($inspeccion->modulacionItem)
-                : [],
-            'criterios' => $criterios,
-            'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
-            'evidencias_existentes' => collect($inspeccion->evidencias ?? [])
-                ->map(fn (string $path) => [
-                    'path' => $path,
-                    'url' => Storage::url($path),
-                ])
-                ->values()
-                ->all(),
-            'observaciones_generales' => $inspeccion->observaciones_generales ?? '',
-            'responsable_nombre' => $this->responsableNombre($inspeccion),
-            'kilometraje_actual' => $inspeccion->kilometraje_actual,
-            'firma_conductor_url' => $inspeccion->firma_conductor_path
-                ? Storage::url($inspeccion->firma_conductor_path)
-                : null,
-            'nombre_firma_conductor' => $inspeccion->nombre_firma_conductor
-                ?? ($puedeFirmarConductor ? $request->user()->name : ''),
-            'puede_firmar_conductor' => $puedeFirmarConductor && ! $inspeccion->firma_conductor_path,
-            'firma_flota_url' => $inspeccion->firma_flota_path
-                ? Storage::url($inspeccion->firma_flota_path)
-                : null,
-            'nombre_firma_flota' => $inspeccion->nombre_firma_flota
-                ?? ($puedeFirmarFlota ? $request->user()->name : ''),
-            'puede_firmar_flota' => $puedeFirmarFlota && ! $inspeccion->firma_flota_path,
-        ]);
+        return Inertia::render(
+            'flota/inspecciones-5s/create',
+            $this->datosFormularioInspeccion($request, $servicio, $inspeccion)
+        );
     }
 
     // ── Actualizar inspección ─────────────────────────────────────────────────
@@ -349,41 +308,14 @@ class Inspeccion5sController extends Controller
             'No tienes acceso a esta inspección.'
         );
 
-        return Inertia::render('flota/inspecciones-5s/show', [
-            'inspeccion' => [
-                'id'                      => $inspeccion->id,
-                'placa'                   => $inspeccion->placa,
-                'fecha'                   => $inspeccion->fecha->format('Y-m-d'),
-                'centro'                  => $inspeccion->centro,
-                'colaborador_nombres'     => $inspeccion->colaborador_nombres,
-                'colaborador_cedula'      => $inspeccion->colaborador_cedula,
-                'cinco_s'                 => $inspeccion->cincoS(),
-                'responsable_nombre'      => $this->responsableNombre($inspeccion),
-                'puntaje'                 => $inspeccion->puntaje(),
-                'porcentaje'              => $inspeccion->porcentaje(),
-                'observaciones_generales' => $inspeccion->observaciones_generales,
-                'kilometraje_actual' => $inspeccion->kilometraje_actual,
-                'firma_conductor_url' => $inspeccion->firma_conductor_path
-                    ? Storage::url($inspeccion->firma_conductor_path)
-                    : null,
-                'nombre_firma_conductor' => $inspeccion->nombre_firma_conductor,
-                'firma_flota_url' => $inspeccion->firma_flota_path
-                    ? Storage::url($inspeccion->firma_flota_path)
-                    : null,
-                'nombre_firma_flota' => $inspeccion->nombre_firma_flota,
-                'evidencias'              => collect($inspeccion->evidencias)
-                    ->map(fn (string $path) => Storage::url($path))
-                    ->all(),
-                'tripulantes'             => transform(
-                    $inspeccion->modulacionItem,
-                    fn (ModulacionItem $item) => $servicio->tripulantesDelItem($item),
-                    []
-                ),
-                'created_at'              => $inspeccion->created_at?->format('Y-m-d H:i'),
-            ],
-            'puede_editar' => $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
-            'puede_ver_historial' => $this->esGestion($request),
-        ]);
+        return Inertia::render(
+            'flota/inspecciones-5s/create',
+            [
+                ...$this->datosFormularioInspeccion($request, $servicio, $inspeccion, true),
+                'puede_editar' => $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
+                'puede_ver_historial' => $this->esGestion($request),
+            ]
+        );
     }
 
     public function exportarExcel(Request $request, InspeccionService5s $servicio, int $id): BinaryFileResponse
@@ -899,6 +831,60 @@ class Inspeccion5sController extends Controller
                 ?? $inspeccion->colaborador_nombres
                 ?? ''
         );
+    }
+
+    private function datosFormularioInspeccion(
+        Request $request,
+        InspeccionService5s $servicio,
+        VehiculoInspeccion5s $inspeccion,
+        bool $soloLectura = false
+    ): array {
+        $puedeFirmarFlota = ! $soloLectura && $this->esGestion($request);
+        $puedeFirmarConductor = ! $soloLectura && ! $puedeFirmarFlota;
+
+        return [
+            'inspeccion_id' => $inspeccion->id,
+            'modulacion_id' => $inspeccion->modulacion_id,
+            'modulacion_item_id' => $inspeccion->modulacion_item_id,
+            'placa' => $inspeccion->placa,
+            'placa_adicional' => $inspeccion->modulacionItem?->placa_adicional,
+            'centro' => $inspeccion->centro,
+            'fecha' => $inspeccion->fecha->format('Y-m-d'),
+            'tripulantes' => $inspeccion->modulacionItem
+                ? $servicio->tripulantesDelItem($inspeccion->modulacionItem)
+                : [],
+            'criterios' => $inspeccion->criterios->keyBy('criterio')
+                ->map(fn ($criterio) => [
+                    'resultado' => (bool) $criterio->resultado,
+                    'accion_correctiva' => $criterio->accion_correctiva ?? '',
+                ])
+                ->all(),
+            'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
+            'evidencias_existentes' => collect($inspeccion->evidencias ?? [])
+                ->map(fn (string $path) => [
+                    'path' => $path,
+                    'url' => Storage::url($path),
+                ])
+                ->values()
+                ->all(),
+            'observaciones_generales' => $inspeccion->observaciones_generales ?? '',
+            'responsable_nombre' => $this->responsableNombre($inspeccion),
+            'responsable_cedula' => $inspeccion->colaborador_cedula,
+            'kilometraje_actual' => $inspeccion->kilometraje_actual,
+            'firma_conductor_url' => $inspeccion->firma_conductor_path
+                ? Storage::url($inspeccion->firma_conductor_path)
+                : null,
+            'nombre_firma_conductor' => $inspeccion->nombre_firma_conductor
+                ?? ($puedeFirmarConductor ? $request->user()->name : ''),
+            'puede_firmar_conductor' => $puedeFirmarConductor && ! $inspeccion->firma_conductor_path,
+            'firma_flota_url' => $inspeccion->firma_flota_path
+                ? Storage::url($inspeccion->firma_flota_path)
+                : null,
+            'nombre_firma_flota' => $inspeccion->nombre_firma_flota
+                ?? ($puedeFirmarFlota ? $request->user()->name : ''),
+            'puede_firmar_flota' => $puedeFirmarFlota && ! $inspeccion->firma_flota_path,
+            'solo_lectura' => $soloLectura,
+        ];
     }
 
     private function nombreCompleto(Colaborador $colaborador): string
