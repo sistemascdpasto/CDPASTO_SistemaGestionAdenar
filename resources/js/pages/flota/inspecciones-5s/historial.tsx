@@ -22,13 +22,15 @@ import { useEffect, useRef, useState } from 'react';
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface InspeccionResumen {
-    id: number;
+    id: number | null;
+    modulacion_item_id: number | null;
     placa: string;
     fecha: string;
     centro: string;
     colaborador_nombres: string;
-    puntaje: number;
-    porcentaje: number;
+    puntaje: number | null;
+    porcentaje: number | null;
+    estado: 'realizada' | 'pendiente';
 }
 
 interface PaginationLink {
@@ -54,6 +56,7 @@ interface Filters {
     placa: string;
     centro: string;
     colaborador: string;
+    estado: 'todos' | 'realizadas' | 'pendientes';
 }
 
 interface Resumen {
@@ -81,7 +84,11 @@ function formatFecha(fecha: string): string {
     return `${d}/${m}/${y}`;
 }
 
-function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number; porcentaje: number }) {
+function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number | null; porcentaje: number | null }) {
+    if (puntaje === null || porcentaje === null) {
+        return <span className="text-muted-foreground text-xs">—</span>;
+    }
+
     const color =
         puntaje >= 10
             ? 'bg-green-100 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800'
@@ -105,6 +112,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
     const [placa, setPlaca] = useState(filters.placa ?? '');
     const [centro, setCentro] = useState(filters.centro ?? '');
     const [colaborador, setColaborador] = useState(filters.colaborador ?? '');
+    const [estado, setEstado] = useState<Filters['estado']>(filters.estado ?? 'todos');
     const [inspeccionAEliminar, setInspeccionAEliminar] = useState<InspeccionResumen | null>(null);
 
     const isFirstRender = useRef(true);
@@ -118,6 +126,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                 placa: overrides.placa ?? placa,
                 centro: overrides.centro ?? centro,
                 colaborador: overrides.colaborador ?? colaborador,
+                estado: overrides.estado ?? estado,
             },
             { preserveState: true, preserveScroll: true, replace: true },
         );
@@ -132,7 +141,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
         const timeout = setTimeout(() => applyFilters(), 400);
         return () => clearTimeout(timeout);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fechaDesde, fechaHasta, placa, centro, colaborador]);
+    }, [fechaDesde, fechaHasta, placa, centro, colaborador, estado]);
 
     const handleClear = () => {
         setFechaDesde('');
@@ -140,6 +149,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
         setPlaca('');
         setCentro('');
         setColaborador('');
+        setEstado('todos');
         router.get(route('flota.inspecciones-5s.historial'), {}, { preserveState: false });
     };
 
@@ -152,23 +162,23 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
         });
     };
 
-    const hasFilters = Boolean(fechaDesde || fechaHasta || placa || centro || colaborador);
+    const hasFilters = Boolean(fechaDesde || fechaHasta || placa || centro || colaborador || estado !== 'todos');
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Historial Inspecciones 5S" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card brand-green-gradient border-0 text-white">
+                <Card className="page-title-card border-0">
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 shadow-sm sm:h-14 sm:w-14">
-                                    <ClipboardCheck className="h-6 w-6 text-white" />
+                                <div className="bg-muted/50 border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm sm:h-14 sm:w-14">
+                                    <ClipboardCheck className="text-primary h-6 w-6" />
                                 </div>
                                 <div>
-                                    <h1 className="text-xl font-semibold tracking-tight text-white">Historial de Inspecciones 5S</h1>
-                                    <p className="mt-1 text-xs text-white/85">
+                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">Historial de Inspecciones 5S</h1>
+                                    <p className="text-muted-foreground mt-1 text-xs">
                                         {resumen.realizadas} inspecciones realizadas · {resumen.faltantes} faltantes
                                     </p>
                                 </div>
@@ -224,7 +234,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                             </button>
                         )}
                     </CardHeader>
-                    <CardContent className="grid grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
+                    <CardContent className="grid grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Desde</Label>
                             <Input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="h-9 text-sm" />
@@ -259,6 +269,21 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                                 />
                             </div>
                         </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="filtro-estado" className="text-xs">
+                                Estado
+                            </Label>
+                            <select
+                                id="filtro-estado"
+                                value={estado}
+                                onChange={(event) => setEstado(event.currentTarget.value as Filters['estado'])}
+                                className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm"
+                            >
+                                <option value="todos">Todos</option>
+                                <option value="realizadas">Realizadas</option>
+                                <option value="pendientes">Pendientes</option>
+                            </select>
+                        </div>
                     </CardContent>
                 </Card>
 
@@ -266,7 +291,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                     <CardHeader className="shared-table-toolbar flex-row">
                         <div className="shared-table-heading">
                             <ClipboardCheck className="shared-table-title-icon h-4 w-4" />
-                            <span className="shared-table-title">Inspecciones registradas</span>
+                            <span className="shared-table-title">Inspecciones diarias</span>
                         </div>
                         <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-900 sm:text-xs dark:text-emerald-100">
                             {inspecciones.total} registro{inspecciones.total !== 1 ? 's' : ''}
@@ -292,13 +317,14 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                                             <TableHead className="text-xs">Vehículo</TableHead>
                                             <TableHead className="text-xs">Centro</TableHead>
                                             <TableHead className="text-xs">Colaborador</TableHead>
+                                            <TableHead className="text-center text-xs">Estado</TableHead>
                                             <TableHead className="text-center text-xs">Puntaje</TableHead>
                                             <TableHead className="w-28 text-center text-xs">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {inspecciones.data.map((insp) => (
-                                            <TableRow key={insp.id} className="text-sm">
+                                            <TableRow key={insp.id ?? `pendiente-${insp.modulacion_item_id}-${insp.fecha}`} className="text-sm">
                                                 <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
                                                 <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
                                                 <TableCell>
@@ -308,35 +334,53 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                                                 </TableCell>
                                                 <TableCell>{insp.colaborador_nombres}</TableCell>
                                                 <TableCell className="text-center">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className={
+                                                            insp.estado === 'realizada'
+                                                                ? 'border-green-200 bg-green-50 text-[10px] text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+                                                                : 'border-amber-200 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400'
+                                                        }
+                                                    >
+                                                        {insp.estado === 'realizada' ? 'Realizada' : 'Pendiente'}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-center">
                                                     <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center justify-center gap-1">
-                                                        <Link
-                                                            href={route('flota.inspecciones-5s.show', insp.id)}
-                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                            title="Ver detalle"
-                                                            aria-label={`Ver inspección ${insp.placa}`}
-                                                        >
-                                                            <Eye className="h-4 w-4" />
-                                                        </Link>
-                                                        <Link
-                                                            href={route('flota.inspecciones-5s.edit', insp.id)}
-                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                            title="Editar inspección"
-                                                            aria-label={`Editar inspección ${insp.placa}`}
-                                                        >
-                                                            <Pencil className="h-4 w-4" />
-                                                        </Link>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setInspeccionAEliminar(insp)}
-                                                            className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                            title="Eliminar inspección"
-                                                            aria-label={`Eliminar inspección ${insp.placa}`}
-                                                        >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </button>
+                                                        {insp.estado === 'realizada' && insp.id !== null ? (
+                                                            <>
+                                                                <Link
+                                                                    href={route('flota.inspecciones-5s.show', insp.id)}
+                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                    title="Ver detalle"
+                                                                    aria-label={`Ver inspección ${insp.placa}`}
+                                                                >
+                                                                    <Eye className="h-4 w-4" />
+                                                                </Link>
+                                                                <Link
+                                                                    href={route('flota.inspecciones-5s.edit', insp.id)}
+                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                    title="Editar inspección"
+                                                                    aria-label={`Editar inspección ${insp.placa}`}
+                                                                >
+                                                                    <Pencil className="h-4 w-4" />
+                                                                </Link>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setInspeccionAEliminar(insp)}
+                                                                    className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                    title="Eliminar inspección"
+                                                                    aria-label={`Eliminar inspección ${insp.placa}`}
+                                                                >
+                                                                    <Trash2 className="h-4 w-4" />
+                                                                </button>
+                                                            </>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">Sin diligenciar</span>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                             </TableRow>

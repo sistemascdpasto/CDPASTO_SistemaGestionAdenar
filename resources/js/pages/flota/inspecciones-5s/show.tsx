@@ -1,9 +1,8 @@
-import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardCheck, FileSpreadsheet, ImageIcon, Truck, User, Users, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ClipboardCheck, FileSpreadsheet, ImageIcon, User, Users, XCircle } from 'lucide-react';
 import { useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -75,24 +74,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 function formatFecha(fecha: string): string {
     const [y, m, d] = fecha.split('-');
     return `${d}/${m}/${y}`;
-}
-
-function PuntajeColor(puntaje: number): string {
-    if (puntaje >= 10) return 'text-green-600 dark:text-green-400';
-    if (puntaje >= 7) return 'text-amber-600 dark:text-amber-400';
-    return 'text-red-600 dark:text-red-400';
-}
-
-function BgPuntaje(puntaje: number): string {
-    if (puntaje >= 10) return 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20';
-    if (puntaje >= 7) return 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20';
-    return 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20';
-}
-
-function DotColor(puntaje: number): string {
-    if (puntaje >= 10) return 'bg-green-500';
-    if (puntaje >= 7) return 'bg-amber-500';
-    return 'bg-red-500';
 }
 
 // ─── Componente ítem 5S ────────────────────────────────────────────────────────
@@ -167,47 +148,6 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar, puede_ver_h
                         <FileSpreadsheet className="h-3.5 w-3.5" />
                         Descargar Excel
                     </a>
-                </div>
-
-                {/* Resumen */}
-                <div className={`rounded-xl border p-5 ${BgPuntaje(inspeccion.puntaje)}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        {/* Vehículo */}
-                        <div className="flex items-center gap-3">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/60 dark:bg-black/20">
-                                <Truck className="text-foreground/70 h-5 w-5" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <span className="font-mono text-lg font-semibold tracking-wide">{inspeccion.placa}</span>
-                                    <Badge variant="outline" className="bg-white/50 px-1.5 text-[10px] dark:bg-black/20">
-                                        {inspeccion.centro}
-                                    </Badge>
-                                </div>
-                                <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                                    <CalendarDays className="h-3 w-3" />
-                                    <span>{formatFecha(inspeccion.fecha)}</span>
-                                </div>
-                                <p className="text-muted-foreground mt-1 text-xs">
-                                    Kilometraje: <span className="text-foreground font-medium">{inspeccion.kilometraje_actual ?? '—'} km</span>
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Puntaje */}
-                        <div className="text-right">
-                            <p className={`text-3xl font-bold ${PuntajeColor(inspeccion.puntaje)}`}>{inspeccion.puntaje}/11</p>
-                            <p className="text-muted-foreground text-sm font-medium">{inspeccion.porcentaje}% de cumplimiento</p>
-                            <div className="mt-1.5 flex justify-end gap-1.5">
-                                {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
-                                    <div
-                                        key={n}
-                                        className={`h-2.5 w-2.5 rounded-full ${n <= inspeccion.puntaje ? DotColor(inspeccion.puntaje) : 'bg-muted'}`}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <div className="grid gap-5 lg:grid-cols-3">

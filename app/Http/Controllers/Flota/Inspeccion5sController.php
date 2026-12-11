@@ -12,6 +12,7 @@ use App\Services\Flota\InspeccionService5s;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ class Inspeccion5sController extends Controller
         $hoy         = $this->hoy();
         $fecha       = $request->validate([
             'fecha' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$hoy],
-        ])['fecha'] ?? $hoy;
+        ])['fecha'] ?? null;
 
         $props = match ($colaborador) {
             null    => [
@@ -61,7 +62,7 @@ class Inspeccion5sController extends Controller
 
         return Inertia::render('flota/inspecciones-5s/index', [
             ...$props,
-            'fecha' => $fecha,
+            'fecha' => $fecha ?? '',
             'hoy'   => $hoy,
         ]);
     }
@@ -418,14 +419,19 @@ class Inspeccion5sController extends Controller
             'Solo el personal de Flota o Administradores pueden acceder al historial.'
         );
 
-        $fechaDesde = $request->input('fecha_desde') ?: now(self::ZONA)->startOfMonth()->toDateString();
-        $fechaHasta = $request->input('fecha_hasta') ?: $this->hoy();
+        $hoy = $this->hoy();
+        $fechaDesde = $request->input('fecha_desde') ?: $hoy;
+        $fechaHasta = $request->input('fecha_hasta') ?: $hoy;
         $placa      = trim((string) $request->input('placa', ''));
         $centro     = $request->input('centro', '');
         $validated = $request->validate([
             'colaborador' => ['nullable', 'string', 'max:100'],
+            'fecha_desde' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_desde'],
+            'estado' => ['nullable', 'in:todos,realizadas,pendientes'],
         ]);
         $colaborador = trim((string) ($validated['colaborador'] ?? ''));
+        $estado = $validated['estado'] ?? 'todos';
 
         $inspeccionesQuery = VehiculoInspeccion5s::query()
             ->whereDate('fecha', '>=', $fechaDesde)
@@ -460,21 +466,101 @@ class Inspeccion5sController extends Controller
                 ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id'))
             ->count();
 
-        $inspecciones = (clone $inspeccionesQuery)
+        $realizadas = (clone $inspeccionesQuery)
             ->with('criterios')
             ->orderByDesc('fecha')
             ->orderBy('placa')
-            ->paginate(25)
-            ->withQueryString()
-            ->through(fn (VehiculoInspeccion5s $i) => [
+            ->get()
+            ->map(fn (VehiculoInspeccion5s $i) => [
                 'id'                  => $i->id,
+                'modulacion_item_id'  => $i->modulacion_item_id,
                 'placa'               => $i->placa,
                 'fecha'               => $i->fecha->format('Y-m-d'),
                 'centro'              => $i->centro,
                 'colaborador_nombres' => $i->colaborador_nombres,
                 'puntaje'             => $i->puntaje(),
                 'porcentaje'          => $i->porcentaje(),
+                'estado'              => 'realizada',
             ]);
+
+        $pendientesQuery = ModulacionItem::query()
+            ->with('modulacion')
+            ->whereHas('modulacion', fn ($query) => $query
+                ->whereDate('fecha', '>=', $fechaDesde)
+                ->whereDate('fecha', '<=', $fechaHasta)
+                ->when(
+                    in_array($centro, self::CENTROS, true),
+                    fn ($query) => $query->where('centro', $centro)
+                ))
+            ->when($placa !== '', fn ($query) => $query->where('placa', 'like', "%{$placa}%"))
+            ->when($colaborador !== '', fn ($query) => $query->where(
+                fn ($subquery) => $subquery
+                    ->where('nombres', 'like', "%{$colaborador}%")
+                    ->orWhere('cedula', 'like', "%{$colaborador}%")
+                    ->orWhere('tripulacion', 'like', "%{$colaborador}%")
+            ))
+            ->whereNotExists(fn ($query) => $query
+                ->selectRaw('1')
+                ->from('vehiculo_inspecciones_5s as inspecciones')
+                ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id'));
+
+        $pendientes = $pendientesQuery
+            ->get()
+            ->sortByDesc(fn (ModulacionItem $item) => $item->modulacion?->fecha)
+            ->sortBy('placa')
+            ->values()
+            ->map(function (ModulacionItem $item) use ($fechaDesde): array {
+                $fechaModulacion = $item->modulacion?->fecha;
+                $fechaFila = is_string($fechaModulacion)
+                    ? substr($fechaModulacion, 0, 10)
+                    : ($fechaModulacion?->format('Y-m-d') ?? $fechaDesde);
+
+                return [
+                    'id'                  => null,
+                    'modulacion_item_id'  => $item->id,
+                    'placa'               => strtoupper(trim($item->placa)),
+                    'fecha'               => $fechaFila,
+                    'centro'              => $item->modulacion?->centro ?? '',
+                    'colaborador_nombres' => trim((string) ($item->nombres ?? '')),
+                    'puntaje'             => null,
+                    'porcentaje'          => null,
+                    'estado'              => 'pendiente',
+                ];
+            });
+
+        $filas = match ($estado) {
+            'realizadas' => $realizadas,
+            'pendientes' => $pendientes,
+            default => $realizadas->concat($pendientes),
+        };
+
+        $filas = $filas
+            ->sort(function (array $a, array $b): int {
+                $porFecha = strcmp($b['fecha'], $a['fecha']);
+                if ($porFecha !== 0) {
+                    return $porFecha;
+                }
+
+                $porPlaca = strcmp($a['placa'], $b['placa']);
+                if ($porPlaca !== 0) {
+                    return $porPlaca;
+                }
+
+                $ordenEstado = ['realizada' => 0, 'pendiente' => 1];
+
+                return $ordenEstado[$a['estado']] <=> $ordenEstado[$b['estado']];
+            })
+            ->values();
+
+        $paginaActual = max(1, $request->integer('page', 1));
+        $porPagina = 25;
+        $inspecciones = new LengthAwarePaginator(
+            $filas->forPage($paginaActual, $porPagina)->values(),
+            $filas->count(),
+            $porPagina,
+            $paginaActual,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         return Inertia::render('flota/inspecciones-5s/historial', [
             'inspecciones' => $inspecciones,
@@ -482,7 +568,7 @@ class Inspeccion5sController extends Controller
                 'realizadas' => $inspeccionesRealizadas,
                 'faltantes' => $inspeccionesFaltantes,
             ],
-            'filters'      => compact('fechaDesde', 'fechaHasta', 'placa', 'centro', 'colaborador'),
+            'filters'      => compact('fechaDesde', 'fechaHasta', 'placa', 'centro', 'colaborador', 'estado'),
         ]);
     }
 
@@ -585,15 +671,15 @@ class Inspeccion5sController extends Controller
     private function vehiculosConEstado(
         InspeccionService5s $servicio,
         Colaborador $colaborador,
-        string $fecha,
+        ?string $fecha,
         string $hoy
     ): Collection {
         // Marca la jornada como vencida si pasó el día sin inspección
-        return collect($servicio->vehiculosDelColaborador($colaborador, $fecha))
+        return collect($servicio->vehiculosDelColaborador($colaborador, $fecha, $hoy))
             ->map(fn (array $v) => [
                 ...$v,
                 'jornada_vencida' => ! $v['inspeccion_completada'] && $v['fecha'] < $hoy,
-                'puede_diligenciar' => $this->esConductor($colaborador),
+                'puede_diligenciar' => $this->esConductor($colaborador) && $v['fecha'] === $hoy,
             ])
             ->values();
     }

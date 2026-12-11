@@ -34,14 +34,16 @@ class InspeccionService5s
      *   inspeccion_completada: bool,
      * }>
      */
-    public function vehiculosDelColaborador(Colaborador $colaborador, string $fecha): Collection
+    public function vehiculosDelColaborador(Colaborador $colaborador, ?string $fecha = null, ?string $hasta = null): Collection
     {
         $cedula = trim((string) ($colaborador->cedula ?? ''));
         $colaboradorId = $colaborador->id;
 
-        // Busca todas las modulaciones del día (cualquier centro)
+        // Consulta todas las jornadas hasta hoy o limita a la fecha solicitada.
         $modulaciones = Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
-            ->whereDate('fecha', $fecha)
+            ->when($fecha !== null, fn ($query) => $query->whereDate('fecha', $fecha))
+            ->when($hasta !== null, fn ($query) => $query->whereDate('fecha', '<=', $hasta))
+            ->orderByDesc('fecha')
             ->orderBy('id')
             ->get();
 
@@ -62,7 +64,7 @@ class InspeccionService5s
                 ->get(['id', 'modulacion_item_id', 'colaborador_nombres'])
                 ->keyBy('modulacion_item_id');
 
-        return $items->map(function (array $entry) use ($fecha, $inspecciones) {
+        return $items->map(function (array $entry) use ($inspecciones) {
             /** @var Modulacion $modulacion */
             $modulacion = $entry['modulacion'];
             /** @var ModulacionItem $item */
@@ -77,7 +79,7 @@ class InspeccionService5s
                 'placa'                  => strtoupper(trim($item->placa)),
                 'placa_adicional'        => $item->placa_adicional ? strtoupper(trim($item->placa_adicional)) : null,
                 'centro'                 => $centro ?? '',
-                'fecha'                  => $fecha,
+                'fecha'                  => substr((string) $modulacion->fecha, 0, 10),
                 'tripulantes'            => $this->tripulantesDelItem($item),
                 'inspeccion_id'          => $inspeccion?->id,
                 'inspeccion_completada'  => $inspeccion !== null,

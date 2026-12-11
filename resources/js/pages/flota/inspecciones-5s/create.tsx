@@ -28,7 +28,6 @@ import {
     LoaderCircle,
     Trash2,
     Upload,
-    Users,
     XCircle,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -320,7 +319,7 @@ export default function Inspeccion5sCreate({
             <Head title={`${inspeccion_id ? 'Editar' : 'Inspección'} 5S — ${placa}`} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card brand-green-gradient border-0 text-white">
+                <Card className="page-title-card border-0">
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
@@ -328,15 +327,15 @@ export default function Inspeccion5sCreate({
                                     type="button"
                                     aria-label="Volver a inspecciones"
                                     onClick={() => router.visit(route('flota.inspecciones-5s.index', { fecha }))}
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/35 text-white transition-colors hover:bg-white/10"
+                                    className="text-muted-foreground hover:bg-muted hover:text-foreground border-border flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
                                 >
                                     <ChevronLeft className="h-4 w-4" />
                                 </button>
-                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 shadow-sm">
-                                    <ClipboardCheck className="h-6 w-6 text-white" />
+                                <div className="bg-muted/50 border-border flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border shadow-sm">
+                                    <ClipboardCheck className="text-primary h-6 w-6" />
                                 </div>
                                 <div>
-                                    <h1 className="text-xl font-semibold tracking-tight text-white">
+                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">
                                         {inspeccion_id ? 'Editar inspección 5S' : 'Formulario de Inspección 5S'}
                                     </h1>
                                 </div>
@@ -344,7 +343,7 @@ export default function Inspeccion5sCreate({
                             {inspeccion_id && (
                                 <a
                                     href={route('flota.inspecciones-5s.exportar-excel', inspeccion_id)}
-                                    className="brand-green-gradient inline-flex items-center justify-center gap-1.5 rounded-md border border-white/35 px-3 py-1.5 text-xs font-medium text-white transition hover:brightness-110"
+                                    className="border-input bg-background text-foreground hover:bg-accent inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
                                 >
                                     <FileSpreadsheet className="h-3.5 w-3.5" />
                                     Descargar Excel
@@ -352,32 +351,32 @@ export default function Inspeccion5sCreate({
                             )}
                         </div>
                     </CardHeader>
-                    <CardContent className="mt-4 border-t border-white/30 p-0 pt-3">
+                    <CardContent className="border-border mt-4 border-t p-0 pt-3">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/85">
+                            <div className="text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
                                 <span className="inline-flex items-center gap-1.5">
                                     <CalendarDays className="h-4 w-4" />
-                                    <span className="font-medium text-white">{formatFecha(fecha)}</span>
+                                    <span className="text-foreground font-medium">{formatFecha(fecha)}</span>
                                 </span>
                                 <span>
                                     Placa:{' '}
-                                    <span className="font-mono font-semibold text-white">
+                                    <span className="text-foreground font-mono font-semibold">
                                         {placa}
                                         {placa_adicional ? ` + ${placa_adicional}` : ''}
                                     </span>
                                 </span>
                                 <span>
-                                    Centro: <span className="font-semibold text-white">{centro}</span>
+                                    Centro: <span className="text-foreground font-semibold">{centro}</span>
                                 </span>
                             </div>
-                            <div className="flex items-center justify-between gap-4 text-white sm:justify-end">
+                            <div className="text-foreground flex items-center justify-between gap-4 sm:justify-end">
                                 <div className="text-right">
                                     <p className="text-xs font-semibold">Puntaje 5S: {puntaje}/11</p>
-                                    <p className="text-[11px] text-white/80">{Math.round((puntaje / 11) * 100)}% de cumplimiento</p>
+                                    <p className="text-muted-foreground text-[11px]">{Math.round((puntaje / 11) * 100)}% de cumplimiento</p>
                                 </div>
                                 <div className="flex gap-1" aria-label={`${puntaje} de 11 criterios cumplidos`}>
                                     {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
-                                        <div key={n} className={`h-1.5 w-1.5 rounded-full ${n <= puntaje ? 'bg-white' : 'bg-white/35'}`} />
+                                        <div key={n} className={`h-1.5 w-1.5 rounded-full ${n <= puntaje ? 'bg-primary' : 'bg-muted'}`} />
                                     ))}
                                 </div>
                             </div>
@@ -388,20 +387,16 @@ export default function Inspeccion5sCreate({
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border shadow-sm">
                         <div className="border-sidebar-border/70 dark:border-sidebar-border border-b px-5 py-3.5">
-                            <p className="text-foreground text-sm font-semibold">Información de la jornada</p>
+                            <p className="text-foreground text-sm font-semibold">Tripulación</p>
                         </div>
-                        <div className="grid gap-6 p-5 md:grid-cols-[1fr_16rem]">
+                        <div className="grid gap-5 p-5">
                             <div className="grid content-start gap-2">
-                                <div className="flex items-center gap-1.5">
-                                    <Users className="text-muted-foreground h-3.5 w-3.5" />
-                                    <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">Tripulación</p>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto pb-1">
                                     {tripulantes.length > 0 ? (
                                         tripulantes.map((tripulante, index) => (
                                             <div
                                                 key={`${tripulante.cedula}-${index}`}
-                                                className="border-sidebar-border/60 bg-muted/40 flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
+                                                className="border-sidebar-border/60 bg-muted/40 flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
                                             >
                                                 <span className="font-medium">{tripulante.nombres}</span>
                                                 {tripulante.cargo && <span className="text-muted-foreground">· {tripulante.cargo}</span>}
@@ -412,22 +407,28 @@ export default function Inspeccion5sCreate({
                                     )}
                                 </div>
                             </div>
-                            <div className="grid content-start gap-1.5">
-                                <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
-                                <Input
-                                    id="kilometraje_actual"
-                                    type="number"
-                                    min={0}
-                                    step={1}
-                                    required
-                                    value={data.kilometraje_actual}
-                                    onChange={(e) => {
-                                        setData('kilometraje_actual', e.currentTarget.value);
-                                        clearErrors('kilometraje_actual');
-                                    }}
-                                    aria-invalid={Boolean(errors.kilometraje_actual)}
-                                />
-                                {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid content-start gap-1.5">
+                                    <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
+                                    <Input
+                                        id="kilometraje_actual"
+                                        type="number"
+                                        min={0}
+                                        step={1}
+                                        required
+                                        value={data.kilometraje_actual}
+                                        onChange={(e) => {
+                                            setData('kilometraje_actual', e.currentTarget.value);
+                                            clearErrors('kilometraje_actual');
+                                        }}
+                                        aria-invalid={Boolean(errors.kilometraje_actual)}
+                                    />
+                                    {errors.kilometraje_actual && <p className="text-[11px] text-red-500">{errors.kilometraje_actual}</p>}
+                                </div>
+                                <div className="grid content-start gap-1.5">
+                                    <Label htmlFor="responsable_nombre">Responsable del diligenciamiento</Label>
+                                    <Input id="responsable_nombre" value={responsable_nombre} readOnly />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -565,11 +566,6 @@ export default function Inspeccion5sCreate({
                                 </p>
                             )}
                         </div>
-                    </div>
-
-                    <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-xl border px-5 py-4 shadow-sm">
-                        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Responsable del diligenciamiento</p>
-                        <p className="text-foreground mt-1 text-sm font-semibold">{responsable_nombre}</p>
                     </div>
 
                     {/* Firmas */}
