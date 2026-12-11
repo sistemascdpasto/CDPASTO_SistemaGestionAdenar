@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertTriangle, ChevronRight, ClipboardCheck, Eye, Filter, Truck, Users } from 'lucide-react';
+import { AlertTriangle, ChevronRight, ClipboardCheck, Eye, Filter, Pencil, Truck, Users } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,6 +27,7 @@ interface VehiculoAsignado {
     inspeccion_realizada_por: string | null;
     jornada_vencida: boolean;
     puede_diligenciar: boolean;
+    puede_editar: boolean;
 }
 
 interface Props {
@@ -95,7 +96,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
             <Head title="Inspección 5S de Vehículos" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card brand-green-gradient border-0 text-white">
+                <Card className="page-title-card border-0">
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
@@ -106,8 +107,8 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                     <ClipboardCheck className="h-7 w-7 text-white" />
                                 </div>
                                 <div>
-                                    <h1 className="text-xl font-semibold tracking-tight text-white">Inspección 5S de Vehículos</h1>
-                                    <p className="mt-1 text-xs text-white/85">
+                                    <h1 className="text-foreground text-xl font-semibold tracking-tight">Inspección 5S de Vehículos</h1>
+                                    <p className="text-muted-foreground mt-1 text-xs">
                                         {colaborador_nombre
                                             ? `Hola, ${colaborador_nombre}. Consulta tus jornadas asignadas.`
                                             : 'Consulta las inspecciones asignadas a tu usuario.'}
@@ -231,14 +232,26 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                     </TableCell>
                                                     <TableCell className="text-right">
                                                         {estado === 'completada' && vehiculo.inspeccion_id && (
-                                                            <Link
-                                                                href={route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)}
-                                                                className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                title="Ver detalle"
-                                                                aria-label={`Ver inspección ${vehiculo.placa}`}
-                                                            >
-                                                                <Eye className="h-4 w-4" />
-                                                            </Link>
+                                                            <div className="inline-flex items-center gap-1">
+                                                                <Link
+                                                                    href={route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)}
+                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                    title="Ver detalle"
+                                                                    aria-label={`Ver inspección ${vehiculo.placa}`}
+                                                                >
+                                                                    <Eye className="h-4 w-4" />
+                                                                </Link>
+                                                                {vehiculo.puede_editar && (
+                                                                    <Link
+                                                                        href={route('flota.inspecciones-5s.edit', vehiculo.inspeccion_id)}
+                                                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                                                                        title="Editar inspección"
+                                                                        aria-label={`Editar inspección ${vehiculo.placa}`}
+                                                                    >
+                                                                        <Pencil className="h-4 w-4" />
+                                                                    </Link>
+                                                                )}
+                                                            </div>
                                                         )}
                                                         {estado === 'pendiente' && vehiculo.puede_diligenciar && (
                                                             <Link

@@ -54,7 +54,7 @@ class Inspeccion5sController extends Controller
                 'sin_colaborador'     => true,
             ],
             default => [
-                'vehiculos_asignados' => $this->vehiculosConEstado($servicio, $colaborador, $fecha, $hoy),
+                'vehiculos_asignados' => $this->vehiculosConEstado($request, $servicio, $colaborador, $fecha, $hoy),
                 'sin_colaborador'     => false,
                 'colaborador_nombre'  => $this->nombreCompleto($colaborador),
             ],
@@ -71,6 +71,20 @@ class Inspeccion5sController extends Controller
 
     public function create(Request $request, InspeccionService5s $servicio): Response|RedirectResponse
     {
+        if ($this->esGestion($request)) {
+            $validated = $request->validate([
+                'modulacion_item_id' => ['required', 'integer', 'exists:modulacion_items,id'],
+                'fecha' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->hoy()],
+            ]);
+
+            return $this->formularioGestionPendiente(
+                $request,
+                $servicio,
+                (int) $validated['modulacion_item_id'],
+                $validated['fecha']
+            );
+        }
+
         $colaborador = $this->colaboradorObligatorio($request);
         $this->autorizarDiligenciamiento($colaborador);
         $fecha       = $this->fechaValida($request->input('fecha'));
@@ -105,6 +119,21 @@ class Inspeccion5sController extends Controller
             'flota/inspecciones-5s/create',
             $this->datosFormularioInspeccion($request, $servicio, $inspeccion)
         );
+    }
+
+    public function showPendiente(Request $request, InspeccionService5s $servicio, int $modulacionItemId): Response|RedirectResponse
+    {
+        abort_unless(
+            $this->esGestion($request),
+            403,
+            'Solo el personal de Flota o Administradores pueden consultar jornadas pendientes.'
+        );
+
+        $fecha = $request->validate([
+            'fecha' => ['required', 'date_format:Y-m-d'],
+        ])['fecha'];
+
+        return $this->formularioGestionPendiente($request, $servicio, $modulacionItemId, $fecha, true);
     }
 
     // ── Actualizar inspección ─────────────────────────────────────────────────
@@ -220,24 +249,35 @@ class Inspeccion5sController extends Controller
 
     public function store(Request $request, InspeccionService5s $servicio): RedirectResponse
     {
-        $colaborador = $this->colaboradorObligatorio($request);
-        $this->autorizarDiligenciamiento($colaborador);
-        $validated = $request->validate($this->reglas($request), $this->mensajes());
+        $esGestion = $this->esGestion($request);
+        $colaborador = $esGestion ? null : $this->colaboradorObligatorio($request);
+
+        if (! $esGestion) {
+            $this->autorizarDiligenciamiento($colaborador);
+        }
+
+        $validated = $request->validate($this->reglas($request, esGestion: $esGestion), $this->mensajes());
 
         // Regla de fecha en el backend (no confiar solo en el frontend)
         throw_unless(
-            $validated['fecha'] === $this->hoy(),
+            $esGestion
+                ? $validated['fecha'] <= $this->hoy()
+                : $validated['fecha'] === $this->hoy(),
             ValidationException::withMessages([
-                'fecha' => 'La inspección 5S solo puede registrarse el mismo día de la jornada.',
+                'fecha' => $esGestion
+                    ? 'No se pueden registrar inspecciones en jornadas futuras.'
+                    : 'La inspección 5S solo puede registrarse el mismo día de la jornada.',
             ])
         );
 
-        $this->autorizarAsignacion(
-            $servicio,
-            $colaborador,
-            (int) $validated['modulacion_item_id'],
-            $validated['fecha']
-        );
+        if (! $esGestion) {
+            $this->autorizarAsignacion(
+                $servicio,
+                $colaborador,
+                (int) $validated['modulacion_item_id'],
+                $validated['fecha']
+            );
+        }
 
         $item   = ModulacionItem::with('modulacion')->findOrFail($validated['modulacion_item_id']);
         $placa  = Str::of((string) $item->placa)->trim()->upper()->toString();
@@ -245,22 +285,42 @@ class Inspeccion5sController extends Controller
             ?? Vehiculo::where('placa', $placa)->value('centro')
             ?? '';
 
+        $datosFormulario = $servicio->datosFormulario((int) $item->id, $validated['fecha']);
+        abort_unless((bool) $datosFormulario, 404, 'La jornada no coincide con la fecha indicada.');
+
+        if ($datosFormulario['inspeccion']) {
+            return redirect()
+                ->route('flota.inspecciones-5s.show', $datosFormulario['inspeccion']->id)
+                ->with('error', 'Esta jornada ya tiene una inspección registrada.');
+        }
+
         $this->evitarDuplicado($placa, $validated['fecha'], $centro);
         $this->validarKilometraje($placa, $validated['fecha'], (int) $validated['kilometraje_actual']);
 
         $evidencias = $this->guardarEvidencias($request, $placa);
-        $firmaConductorPath = $this->guardarFirma($request->file('firma_conductor'), $placa);
+        $firmaConductorPath = $esGestion ? null : $this->guardarFirma($request->file('firma_conductor'), $placa);
+        $firmaFlotaPath = $esGestion ? $this->guardarFirma($request->file('firma_flota'), $placa) : null;
         $usuario = $request->user();
+        $tripulanteResponsable = collect($servicio->tripulantesDelItem($item))->first();
+        $colaboradorId = $colaborador?->id ?? $item->colaborador_id;
+        $colaboradorNombres = $colaborador
+            ? $this->nombreCompleto($colaborador)
+            : (trim((string) ($item->nombres ?? '')) ?: ($tripulanteResponsable['nombres'] ?? 'Sin colaborador asignado'));
+        $colaboradorCedula = $colaborador?->cedula ?? $item->cedula ?? $tripulanteResponsable['cedula'] ?? null;
 
         $inspeccion = DB::transaction(function () use (
             $validated,
             $item,
             $placa,
             $centro,
-            $colaborador,
+            $colaboradorId,
+            $colaboradorNombres,
+            $colaboradorCedula,
             $evidencias,
             $firmaConductorPath,
-            $usuario
+            $firmaFlotaPath,
+            $usuario,
+            $esGestion
         ): VehiculoInspeccion5s {
             $inspeccion = VehiculoInspeccion5s::create(
                 collect($validated)
@@ -270,13 +330,16 @@ class Inspeccion5sController extends Controller
                         'modulacion_id' => $item->modulacion_id,
                         'placa' => $placa,
                         'centro' => $centro,
-                        'colaborador_id' => $colaborador->id,
-                        'colaborador_nombres' => $this->nombreCompleto($colaborador),
-                        'colaborador_cedula' => $colaborador->cedula,
+                        'colaborador_id' => $colaboradorId,
+                        'colaborador_nombres' => $colaboradorNombres,
+                        'colaborador_cedula' => $colaboradorCedula,
                         'evidencias' => $evidencias,
                         'firma_conductor_path' => $firmaConductorPath,
-                        'nombre_firma_conductor' => $usuario->name,
-                        'firma_conductor_user_id' => $usuario->id,
+                        'nombre_firma_conductor' => $esGestion ? null : $usuario->name,
+                        'firma_conductor_user_id' => $esGestion ? null : $usuario->id,
+                        'firma_flota_path' => $firmaFlotaPath,
+                        'nombre_firma_flota' => $esGestion ? $usuario->name : null,
+                        'firma_flota_user_id' => $esGestion ? $usuario->id : null,
                     ])
                     ->all()
             );
@@ -312,7 +375,6 @@ class Inspeccion5sController extends Controller
             'flota/inspecciones-5s/create',
             [
                 ...$this->datosFormularioInspeccion($request, $servicio, $inspeccion, true),
-                'puede_editar' => $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
                 'puede_ver_historial' => $this->esGestion($request),
             ]
         );
@@ -501,6 +563,7 @@ class Inspeccion5sController extends Controller
                 'faltantes' => $inspeccionesFaltantes,
             ],
             'filters'      => compact('fechaDesde', 'fechaHasta', 'placa', 'centro', 'colaborador', 'estado'),
+            'hoy'          => $hoy,
         ]);
     }
 
@@ -601,6 +664,7 @@ class Inspeccion5sController extends Controller
     // ── Helpers privados: datos ───────────────────────────────────────────────
 
     private function vehiculosConEstado(
+        Request $request,
         InspeccionService5s $servicio,
         Colaborador $colaborador,
         ?string $fecha,
@@ -612,6 +676,10 @@ class Inspeccion5sController extends Controller
                 ...$v,
                 'jornada_vencida' => ! $v['inspeccion_completada'] && $v['fecha'] < $hoy,
                 'puede_diligenciar' => $this->esConductor($colaborador) && $v['fecha'] === $hoy,
+                'puede_editar' => $v['inspeccion_id'] !== null && (
+                    $this->esGestion($request)
+                    || ($this->esConductor($colaborador) && $v['fecha'] === $hoy)
+                ),
             ])
             ->values();
     }
@@ -652,6 +720,51 @@ class Inspeccion5sController extends Controller
                 'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
             ]),
         };
+    }
+
+    private function formularioGestionPendiente(
+        Request $request,
+        InspeccionService5s $servicio,
+        int $itemId,
+        string $fecha,
+        bool $soloLectura = false
+    ): Response|RedirectResponse {
+        $datos = $servicio->datosFormulario($itemId, $fecha);
+        abort_unless((bool) $datos, 404, 'No se encontró la jornada indicada.');
+
+        if ($datos['inspeccion']) {
+            return redirect()->route('flota.inspecciones-5s.show', $datos['inspeccion']->id);
+        }
+
+        $responsable = collect($datos['tripulantes'])->first();
+
+        return Inertia::render('flota/inspecciones-5s/create', [
+            ...collect($datos)->only([
+                'placa',
+                'placa_adicional',
+                'centro',
+                'tripulantes',
+                'modulacion_id',
+                'modulacion_item_id',
+                'fecha',
+            ]),
+            'criterios' => [],
+            'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
+            'evidencias_existentes' => [],
+            'observaciones_generales' => '',
+            'responsable_nombre' => $responsable['nombres'] ?? 'Sin colaborador asignado',
+            'responsable_cedula' => $responsable['cedula'] ?? null,
+            'kilometraje_actual' => null,
+            'firma_conductor_url' => null,
+            'nombre_firma_conductor' => $responsable['nombres'] ?? '',
+            'puede_firmar_conductor' => false,
+            'firma_flota_url' => null,
+            'nombre_firma_flota' => $soloLectura ? '' : $request->user()->name,
+            'puede_firmar_flota' => ! $soloLectura,
+            'solo_lectura' => $soloLectura,
+            'inspeccion_pendiente' => $soloLectura,
+            'puede_ver_historial' => true,
+        ]);
     }
 
     // Una sola inspección por vehículo, fecha y centro
@@ -766,9 +879,15 @@ class Inspeccion5sController extends Controller
                 'modulacion_id' => ['required', 'integer', 'exists:modulaciones,id'],
                 'modulacion_item_id' => ['required', 'integer', 'exists:modulacion_items,id'],
                 'fecha' => ['required', 'date_format:Y-m-d'],
-                'firma_conductor' => ['required', 'image', 'mimes:png', 'max:2048'],
-                'firma_flota' => ['prohibited'],
             ];
+
+            if ($esGestion) {
+                $reglas['firma_conductor'] = ['prohibited'];
+                $reglas['firma_flota'] = ['required', 'image', 'mimes:png', 'max:2048'];
+            } else {
+                $reglas['firma_conductor'] = ['required', 'image', 'mimes:png', 'max:2048'];
+                $reglas['firma_flota'] = ['prohibited'];
+            }
         } elseif ($esGestion) {
             $reglas['firma_conductor'] = ['prohibited'];
             $reglas['firma_flota'] = $inspeccion?->firma_flota_path

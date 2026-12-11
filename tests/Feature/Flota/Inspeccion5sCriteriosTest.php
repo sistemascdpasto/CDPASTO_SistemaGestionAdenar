@@ -195,6 +195,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('vehiculos_asignados.0.inspeccion_completada', true)
                 ->where('vehiculos_asignados.0.inspeccion_id', $inspeccion->id)
+                ->where('vehiculos_asignados.0.puede_editar', true)
             );
     }
 
@@ -235,9 +236,35 @@ class Inspeccion5sCriteriosTest extends TestCase
                 ->where('vehiculos_asignados.0.modulacion_item_id', $itemCompleto->id)
                 ->where('vehiculos_asignados.0.inspeccion_completada', true)
                 ->where('vehiculos_asignados.0.inspeccion_id', $inspeccion->id)
+                ->where('vehiculos_asignados.0.puede_editar', true)
                 ->where('vehiculos_asignados.1.modulacion_item_id', $itemPendiente->id)
                 ->where('vehiculos_asignados.1.inspeccion_completada', false)
-                ->where('vehiculos_asignados.1.inspeccion_id', null));
+                ->where('vehiculos_asignados.1.inspeccion_id', null)
+                ->where('vehiculos_asignados.1.puede_editar', false));
+    }
+
+    public function test_non_driver_cannot_edit_inspection_from_assigned_vehicle_list(): void
+    {
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Auxiliar', 'Reparto');
+        $fecha = now('America/Bogota')->toDateString();
+        [$modulacion, $item] = $this->crearPlaneacion($fecha, $colaborador);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'placa' => $item->placa,
+            'fecha' => $fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $colaborador->id,
+            'colaborador_nombres' => $user->name,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('vehiculos_asignados.0.inspeccion_id', $inspeccion->id)
+                ->where('vehiculos_asignados.0.puede_editar', false)
+            );
     }
 
     public function test_collaborator_sees_all_past_and_current_journeys_but_can_only_fill_today(): void
@@ -270,6 +297,7 @@ class Inspeccion5sCriteriosTest extends TestCase
                 ->where('vehiculos_asignados.1.inspeccion_id', $inspeccionAyer->id)
                 ->where('vehiculos_asignados.1.jornada_vencida', false)
                 ->where('vehiculos_asignados.1.puede_diligenciar', false)
+                ->where('vehiculos_asignados.1.puede_editar', false)
                 ->where('vehiculos_asignados.1.fecha', $ayer));
     }
 
@@ -644,6 +672,65 @@ class Inspeccion5sCriteriosTest extends TestCase
                     ->where('resumen.faltantes', 1)
                     ->has('inspecciones.data', 2)
                 );
+    }
+
+    public function test_flota_can_view_and_register_a_pending_inspection_from_history(): void
+    {
+        Storage::fake('public');
+        [$driverUser, $conductor] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $fecha = now('America/Bogota')->subDay()->toDateString();
+        [$modulacion, $item] = $this->crearPlaneacion($fecha, $conductor);
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.pendiente.show', [
+                'modulacionItemId' => $item->id,
+                'fecha' => $fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('flota/inspecciones-5s/create')
+                ->where('solo_lectura', true)
+                ->where('inspeccion_pendiente', true)
+                ->where('responsable_nombre', $conductor->nombre_completo)
+            );
+
+        $this->get(route('flota.inspecciones-5s.create', [
+            'modulacion_item_id' => $item->id,
+            'fecha' => $fecha,
+        ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('solo_lectura', false)
+                ->where('puede_firmar_conductor', false)
+                ->where('puede_firmar_flota', true)
+                ->where('nombre_firma_flota', $flota->name)
+            );
+
+        $this->post(route('flota.inspecciones-5s.store'), [
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'fecha' => $fecha,
+            'kilometraje_actual' => 98500,
+            'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            'criterios' => $this->criteriosFormulario(),
+        ])
+            ->assertRedirect();
+
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $this->assertSame($conductor->id, $inspeccion->colaborador_id);
+        $this->assertSame($conductor->nombre_completo, $inspeccion->colaborador_nombres);
+        $this->assertNull($inspeccion->firma_conductor_path);
+        $this->assertSame($flota->id, $inspeccion->firma_flota_user_id);
+        Storage::disk('public')->assertExists($inspeccion->firma_flota_path);
+
+        $this->actingAs($driverUser)
+            ->get(route('flota.inspecciones-5s.pendiente.show', [
+                'modulacionItemId' => $item->id,
+                'fecha' => $fecha,
+            ]))
+            ->assertForbidden();
     }
 
     public function test_assigned_crew_member_can_view_criteria_and_corrective_action(): void

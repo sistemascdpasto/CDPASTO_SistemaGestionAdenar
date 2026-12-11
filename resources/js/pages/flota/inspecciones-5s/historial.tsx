@@ -68,6 +68,7 @@ interface Props {
     inspecciones: Paginator;
     resumen: Resumen;
     filters: Filters;
+    hoy: string;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number | null; porcent
 
 // ─── Página ────────────────────────────────────────────────────────────────────
 
-export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }: Props) {
+export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, hoy }: Props) {
     const { props } = usePage<{ flash?: { success?: string; error?: string } }>();
     const [fechaDesde, setFechaDesde] = useState(filters.fechaDesde ?? '');
     const [fechaHasta, setFechaHasta] = useState(filters.fechaHasta ?? '');
@@ -377,6 +378,33 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters }
                                                                 >
                                                                     <Trash2 className="h-4 w-4" />
                                                                 </button>
+                                                            </>
+                                                        ) : insp.estado === 'pendiente' && insp.modulacion_item_id !== null ? (
+                                                            <>
+                                                                <Link
+                                                                    href={route('flota.inspecciones-5s.pendiente.show', {
+                                                                        modulacionItemId: insp.modulacion_item_id,
+                                                                        fecha: insp.fecha,
+                                                                    })}
+                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                    title="Ver jornada pendiente"
+                                                                    aria-label={`Ver jornada pendiente ${insp.placa}`}
+                                                                >
+                                                                    <Eye className="h-4 w-4" />
+                                                                </Link>
+                                                                {insp.fecha <= hoy && (
+                                                                    <Link
+                                                                        href={route('flota.inspecciones-5s.create', {
+                                                                            modulacion_item_id: insp.modulacion_item_id,
+                                                                            fecha: insp.fecha,
+                                                                        })}
+                                                                        className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                                                                        title="Registrar inspección pendiente"
+                                                                        aria-label={`Registrar inspección pendiente ${insp.placa}`}
+                                                                    >
+                                                                        <Pencil className="h-4 w-4" />
+                                                                    </Link>
+                                                                )}
                                                             </>
                                                         ) : (
                                                             <span className="text-muted-foreground text-xs">Sin diligenciar</span>

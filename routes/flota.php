@@ -163,6 +163,9 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
         // Historial: registrada antes del wildcard {id}; el controlador verifica rol internamente.
         Route::get('inspecciones-5s/historial', [Inspeccion5sController::class, 'historial'])
             ->name('inspecciones-5s.historial');
+        Route::get('inspecciones-5s/pendiente/{modulacionItemId}', [Inspeccion5sController::class, 'showPendiente'])
+            ->whereNumber('modulacionItemId')
+            ->name('inspecciones-5s.pendiente.show');
         Route::get('inspecciones-5s/{id}/exportar-excel', [Inspeccion5sController::class, 'exportarExcel'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.exportar-excel');
