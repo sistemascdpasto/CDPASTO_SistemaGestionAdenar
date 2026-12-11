@@ -38,13 +38,19 @@ return new class extends Migration
         if (! $criteriosTableExisted) {
             Schema::create('vehiculo_inspeccion_5s_criterios', function (Blueprint $table) {
                 $table->id();
-                $table->foreignId('vehiculo_inspeccion_5s_id')
-                    ->constrained('vehiculo_inspecciones_5s')
+                $table->unsignedBigInteger('vehiculo_inspeccion_5s_id');
+                $table->foreign('vehiculo_inspeccion_5s_id', 'insp5s_criterios_insp_fk')
+                    ->references('id')
+                    ->on('vehiculo_inspecciones_5s')
                     ->cascadeOnDelete();
                 $table->string('criterio', 20);
                 $table->boolean('resultado')->default(true);
                 $table->text('accion_correctiva')->nullable();
-                $table->foreignId('responsable_id')->nullable()->constrained('users')->nullOnDelete();
+                $table->unsignedBigInteger('responsable_id')->nullable();
+                $table->foreign('responsable_id', 'insp5s_criterios_resp_fk')
+                    ->references('id')
+                    ->on('users')
+                    ->nullOnDelete();
                 $table->timestamps();
 
                 $table->unique(
