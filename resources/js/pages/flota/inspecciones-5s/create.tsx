@@ -1,4 +1,14 @@
 import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -48,6 +58,8 @@ interface EvidenciaExistente {
     path: string;
     url: string;
 }
+
+type EvidenciaAEliminar = { tipo: 'guardada'; path: string } | { tipo: 'nueva'; index: number };
 
 interface Props {
     inspeccion_id?: number;
@@ -127,26 +139,26 @@ function Item5S({
                         type="button"
                         aria-pressed={criterio.resultado}
                         onClick={() => onChangeResultado(true)}
-                        className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
                             criterio.resultado
-                                ? 'border-primary bg-primary text-primary-foreground'
+                                ? 'brand-green-gradient border-transparent text-white hover:brightness-110'
                                 : 'border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-primary'
                         }`}
                     >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <CheckCircle2 className="h-3 w-3" />
                         Sí
                     </button>
                     <button
                         type="button"
                         aria-pressed={!criterio.resultado}
                         onClick={() => onChangeResultado(false)}
-                        className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                        className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
                             !criterio.resultado
                                 ? 'border-red-500 bg-red-500 text-white dark:border-red-600 dark:bg-red-600'
                                 : 'border-input bg-background text-muted-foreground hover:border-red-400 hover:text-red-600'
                         }`}
                     >
-                        <XCircle className="h-3.5 w-3.5" />
+                        <XCircle className="h-3 w-3" />
                         No
                     </button>
                 </div>
@@ -197,6 +209,7 @@ export default function Inspeccion5sCreate({
     const firmaConductorRef = useRef<FirmaPadHandle>(null);
     const firmaFlotaRef = useRef<FirmaPadHandle>(null);
     const [previews, setPreviews] = useState<{ url: string; name: string }[]>([]);
+    const [evidenciaAEliminar, setEvidenciaAEliminar] = useState<EvidenciaAEliminar | null>(null);
 
     const { data, setData, post, put, transform, processing, errors, clearErrors } = useForm<FormData>({
         modulacion_id,
@@ -270,6 +283,18 @@ export default function Inspeccion5sCreate({
         setData('evidencias_eliminar', [...data.evidencias_eliminar, path]);
     };
 
+    const confirmarEliminacionEvidencia = () => {
+        if (!evidenciaAEliminar) return;
+
+        if (evidenciaAEliminar.tipo === 'guardada') {
+            eliminarEvidenciaExistente(evidenciaAEliminar.path);
+        } else {
+            eliminarEvidencia(evidenciaAEliminar.index);
+        }
+
+        setEvidenciaAEliminar(null);
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const [firmaConductor, firmaFlota] = await Promise.all([
@@ -295,7 +320,7 @@ export default function Inspeccion5sCreate({
             <Head title={`${inspeccion_id ? 'Editar' : 'Inspección'} 5S — ${placa}`} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card">
+                <Card className="page-title-card brand-green-gradient border-0 text-white">
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
@@ -303,18 +328,15 @@ export default function Inspeccion5sCreate({
                                     type="button"
                                     aria-label="Volver a inspecciones"
                                     onClick={() => router.visit(route('flota.inspecciones-5s.index', { fecha }))}
-                                    className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/35 text-white transition-colors hover:bg-white/10"
                                 >
                                     <ChevronLeft className="h-4 w-4" />
                                 </button>
-                                <div
-                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm"
-                                    style={{ background: 'var(--brand-green-gradient)' }}
-                                >
-                                    <ClipboardCheck className="h-7 w-7 text-white" />
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 shadow-sm">
+                                    <ClipboardCheck className="h-6 w-6 text-white" />
                                 </div>
                                 <div>
-                                    <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+                                    <h1 className="text-xl font-semibold tracking-tight text-white">
                                         {inspeccion_id ? 'Editar inspección 5S' : 'Formulario de Inspección 5S'}
                                     </h1>
                                 </div>
@@ -322,30 +344,43 @@ export default function Inspeccion5sCreate({
                             {inspeccion_id && (
                                 <a
                                     href={route('flota.inspecciones-5s.exportar-excel', inspeccion_id)}
-                                    className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                                    className="brand-green-gradient inline-flex items-center justify-center gap-1.5 rounded-md border border-white/35 px-3 py-1.5 text-xs font-medium text-white transition hover:brightness-110"
                                 >
-                                    <FileSpreadsheet className="h-4 w-4" />
+                                    <FileSpreadsheet className="h-3.5 w-3.5" />
                                     Descargar Excel
                                 </a>
                             )}
                         </div>
                     </CardHeader>
-                    <CardContent className="border-sidebar-border/70 dark:border-sidebar-border mt-4 border-t p-0 pt-3">
-                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                            <span className="text-muted-foreground inline-flex items-center gap-1.5">
-                                <CalendarDays className="h-4 w-4" />
-                                <span className="text-foreground font-medium">{formatFecha(fecha)}</span>
-                            </span>
-                            <span className="text-muted-foreground">
-                                Placa:{' '}
-                                <span className="text-foreground font-mono font-semibold">
-                                    {placa}
-                                    {placa_adicional ? ` + ${placa_adicional}` : ''}
+                    <CardContent className="mt-4 border-t border-white/30 p-0 pt-3">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/85">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <CalendarDays className="h-4 w-4" />
+                                    <span className="font-medium text-white">{formatFecha(fecha)}</span>
                                 </span>
-                            </span>
-                            <span className="text-muted-foreground">
-                                Centro: <span className="text-foreground font-semibold">{centro}</span>
-                            </span>
+                                <span>
+                                    Placa:{' '}
+                                    <span className="font-mono font-semibold text-white">
+                                        {placa}
+                                        {placa_adicional ? ` + ${placa_adicional}` : ''}
+                                    </span>
+                                </span>
+                                <span>
+                                    Centro: <span className="font-semibold text-white">{centro}</span>
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-4 text-white sm:justify-end">
+                                <div className="text-right">
+                                    <p className="text-xs font-semibold">Puntaje 5S: {puntaje}/11</p>
+                                    <p className="text-[11px] text-white/80">{Math.round((puntaje / 11) * 100)}% de cumplimiento</p>
+                                </div>
+                                <div className="flex gap-1" aria-label={`${puntaje} de 11 criterios cumplidos`}>
+                                    {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
+                                        <div key={n} className={`h-1.5 w-1.5 rounded-full ${n <= puntaje ? 'bg-white' : 'bg-white/35'}`} />
+                                    ))}
+                                </div>
+                            </div>
                         </div>
                     </CardContent>
                 </Card>
@@ -475,7 +510,7 @@ export default function Inspeccion5sCreate({
                                             <button
                                                 type="button"
                                                 aria-label={`Eliminar evidencia guardada ${i + 1}`}
-                                                onClick={() => eliminarEvidenciaExistente(evidencia.path)}
+                                                onClick={() => setEvidenciaAEliminar({ tipo: 'guardada', path: evidencia.path })}
                                                 className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-100 transition-opacity focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                                             >
                                                 <Trash2 className="h-3 w-3" />
@@ -490,7 +525,8 @@ export default function Inspeccion5sCreate({
                                             <img src={p.url} alt={p.name} className="h-full w-full object-cover" />
                                             <button
                                                 type="button"
-                                                onClick={() => eliminarEvidencia(i)}
+                                                aria-label={`Eliminar foto nueva ${i + 1}`}
+                                                onClick={() => setEvidenciaAEliminar({ tipo: 'nueva', index: i })}
                                                 className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white opacity-0 transition-opacity group-hover:opacity-100"
                                             >
                                                 <Trash2 className="h-3 w-3" />
@@ -528,48 +564,6 @@ export default function Inspeccion5sCreate({
                                     {errors.evidencias}
                                 </p>
                             )}
-                        </div>
-                    </div>
-
-                    {/* Resumen antes de guardar */}
-                    <div
-                        className={`rounded-xl border px-5 py-4 ${
-                            puntaje === 11
-                                ? 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20'
-                                : puntaje >= 7
-                                  ? 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20'
-                                  : 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20'
-                        }`}
-                    >
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-foreground text-sm font-semibold">
-                                    Puntaje 5S: {puntaje}/11 ({Math.round((puntaje / 11) * 100)}%)
-                                </p>
-                                <p className="text-muted-foreground text-xs">
-                                    {puntaje === 11
-                                        ? 'Excelente — todos los criterios se cumplen.'
-                                        : puntaje >= 7
-                                          ? 'Regular — hay criterios que mejorar.'
-                                          : 'Crítico — se requiere acción inmediata.'}
-                                </p>
-                            </div>
-                            <div className="flex gap-1.5">
-                                {Array.from({ length: 11 }, (_, i) => i + 1).map((n) => (
-                                    <div
-                                        key={n}
-                                        className={`h-2.5 w-2.5 rounded-full ${
-                                            n <= puntaje
-                                                ? puntaje === 11
-                                                    ? 'bg-green-500'
-                                                    : puntaje >= 7
-                                                      ? 'bg-amber-500'
-                                                      : 'bg-red-500'
-                                                : 'bg-muted'
-                                        }`}
-                                    />
-                                ))}
-                            </div>
                         </div>
                     </div>
 
@@ -653,6 +647,27 @@ export default function Inspeccion5sCreate({
                         </Button>
                     </div>
                 </form>
+
+                <AlertDialog open={evidenciaAEliminar !== null} onOpenChange={(open) => !open && setEvidenciaAEliminar(null)}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>¿Eliminar esta fotografía?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                La fotografía se quitará del formulario. Si ya estaba guardada, se eliminará permanentemente al guardar los cambios.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                            <AlertDialogAction
+                                type="button"
+                                onClick={confirmarEliminacionEvidencia}
+                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                                Eliminar fotografía
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </div>
         </AppLayout>
     );

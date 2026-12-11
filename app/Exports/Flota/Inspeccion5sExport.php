@@ -225,6 +225,12 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
         return [
             AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
+                $rellenoVerde = [
+                    'fillType' => Fill::FILL_GRADIENT_LINEAR,
+                    'rotation' => 0,
+                    'startColor' => ['rgb' => '064E3B'],
+                    'endColor' => ['rgb' => '059669'],
+                ];
 
                 foreach (['A1:M1', 'A2:M2', 'A3:M3', 'A5:M5', 'A11:M11', 'A25:M25', 'A29:M29'] as $rango) {
                     $sheet->mergeCells($rango);
@@ -256,7 +262,7 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                 $sheet->getStyle('A1:M3')->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 12],
                     'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '17365D']],
+                    'fill' => $rellenoVerde,
                 ]);
                 $sheet->getStyle('A1')->getFont()->setSize(16);
                 $sheet->getStyle('A2')->getFont()->setSize(13);
@@ -264,19 +270,19 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
 
                 foreach (['A5:M5', 'A11:M11', 'A25:M25', 'A29:M29'] as $rango) {
                     $sheet->getStyle($rango)->applyFromArray([
-                        'font' => ['bold' => true, 'color' => ['rgb' => '17365D'], 'size' => 11],
+                        'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
                         'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
-                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D9EAF7']],
-                        'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '9EADBA']]],
+                        'fill' => $rellenoVerde,
+                        'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'FFFFFF']]],
                     ]);
                 }
 
                 $sheet->getStyle('A6:A9')->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => '17365D']],
+                    'font' => ['bold' => true, 'color' => ['rgb' => '064E3B']],
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EEF3F8']],
                 ]);
                 $sheet->getStyle('G6:G9')->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => '17365D']],
+                    'font' => ['bold' => true, 'color' => ['rgb' => '064E3B']],
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EEF3F8']],
                 ]);
                 $sheet->getStyle('A6:M9')->applyFromArray([
@@ -287,7 +293,7 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                 $sheet->getStyle('A12:M12')->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
                     'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '17365D']],
+                    'fill' => $rellenoVerde,
                     'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'FFFFFF']]],
                 ]);
                 $sheet->getStyle('A13:M23')->applyFromArray([
@@ -318,14 +324,14 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                 $sheet->getStyle('G27:M27')->getFont()->applyFromArray([
                     'bold' => true,
                     'size' => 14,
-                    'color' => ['rgb' => '17365D'],
+                    'color' => ['rgb' => '064E3B'],
                 ]);
 
                 foreach (['A30:D30', 'E30:I30', 'J30:M30'] as $rango) {
                     $sheet->getStyle($rango)->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 9],
                         'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '17365D']],
+                        'fill' => $rellenoVerde,
                     ]);
                 }
                 $sheet->getStyle('A31:M40')->applyFromArray([

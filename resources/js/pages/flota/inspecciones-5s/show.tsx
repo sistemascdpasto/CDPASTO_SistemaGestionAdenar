@@ -144,26 +144,27 @@ export default function Inspeccion5sShow({ inspeccion, puede_editar, puede_ver_h
             {lightboxSrc && <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />}
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                {/* Encabezado */}
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="page-title-card brand-green-gradient flex flex-wrap items-center gap-3 rounded-xl border-0 text-white shadow-sm">
                     <button
+                        type="button"
+                        aria-label="Volver a inspecciones"
                         onClick={() => router.visit(route('flota.inspecciones-5s.index', { fecha: inspeccion.fecha }))}
-                        className="border-sidebar-border/70 text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/35 text-white transition-colors hover:bg-white/10"
                     >
                         <ArrowLeft className="h-4 w-4" />
                     </button>
                     <div>
-                        <h1 className="text-foreground flex items-center gap-2 text-xl font-semibold">
-                            <ClipboardCheck className="text-primary h-5 w-5" />
+                        <h1 className="flex items-center gap-2 text-xl font-semibold text-white">
+                            <ClipboardCheck className="h-5 w-5 text-white" />
                             Inspección 5S completada
                         </h1>
-                        <p className="text-muted-foreground text-sm">Registrada el {inspeccion.created_at ?? '—'}</p>
+                        <p className="text-xs text-white/85">Registrada el {inspeccion.created_at ?? '—'}</p>
                     </div>
                     <a
                         href={route('flota.inspecciones-5s.exportar-excel', inspeccion.id)}
-                        className="bg-primary text-primary-foreground hover:bg-primary/90 ml-auto inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                        className="brand-green-gradient ml-auto inline-flex items-center gap-1.5 rounded-md border border-white/35 px-3 py-1.5 text-xs font-medium text-white transition hover:brightness-110"
                     >
-                        <FileSpreadsheet className="h-4 w-4" />
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
                         Descargar Excel
                     </a>
                 </div>

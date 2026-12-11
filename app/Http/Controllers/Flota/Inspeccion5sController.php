@@ -164,6 +164,12 @@ class Inspeccion5sController extends Controller
             ),
             $this->mensajes()
         );
+        $this->validarKilometraje(
+            $inspeccion->placa,
+            $inspeccion->fecha->toDateString(),
+            (int) $validated['kilometraje_actual'],
+            $inspeccion->id
+        );
 
         $evidenciasOriginales = array_values($inspeccion->evidencias ?? []);
         $evidenciasAEliminar = $validated['evidencias_eliminar'] ?? [];
@@ -280,6 +286,7 @@ class Inspeccion5sController extends Controller
             ?? '';
 
         $this->evitarDuplicado($placa, $validated['fecha'], $centro);
+        $this->validarKilometraje($placa, $validated['fecha'], (int) $validated['kilometraje_actual']);
 
         $evidencias = $this->guardarEvidencias($request, $placa);
         $firmaConductorPath = $this->guardarFirma($request->file('firma_conductor'), $placa);
@@ -638,6 +645,45 @@ class Inspeccion5sController extends Controller
                 'placa' => "Ya existe una inspección 5S registrada para el vehículo {$placa} en esta jornada.",
             ])
         );
+    }
+
+    private function validarKilometraje(
+        string $placa,
+        string $fecha,
+        int $kilometraje,
+        ?int $inspeccionId = null
+    ): void {
+        $inspeccionesDelVehiculo = VehiculoInspeccion5s::query()
+            ->where('placa', Str::upper(trim($placa)))
+            ->whereNotNull('kilometraje_actual')
+            ->when(
+                $inspeccionId !== null,
+                fn ($query) => $query->where('id', '!=', $inspeccionId)
+            );
+
+        $anterior = (clone $inspeccionesDelVehiculo)
+            ->where('fecha', '<', $fecha)
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->first(['fecha', 'kilometraje_actual']);
+
+        if ($anterior && $kilometraje < $anterior->kilometraje_actual) {
+            throw ValidationException::withMessages([
+                'kilometraje_actual' => "El kilometraje no puede ser menor al último valor registrado para este vehículo ({$anterior->kilometraje_actual} km).",
+            ]);
+        }
+
+        $siguiente = (clone $inspeccionesDelVehiculo)
+            ->where('fecha', '>', $fecha)
+            ->orderBy('fecha')
+            ->orderBy('id')
+            ->first(['fecha', 'kilometraje_actual']);
+
+        if ($siguiente && $kilometraje > $siguiente->kilometraje_actual) {
+            throw ValidationException::withMessages([
+                'kilometraje_actual' => "El kilometraje no puede superar el siguiente valor registrado para este vehículo ({$siguiente->kilometraje_actual} km).",
+            ]);
+        }
     }
 
     private function guardarEvidencias(Request $request, string $placa): ?array

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -95,6 +96,75 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertSessionHasErrors(['kilometraje_actual', 'firma_conductor']);
 
         $this->assertDatabaseCount('vehiculo_inspecciones_5s', 0);
+    }
+
+    public function test_store_rejects_mileage_below_the_previous_vehicle_inspection(): void
+    {
+        Storage::fake('public');
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $fechaAnterior = now('America/Bogota')->subDay()->toDateString();
+        [$modulacionAnterior, $itemAnterior] = $this->crearPlaneacion($fechaAnterior, $colaborador);
+        VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacionAnterior->id,
+            'modulacion_item_id' => $itemAnterior->id,
+            'placa' => $itemAnterior->placa,
+            'fecha' => $fechaAnterior,
+            'centro' => 'UC',
+            'colaborador_id' => $colaborador->id,
+            'colaborador_nombres' => $user->name,
+            'kilometraje_actual' => 120000,
+        ]);
+        [$modulacionHoy, $itemHoy] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
+
+        $this->actingAs($user)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacionHoy->id,
+                'modulacion_item_id' => $itemHoy->id,
+                'fecha' => $modulacionHoy->fecha,
+                'kilometraje_actual' => 119999,
+                'firma_conductor' => UploadedFile::fake()->image('firma.png'),
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertSessionHasErrors('kilometraje_actual');
+
+        $this->assertDatabaseCount('vehiculo_inspecciones_5s', 1);
+    }
+
+    public function test_flota_cannot_edit_mileage_outside_the_previous_and_next_vehicle_values(): void
+    {
+        [$conductor, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $inspeccion->update(['kilometraje_actual' => 120000]);
+
+        foreach ([
+            [now('America/Bogota')->subDays(2)->toDateString(), 110000],
+            [now('America/Bogota')->toDateString(), 130000],
+        ] as [$fecha, $kilometraje]) {
+            [$modulacion, $itemRelacionado] = $this->crearPlaneacion($fecha, $conductor->colaborador);
+            VehiculoInspeccion5s::create([
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $itemRelacionado->id,
+                'placa' => $item->placa,
+                'fecha' => $fecha,
+                'centro' => 'UC',
+                'colaborador_id' => $conductor->colaborador->id,
+                'colaborador_nombres' => $conductor->name,
+                'kilometraje_actual' => $kilometraje,
+            ]);
+        }
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        foreach ([109999, 130001] as $kilometrajeInvalido) {
+            $this->actingAs($flota)
+                ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                    'criterios' => $this->criteriosFormulario(),
+                    'kilometraje_actual' => $kilometrajeInvalido,
+                ])
+                ->assertSessionHasErrors('kilometraje_actual');
+        }
+
+        $this->assertSame(120000, $inspeccion->fresh()->kilometraje_actual);
     }
 
     public function test_saved_inspection_is_shown_as_completed_in_vehicle_list(): void
@@ -468,6 +538,9 @@ class Inspeccion5sCriteriosTest extends TestCase
             $this->assertSame('Auxiliar Prueba', $hoja->getCell('B7')->getValue());
             $this->assertSame('Pasto - Centro, Ipiales - Terminal', $hoja->getCell('B9')->getValue());
             $this->assertSame('SIN EVIDENCIA REGISTRADA', $hoja->getCell('J31')->getValue());
+            $this->assertSame(Fill::FILL_GRADIENT_LINEAR, $hoja->getStyle('A1')->getFill()->getFillType());
+            $this->assertSame('FFFFFF', $hoja->getStyle('A1')->getFont()->getColor()->getRGB());
+            $this->assertSame(Fill::FILL_GRADIENT_LINEAR, $hoja->getStyle('A5')->getFill()->getFillType());
             $this->assertCount(2, $hoja->getDrawingCollection());
         } finally {
             unlink($archivoTemporal);

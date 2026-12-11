@@ -1,21 +1,11 @@
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import {
-    AlertTriangle,
-    CalendarDays,
-    CheckCircle2,
-    ChevronRight,
-    ClipboardCheck,
-    Filter,
-    Users,
-    Truck,
-    XCircle,
-} from 'lucide-react';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, ClipboardCheck, Filter, Truck, Users, XCircle } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -79,32 +69,23 @@ const ESTADO_CONFIG = {
     completada: {
         icono: <CheckCircle2 className="h-5 w-5" />,
         badge: 'Realizado',
-        badgeClass:
-            'bg-green-100 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
+        badgeClass: 'bg-green-100 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
     },
     pendiente: {
         icono: <AlertTriangle className="h-5 w-5" />,
         badge: 'Pendiente',
-        badgeClass:
-            'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800',
     },
     vencida: {
         icono: <XCircle className="h-5 w-5" />,
         badge: 'No realizada',
-        badgeClass:
-            'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800',
+        badgeClass: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800',
     },
 } as const;
 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
-export default function Inspecciones5sIndex({
-    vehiculos_asignados,
-    fecha,
-    hoy,
-    sin_colaborador,
-    colaborador_nombre,
-}: Props) {
+export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, sin_colaborador, colaborador_nombre }: Props) {
     const { props } = usePage<{ flash?: { error?: string; success?: string } }>();
     const flashError = props.flash?.error;
 
@@ -114,11 +95,7 @@ export default function Inspecciones5sIndex({
     const ordenados = [...pendientes, ...completadas, ...vencidas];
 
     const cambiarFecha = (nuevaFecha: string) => {
-        router.get(
-            route('flota.inspecciones-5s.index'),
-            { fecha: nuevaFecha },
-            { preserveScroll: true, replace: true },
-        );
+        router.get(route('flota.inspecciones-5s.index'), { fecha: nuevaFecha }, { preserveScroll: true, replace: true });
     };
 
     return (
@@ -126,29 +103,24 @@ export default function Inspecciones5sIndex({
             <Head title="Inspección 5S de Vehículos" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="page-title-card">
+                <Card className="page-title-card brand-green-gradient border-0 text-white">
                     <CardHeader className="p-0">
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
-                                <div
-                                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
-                                    style={{ background: 'var(--brand-green-gradient)' }}
-                                >
-                                    <ClipboardCheck className="h-7 w-7 text-white" />
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/10 shadow-sm sm:h-14 sm:w-14">
+                                    <ClipboardCheck className="h-6 w-6 text-white" />
                                 </div>
                                 <div>
-                                    <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                                        Inspección 5S de Vehículos
-                                    </h1>
-                                    <p className="mt-1 text-sm text-muted-foreground">
+                                    <h1 className="text-xl font-semibold tracking-tight text-white">Inspección 5S de Vehículos</h1>
+                                    <p className="mt-1 text-xs text-white/85">
                                         {colaborador_nombre
                                             ? `Hola, ${colaborador_nombre}. Consulta tus jornadas asignadas.`
                                             : 'Consulta las inspecciones asignadas a tu usuario.'}
                                     </p>
                                 </div>
                             </div>
-                            <div className="inline-flex items-center gap-2 self-start rounded-full border border-emerald-300/60 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:border-emerald-700 dark:text-emerald-100 sm:self-center">
-                                <CalendarDays className="h-4 w-4" />
+                            <div className="inline-flex items-center gap-2 self-start rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white sm:self-center">
+                                <CalendarDays className="h-3.5 w-3.5" />
                                 <span className="capitalize">{getDiaSemana(fecha)}</span>
                                 <span>·</span>
                                 <span>{formatFecha(fecha)}</span>
@@ -167,7 +139,7 @@ export default function Inspecciones5sIndex({
 
                 <Card className="px-6 py-5">
                     <CardHeader className="flex-row items-center justify-between p-0 pb-3">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <span className="text-foreground flex items-center gap-1.5 text-xs font-semibold">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
                             Filtros de búsqueda
                         </span>
@@ -183,7 +155,7 @@ export default function Inspecciones5sIndex({
                     </CardHeader>
                     <CardContent className="grid grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                            <label htmlFor="fecha-inspeccion" className="mb-1 block text-[11px] font-medium text-foreground">
+                            <label htmlFor="fecha-inspeccion" className="text-foreground mb-1 block text-[11px] font-medium">
                                 Fecha de jornada
                             </label>
                             <Input
@@ -227,7 +199,7 @@ export default function Inspecciones5sIndex({
                         ].map((estado) => (
                             <Card key={estado.label} className={estado.estilo}>
                                 <CardContent className="flex flex-col gap-0.5 p-4">
-                                    <span className="text-2xl font-bold">{estado.cantidad}</span>
+                                    <span className="text-xl font-semibold">{estado.cantidad}</span>
                                     <span className="text-xs">{estado.label}</span>
                                 </CardContent>
                             </Card>
@@ -239,16 +211,12 @@ export default function Inspecciones5sIndex({
                 {!sin_colaborador && vehiculos_asignados.length === 0 && (
                     <Card className="border-dashed">
                         <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
-                            <Truck className="h-10 w-10 text-muted-foreground/40" />
+                            <Truck className="text-muted-foreground/40 h-10 w-10" />
                             <div>
-                                <p className="font-medium text-foreground">Sin vehículos asignados</p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    No tienes vehículos programados para el {formatFecha(fecha)}.
-                                </p>
+                                <p className="text-foreground font-medium">Sin vehículos asignados</p>
+                                <p className="text-muted-foreground mt-1 text-sm">No tienes vehículos programados para el {formatFecha(fecha)}.</p>
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                Si crees que es un error, verifica la planeación en el módulo Reparto.
-                            </p>
+                            <p className="text-muted-foreground text-xs">Si crees que es un error, verifica la planeación en el módulo Reparto.</p>
                         </CardContent>
                     </Card>
                 )}
@@ -260,7 +228,7 @@ export default function Inspecciones5sIndex({
                                 <Users className="shared-table-title-icon h-4 w-4" />
                                 <span className="shared-table-title">Inspecciones programadas de la jornada</span>
                             </div>
-                            <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-900 dark:text-emerald-100 sm:text-xs">
+                            <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-900 sm:text-xs dark:text-emerald-100">
                                 {ordenados.length} programada{ordenados.length !== 1 ? 's' : ''}
                             </span>
                         </CardHeader>
@@ -285,13 +253,13 @@ export default function Inspecciones5sIndex({
 
                                             return (
                                                 <TableRow key={vehiculo.modulacion_item_id}>
-                                                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                                                    <TableCell className="text-muted-foreground whitespace-nowrap">
                                                         {formatFecha(vehiculo.fecha)}
                                                     </TableCell>
                                                     <TableCell className="font-mono font-semibold">
                                                         {vehiculo.placa}
                                                         {vehiculo.placa_adicional && (
-                                                            <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                                            <span className="text-muted-foreground ml-1 text-xs font-normal">
                                                                 + {vehiculo.placa_adicional}
                                                             </span>
                                                         )}
@@ -308,14 +276,12 @@ export default function Inspecciones5sIndex({
                                                             {config.badge}
                                                         </Badge>
                                                     </TableCell>
-                                                    <TableCell className="text-sm">
-                                                        {vehiculo.inspeccion_realizada_por ?? '—'}
-                                                    </TableCell>
+                                                    <TableCell className="text-sm">{vehiculo.inspeccion_realizada_por ?? '—'}</TableCell>
                                                     <TableCell className="text-right">
                                                         {estado === 'completada' && vehiculo.inspeccion_id && (
                                                             <Link
                                                                 href={route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)}
-                                                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                                                                className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors"
                                                             >
                                                                 Ver detalle
                                                                 <ChevronRight className="h-3.5 w-3.5" />
@@ -327,20 +293,16 @@ export default function Inspecciones5sIndex({
                                                                     modulacion_item_id: vehiculo.modulacion_item_id,
                                                                     fecha: vehiculo.fecha,
                                                                 })}
-                                                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                                                                className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors"
                                                             >
                                                                 Diligenciar
                                                                 <ChevronRight className="h-3.5 w-3.5" />
                                                             </Link>
                                                         )}
                                                         {estado === 'pendiente' && !vehiculo.puede_diligenciar && (
-                                                            <span className="text-xs text-muted-foreground">
-                                                                Solo el conductor diligencia
-                                                            </span>
+                                                            <span className="text-muted-foreground text-xs">Solo el conductor diligencia</span>
                                                         )}
-                                                        {estado === 'vencida' && (
-                                                            <span className="text-xs text-muted-foreground">Plazo vencido</span>
-                                                        )}
+                                                        {estado === 'vencida' && <span className="text-muted-foreground text-xs">Plazo vencido</span>}
                                                     </TableCell>
                                                 </TableRow>
                                             );
