@@ -2,6 +2,7 @@
 
 namespace App\Services\Flota;
 
+use App\Models\Flota\Vehiculo;
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
@@ -18,9 +19,8 @@ use Illuminate\Support\Collection;
 class InspeccionService5s
 {
     /**
-     * Devuelve los vehículos asignados al colaborador en la fecha indicada.
-     * Busca en la planeación de modulación todos los items donde el colaborador
-     * aparece (ya sea como responsable principal o dentro de la tripulación).
+     * Devuelve los vehículos asignados al colaborador, ya sea como responsable
+     * principal o dentro de la tripulación.
      *
      * @return Collection<int, array{
      *   modulacion_id: int,
@@ -32,97 +32,51 @@ class InspeccionService5s
      *   tripulantes: array,
      *   inspeccion_id: int|null,
      *   inspeccion_completada: bool,
+     *   inspeccion_realizada_por: mixed,
      * }>
      */
     public function vehiculosDelColaborador(Colaborador $colaborador, ?string $fecha = null, ?string $hasta = null): Collection
     {
-        $cedula = trim((string) ($colaborador->cedula ?? ''));
-        $colaboradorId = $colaborador->id;
+        $items = $this->itemsDelColaborador($colaborador, $fecha, $hasta);
 
-        // Consulta todas las jornadas hasta hoy o limita a la fecha solicitada.
-        $modulaciones = Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
-            ->when($fecha !== null, fn ($query) => $query->whereDate('fecha', $fecha))
-            ->when($hasta !== null, fn ($query) => $query->whereDate('fecha', '<=', $hasta))
-            ->orderByDesc('fecha')
-            ->orderBy('id')
-            ->get();
+        $inspecciones = VehiculoInspeccion5s::query()
+            ->whereIn('modulacion_item_id', $items->pluck('id'))
+            ->get(['id', 'modulacion_item_id', 'colaborador_nombres'])
+            ->keyBy('modulacion_item_id');
 
-        $items = collect();
-
-        foreach ($modulaciones as $modulacion) {
-            foreach ($modulacion->items as $item) {
-                if ($this->colaboradorEstaEnItem($item, $colaboradorId, $cedula)) {
-                    $items->push(['modulacion' => $modulacion, 'item' => $item]);
-                }
-            }
-        }
-
-        $inspecciones = $items->isEmpty()
-            ? collect()
-            : VehiculoInspeccion5s::query()
-                ->whereIn('modulacion_item_id', $items->map(fn (array $entry) => $entry['item']->id)->unique())
-                ->get(['id', 'modulacion_item_id', 'colaborador_nombres'])
-                ->keyBy('modulacion_item_id');
-
-        return $items->map(function (array $entry) use ($inspecciones) {
-            /** @var Modulacion $modulacion */
-            $modulacion = $entry['modulacion'];
-            /** @var ModulacionItem $item */
-            $item = $entry['item'];
-
-            $centro = $modulacion->centro ?? $this->inferirCentro($item->placa);
+        return $items->map(function (ModulacionItem $item) use ($inspecciones) {
             $inspeccion = $inspecciones->get($item->id);
 
-            return [
-                'modulacion_id'          => $modulacion->id,
-                'modulacion_item_id'     => $item->id,
-                'placa'                  => strtoupper(trim($item->placa)),
-                'placa_adicional'        => $item->placa_adicional ? strtoupper(trim($item->placa_adicional)) : null,
-                'centro'                 => $centro ?? '',
-                'fecha'                  => substr((string) $modulacion->fecha, 0, 10),
-                'tripulantes'            => $this->tripulantesDelItem($item),
-                'inspeccion_id'          => $inspeccion?->id,
-                'inspeccion_completada'  => $inspeccion !== null,
+            return $this->datosDelItem($item) + [
+                'inspeccion_id'            => $inspeccion?->id,
+                'inspeccion_completada'    => $inspeccion !== null,
                 'inspeccion_realizada_por' => $inspeccion?->colaborador_nombres,
             ];
         });
     }
 
     /**
-     * Verifica que un colaborador específico esté asignado a un item de
-     * planeación (ya sea como responsable principal o dentro de la tripulación).
+     * Datos completos de un item de planeación para pasar al formulario.
+     *
+     * @return array<string, mixed>|null
      */
-    public function colaboradorEstaEnItem(ModulacionItem $item, int $colaboradorId, string $cedula): bool
+    public function datosFormulario(int $modulacionItemId, string $fecha): ?array
     {
-        // Comparar por colaborador_id del item principal
-        if ($item->colaborador_id && (int) $item->colaborador_id === $colaboradorId) {
-            return true;
+        $item = $this->buscarItemEnFecha($modulacionItemId, $fecha);
+
+        if (! $item) {
+            return null;
         }
 
-        // Comparar por cédula del item principal
-        if ($cedula !== '' && trim((string) ($item->cedula ?? '')) === $cedula) {
-            return true;
-        }
+        $datos = $this->datosDelItem($item);
 
-        // Buscar en la tripulación (array JSON)
-        foreach ($item->tripulacion ?? [] as $miembro) {
-            if (! is_array($miembro)) {
-                continue;
-            }
+        $datos['inspeccion'] = VehiculoInspeccion5s::query()
+            ->where('placa', $datos['placa'])
+            ->where('fecha', $datos['fecha'])
+            ->where('centro', $datos['centro'])
+            ->first();
 
-            $miembroColId = isset($miembro['colaborador_id']) ? (int) $miembro['colaborador_id'] : null;
-            $miembroCedula = trim((string) ($miembro['cedula'] ?? ''));
-
-            if ($miembroColId && $miembroColId === $colaboradorId) {
-                return true;
-            }
-
-            if ($cedula !== '' && $miembroCedula === $cedula) {
-                return true;
-            }
-        }
-
-        return false;
+        return $datos;
     }
 
     /**
@@ -131,124 +85,152 @@ class InspeccionService5s
      */
     public function validarAcceso(Colaborador $colaborador, int $modulacionItemId, string $fecha): bool
     {
-        $item = ModulacionItem::with('modulacion')->find($modulacionItemId);
+        $item = $this->buscarItemEnFecha($modulacionItemId, $fecha);
 
-        if (! $item) {
-            return false;
-        }
-
-        // Validar que el item pertenece a la fecha correcta
-        if (! $item->modulacion || $item->modulacion->fecha !== $fecha) {
-            return false;
-        }
-
-        $cedula = trim((string) ($colaborador->cedula ?? ''));
-
-        return $this->colaboradorEstaEnItem($item, $colaborador->id, $cedula);
+        return $item !== null
+            && $this->colaboradorEstaEnItem($item, $colaborador->id, $this->cedulaDe($colaborador));
     }
 
     /**
-     * Lista de tripulantes del item para mostrar en la vista.
+     * Verifica que el colaborador sea el responsable principal del item o
+     * haga parte de su tripulación.
+     */
+    public function colaboradorEstaEnItem(ModulacionItem $item, int $colaboradorId, string $cedula): bool
+    {
+        return $this->personasDelItem($item)->contains(
+            fn (array $persona) => $this->esElColaborador($persona, $colaboradorId, $cedula)
+        );
+    }
+
+    /**
+     * Lista de tripulantes del item para mostrar en la vista, sin duplicados.
      *
      * @return array<int, array{nombres: string, cedula: string, cargo: string}>
      */
     public function tripulantesDelItem(ModulacionItem $item): array
     {
-        $tripulantes = [];
-
-        // Responsable principal del item
-        if (filled($item->nombres)) {
-            $tripulantes[] = [
-                'nombres' => trim((string) $item->nombres),
-                'cedula'  => trim((string) ($item->cedula ?? '')),
-                'cargo'   => trim((string) ($item->cargo ?? '')),
-            ];
-        }
-
-        // Miembros de la tripulación del JSON
-        foreach ($item->tripulacion ?? [] as $miembro) {
-            if (! is_array($miembro)) {
-                continue;
-            }
-
-            $nombres = trim((string) ($miembro['nombres'] ?? ''));
-
-            if ($nombres === '') {
-                continue;
-            }
-
-            $tripulantes[] = [
-                'nombres' => $nombres,
-                'cedula'  => trim((string) ($miembro['cedula'] ?? '')),
-                'cargo'   => trim((string) ($miembro['cargo'] ?? '')),
-            ];
-        }
-
-        // Deduplicar por cédula (si está disponible) o por nombre
-        $vistos = [];
-        $resultado = [];
-
-        foreach ($tripulantes as $t) {
-            $clave = $t['cedula'] !== '' ? $t['cedula'] : $t['nombres'];
-
-            if (isset($vistos[$clave])) {
-                continue;
-            }
-
-            $vistos[$clave] = true;
-            $resultado[] = $t;
-        }
-
-        return $resultado;
+        return $this->personasDelItem($item)
+            ->map(fn (array $persona) => [
+                'nombres' => trim((string) ($persona['nombres'] ?? '')),
+                'cedula'  => trim((string) ($persona['cedula'] ?? '')),
+                'cargo'   => trim((string) ($persona['cargo'] ?? '')),
+            ])
+            ->filter(fn (array $t) => $t['nombres'] !== '')
+            // Deduplica por cédula o, si no hay, por nombre
+            ->unique(fn (array $t) => $t['cedula'] ?: $t['nombres'], true)
+            ->values()
+            ->all();
     }
 
     /**
-     * Infiere el centro de un vehículo a partir de su placa consultando la
-     * tabla de flota. Solo se usa como respaldo cuando la modulación no tiene
-     * el campo centro registrado (registros legacy).
-     */
-    private function inferirCentro(string $placa): ?string
-    {
-        return \App\Models\Flota\Vehiculo::where('placa', strtoupper(trim($placa)))
-            ->value('centro');
-    }
-
-    /**
-     * Datos completos de un item de planeación para pasar al formulario.
-     * Incluye el vehículo, fecha, tripulantes y el estado de la inspección.
+     * Items de la planeación donde aparece el colaborador, del día más
+     * reciente al más antiguo. Cada item queda con su modulación cargada.
      *
-     * @return array<string, mixed>|null
+     * @return Collection<int, ModulacionItem>
      */
-    public function datosFormulario(int $modulacionItemId, string $fecha): ?array
+    private function itemsDelColaborador(Colaborador $colaborador, ?string $fecha, ?string $hasta): Collection
+    {
+        $cedula = $this->cedulaDe($colaborador);
+
+        return Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
+            ->when($fecha !== null, fn ($query) => $query->whereDate('fecha', $fecha))
+            ->when($hasta !== null, fn ($query) => $query->whereDate('fecha', '<=', $hasta))
+            ->orderByDesc('fecha')
+            ->orderBy('id')
+            ->get()
+            ->flatMap(fn (Modulacion $modulacion) => $modulacion->items
+                ->filter(fn (ModulacionItem $item) => $this->colaboradorEstaEnItem($item, $colaborador->id, $cedula))
+                ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion)));
+    }
+
+    /**
+     * Responsable principal y tripulación (JSON) en una sola lista.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function personasDelItem(ModulacionItem $item): Collection
+    {
+        $responsable = [
+            'colaborador_id' => $item->colaborador_id,
+            'nombres'        => $item->nombres,
+            'cedula'         => $item->cedula,
+            'cargo'          => $item->cargo,
+        ];
+
+        return collect([$responsable])
+            ->concat(collect($item->tripulacion ?? [])->filter(fn ($miembro) => is_array($miembro)))
+            ->values();
+    }
+
+    /**
+     * Coincidencia por id de colaborador o por cédula.
+     *
+     * @param array<string, mixed> $persona
+     */
+    private function esElColaborador(array $persona, int $colaboradorId, string $cedula): bool
+    {
+        $mismoId = ! empty($persona['colaborador_id'])
+            && (int) $persona['colaborador_id'] === $colaboradorId;
+
+        $mismaCedula = $cedula !== ''
+            && trim((string) ($persona['cedula'] ?? '')) === $cedula;
+
+        return $mismoId || $mismaCedula;
+    }
+
+    /** Devuelve el item solo si existe y su modulación es de la fecha indicada. */
+    private function buscarItemEnFecha(int $modulacionItemId, string $fecha): ?ModulacionItem
     {
         $item = ModulacionItem::with('modulacion')->find($modulacionItemId);
 
-        if (! $item || ! $item->modulacion) {
+        if (! $item?->modulacion || $this->fechaDe($item->modulacion) !== $fecha) {
             return null;
         }
 
-        if ($item->modulacion->fecha !== $fecha) {
-            return null;
-        }
+        return $item;
+    }
 
+    /**
+     * Datos comunes del listado y del formulario.
+     *
+     * @return array<string, mixed>
+     */
+    private function datosDelItem(ModulacionItem $item): array
+    {
         $modulacion = $item->modulacion;
-        $centro = $modulacion->centro ?? $this->inferirCentro($item->placa);
-        $placa = strtoupper(trim($item->placa));
-
-        $inspeccion = \App\Models\Flota\VehiculoInspeccion5s::where('placa', $placa)
-            ->where('fecha', $fecha)
-            ->where('centro', $centro ?? '')
-            ->first();
 
         return [
             'modulacion_id'      => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa'              => $placa,
-            'placa_adicional'    => $item->placa_adicional ? strtoupper(trim($item->placa_adicional)) : null,
-            'centro'             => $centro ?? '',
-            'fecha'              => $fecha,
+            'placa'              => $this->normalizarPlaca($item->placa),
+            'placa_adicional'    => $item->placa_adicional ? $this->normalizarPlaca($item->placa_adicional) : null,
+            'centro'             => $modulacion->centro ?? $this->inferirCentro($item->placa) ?? '',
+            'fecha'              => $this->fechaDe($modulacion),
             'tripulantes'        => $this->tripulantesDelItem($item),
-            'inspeccion'         => $inspeccion,
         ];
+    }
+
+    /**
+     * Respaldo para registros legacy sin centro en la modulación.
+     */
+    private function inferirCentro(?string $placa): ?string
+    {
+        return Vehiculo::where('placa', $this->normalizarPlaca($placa))->value('centro');
+    }
+
+    private function normalizarPlaca(?string $placa): string
+    {
+        return strtoupper(trim((string) $placa));
+    }
+
+    private function cedulaDe(Colaborador $colaborador): string
+    {
+        return trim((string) ($colaborador->cedula ?? ''));
+    }
+
+    /** Fecha en formato Y-m-d, venga como texto o como objeto Carbon. */
+    private function fechaDe(Modulacion $modulacion): string
+    {
+        return substr((string) $modulacion->fecha, 0, 10);
     }
 }
