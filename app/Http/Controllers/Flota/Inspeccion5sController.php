@@ -153,12 +153,22 @@ class Inspeccion5sController extends Controller
             ),
             $this->mensajes()
         );
-        $this->validarKilometraje(
-            $inspeccion->placa,
-            $inspeccion->fecha->toDateString(),
-            (int) $validated['kilometraje_actual'],
-            $inspeccion->id
-        );
+
+        // Para gestión el kilometraje es opcional: si llega un valor lo validamos
+        // con las reglas de orden cronológico; si no llegó, conservamos el valor en BD.
+        // array_key_exists distingue entre "clave ausente" (no se envió) y "clave presente con null"
+        // (se envió intencionalmente vacío → borrar).
+        $kilometrajeFueEnviado = array_key_exists('kilometraje_actual', $validated);
+        $kilometrajeNuevo      = $validated['kilometraje_actual'] ?? null;
+
+        if ($kilometrajeNuevo !== null) {
+            $this->validarKilometraje(
+                $inspeccion->placa,
+                $inspeccion->fecha->toDateString(),
+                (int) $kilometrajeNuevo,
+                $inspeccion->id
+            );
+        }
 
         $evidenciasOriginales = array_values($inspeccion->evidencias ?? []);
         $evidenciasAEliminar = $validated['evidencias_eliminar'] ?? [];
@@ -170,8 +180,15 @@ class Inspeccion5sController extends Controller
             );
         }
 
+        // Tres casos para gestión:
+        //   1. Enviado con número  → actualizar con ese número.
+        //   2. Enviado como null   → borrar (guardar NULL en BD).
+        //   3. Clave ausente       → conservar el valor actual de la BD.
+        // Para el conductor: siempre usa el valor enviado (required, nunca ausente).
         $actualizacion = [
-            'kilometraje_actual' => $validated['kilometraje_actual'],
+            'kilometraje_actual' => $esGestion
+                ? ($kilometrajeFueEnviado ? $kilometrajeNuevo : $inspeccion->kilometraje_actual)
+                : $kilometrajeNuevo,
             'observaciones_generales' => $validated['observaciones_generales'] ?? null,
             'evidencias' => $evidencias,
         ];
@@ -295,7 +312,11 @@ class Inspeccion5sController extends Controller
         }
 
         $this->evitarDuplicado($placa, $validated['fecha'], $centro);
-        $this->validarKilometraje($placa, $validated['fecha'], (int) $validated['kilometraje_actual']);
+
+        // Gestión puede registrar sin kilometraje; conductor siempre lo requiere.
+        if (isset($validated['kilometraje_actual']) && $validated['kilometraje_actual'] !== null) {
+            $this->validarKilometraje($placa, $validated['fecha'], (int) $validated['kilometraje_actual']);
+        }
 
         $evidencias = $this->guardarEvidencias($request, $placa);
         $firmaConductorPath = $esGestion ? null : $this->guardarFirma($request->file('firma_conductor'), $placa);
@@ -711,6 +732,7 @@ class Inspeccion5sController extends Controller
                 'fecha'              => $fecha,
                 'responsable_nombre' => $responsableNombre,
                 'kilometraje_actual' => null,
+                'kilometraje_requerido' => true,
                 'firma_conductor_url' => null,
                 'nombre_firma_conductor' => $responsableNombre,
                 'puede_firmar_conductor' => true,
@@ -755,6 +777,7 @@ class Inspeccion5sController extends Controller
             'responsable_nombre' => $responsable['nombres'] ?? 'Sin colaborador asignado',
             'responsable_cedula' => $responsable['cedula'] ?? null,
             'kilometraje_actual' => null,
+            'kilometraje_requerido' => false,
             'firma_conductor_url' => null,
             'nombre_firma_conductor' => $responsable['nombres'] ?? '',
             'puede_firmar_conductor' => false,
@@ -866,7 +889,11 @@ class Inspeccion5sController extends Controller
         $evidenciasRestantes = count(array_diff($evidenciasExistentes, $evidenciasSolicitadas));
         $reglas = [
             'criterios' => ['required', 'array:'.implode(',', $criterios)],
-            'kilometraje_actual' => ['required', 'integer', 'min:0'],
+            // Gestión (Administrador/Flota) puede omitir el kilometraje en cualquier operación.
+            // El conductor siempre debe registrarlo.
+            'kilometraje_actual' => $esGestion
+                ? ['nullable', 'integer', 'min:0']
+                : ['required', 'integer', 'min:0'],
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
             'evidencias' => ['nullable', 'array', 'max:'.max(0, 5 - $evidenciasRestantes)],
             'evidencias.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -1003,6 +1030,8 @@ class Inspeccion5sController extends Controller
                 ?? ($puedeFirmarFlota ? $request->user()->name : ''),
             'puede_firmar_flota' => $puedeFirmarFlota && ! $inspeccion->firma_flota_path,
             'solo_lectura' => $soloLectura,
+            // Gestión no tiene obligación de registrar el kilometraje.
+            'kilometraje_requerido' => ! $this->esGestion($request),
         ];
     }
 
