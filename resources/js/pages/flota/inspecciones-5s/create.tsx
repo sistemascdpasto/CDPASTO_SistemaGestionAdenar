@@ -304,10 +304,9 @@ function Tripulacion({ tripulantes }: { tripulantes: Tripulante[] }) {
     }
 
     return tripulantes.map((tripulante, index) => (
-        <div key={`${tripulante.cedula}-${index}`} className="min-w-0">
+        <div key={`${tripulante.nombres}-${index}`} className="min-w-0">
             <p className="text-foreground text-sm">{tripulante.nombres}</p>
             {tripulante.cargo && <p className="text-muted-foreground mt-1 text-xs">{tripulante.cargo}</p>}
-            {tripulante.cedula && <p className="text-muted-foreground mt-1 font-mono text-[11px]">CC {tripulante.cedula}</p>}
         </div>
     ));
 }
@@ -357,7 +356,8 @@ function InspeccionPendiente({ fecha, centro, placa, placa_adicional, tripulante
 // ─── Resumen ───────────────────────────────────────────────────────────────
 
 function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm }) {
-    const { responsable_nombre, responsable_cedula, fecha, centro, placa, placa_adicional } = props;
+    const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
+    const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
     const { kilometraje_requerido = true, solo_lectura = false } = props;
     const { data, setData, errors, clearErrors } = form;
@@ -378,7 +378,7 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
             <div className="grid gap-4 p-5">
                 <div>
                     <p className="text-foreground text-sm font-medium">{responsable_nombre || '—'}</p>
-                    {responsable_cedula && <p className="text-muted-foreground mt-0.5 font-mono text-xs">CC {responsable_cedula}</p>}
+                    {cargoConductor && <p className="text-muted-foreground mt-0.5 text-xs">{cargoConductor}</p>}
                     {tripulantesAdicionales.length > 0 && (
                         <div className="mt-2">
                             <p className="text-muted-foreground text-xs">Tripulación</p>

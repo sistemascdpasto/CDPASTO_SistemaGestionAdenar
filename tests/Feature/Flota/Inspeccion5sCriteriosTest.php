@@ -890,6 +890,8 @@ class Inspeccion5sCriteriosTest extends TestCase
                     ->where('resumen.realizadas', 1)
                     ->where('resumen.faltantes', 1)
                     ->has('inspecciones.data', 2)
+                    ->where('inspecciones.data.0.diligenciada_por', $driver->name)
+                    ->where('inspecciones.data.1.diligenciada_por', null)
                 );
     }
 

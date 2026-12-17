@@ -498,7 +498,7 @@ class Inspeccion5sController extends Controller
             ->count();
 
         $realizadas = (clone $inspeccionesQuery)
-            ->with('criterios')
+            ->with('criterios.responsable')
             ->orderByDesc('fecha')
             ->orderBy('placa')
             ->get()
@@ -509,6 +509,9 @@ class Inspeccion5sController extends Controller
                 'fecha'               => $i->fecha->format('Y-m-d'),
                 'centro'              => $i->centro,
                 'colaborador_nombres' => $i->colaborador_nombres,
+                'diligenciada_por'    => $i->criterios
+                    ->first(fn ($criterio) => $criterio->responsable?->name !== null)
+                    ?->responsable?->name,
                 'puntaje'             => $i->puntaje(),
                 'porcentaje'          => $i->porcentaje(),
                 'estado'              => 'realizada',
@@ -553,6 +556,7 @@ class Inspeccion5sController extends Controller
                     'fecha'               => $fechaFila,
                     'centro'              => $item->modulacion?->centro ?? '',
                     'colaborador_nombres' => trim((string) ($item->nombres ?? '')),
+                    'diligenciada_por'    => null,
                     'puntaje'             => null,
                     'porcentaje'          => null,
                     'estado'              => 'pendiente',

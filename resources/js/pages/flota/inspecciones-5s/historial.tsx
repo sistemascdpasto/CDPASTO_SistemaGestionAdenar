@@ -28,6 +28,7 @@ interface InspeccionResumen {
     fecha: string;
     centro: string;
     colaborador_nombres: string;
+    diligenciada_por: string | null;
     puntaje: number | null;
     porcentaje: number | null;
     estado: 'realizada' | 'pendiente';
@@ -317,8 +318,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                         <TableRow className="bg-muted">
                                             <TableHead className="text-xs">Fecha</TableHead>
                                             <TableHead className="text-xs">Vehículo</TableHead>
-                                            <TableHead className="text-xs">Centro</TableHead>
                                             <TableHead className="text-xs">Colaborador</TableHead>
+                                            <TableHead className="text-xs">Diligenciada por</TableHead>
                                             <TableHead className="text-center text-xs">Estado</TableHead>
                                             <TableHead className="text-center text-xs">Puntaje</TableHead>
                                             <TableHead className="w-28 text-center text-xs">Acciones</TableHead>
@@ -329,12 +330,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                             <TableRow key={insp.id ?? `pendiente-${insp.modulacion_item_id}-${insp.fecha}`} className="text-sm">
                                                 <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
                                                 <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
-                                                <TableCell>
-                                                    <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                                                        {insp.centro}
-                                                    </Badge>
-                                                </TableCell>
                                                 <TableCell>{insp.colaborador_nombres}</TableCell>
+                                                <TableCell>{insp.diligenciada_por ?? '—'}</TableCell>
                                                 <TableCell className="text-center">
                                                     <Badge
                                                         variant="outline"

@@ -126,7 +126,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                 <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Inspección 5S de Vehículos</h1>
                                 <p className="text-muted-foreground mt-0.5 text-sm">
                                     {colaborador_nombre
-                                        ? `Hola, ${colaborador_nombre}. Consulta tus jornadas asignadas.`
+                                        ? `Hola, ${colaborador_nombre}.`
                                         : 'Consulta las inspecciones asignadas a tu usuario.'}
                                 </p>
                             </div>
@@ -245,7 +245,6 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                             <TableHead>Vehículo</TableHead>
                                             <TableHead>Centro</TableHead>
                                             <TableHead>Estado</TableHead>
-                                            <TableHead>Diligenciada por</TableHead>
                                             <TableHead className="text-right">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -265,9 +264,6 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                     </TableCell>
                                                     <TableCell className="text-foreground font-normal">{vehiculo.centro}</TableCell>
                                                     <TableCell className="text-foreground font-normal">{config.label}</TableCell>
-                                                    <TableCell className="text-foreground text-sm font-normal">
-                                                        {vehiculo.inspeccion_realizada_por ?? '—'}
-                                                    </TableCell>
                                                     <TableCell className="text-right">
                                                         {estado === 'completada' && vehiculo.inspeccion_id && (
                                                             <div className="inline-flex items-center gap-1">
