@@ -681,12 +681,23 @@ interface CampoFirmaProps {
 
 // Muestra la firma guardada, el panel para firmar o el aviso de que falta.
 function AreaFirma({ url, puedeFirmar, padRef, fileName, helpText, alt, textoVacio }: CampoFirmaProps) {
-    if (url) {
+    if (url && !puedeFirmar) {
         return <img src={url} alt={alt} className="border-input h-[150px] w-full rounded-md border bg-white object-contain" />;
     }
 
     if (puedeFirmar) {
-        return <FirmaPad ref={padRef} label="" fileName={fileName} helpText={helpText} canvasClassName="h-[150px] w-full" />;
+        return (
+            <div className="grid gap-3">
+                {url && <img src={url} alt={alt} className="border-input h-[150px] w-full rounded-md border bg-white object-contain" />}
+                <FirmaPad
+                    ref={padRef}
+                    label=""
+                    fileName={fileName}
+                    helpText={url ? 'Dibuje una nueva firma para reemplazar la registrada.' : helpText}
+                    canvasClassName="h-[150px] w-full"
+                />
+            </div>
+        );
     }
 
     return (

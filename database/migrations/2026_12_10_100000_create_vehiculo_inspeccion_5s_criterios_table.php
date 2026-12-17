@@ -7,12 +7,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    private const CRITERIOS = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'];
+    private const CRITERIO_A_PREGUNTAS = [
+        'seiri' => ['s1_c1', 's1_c2'],
+        'seiton' => ['s2_c1', 's2_c2'],
+        'seiso' => ['s3_c1', 's3_c2', 's3_c3'],
+        'seiketsu' => ['s4_c1', 's4_c2'],
+        'shitsuke' => ['s5_c1', 's5_c2'],
+    ];
 
     public function up(): void
     {
         $criteriosTableExisted = Schema::hasTable('vehiculo_inspeccion_5s_criterios');
-        $legacyColumns = collect(self::CRITERIOS)
+        $criteriosLegacy = array_keys(self::CRITERIO_A_PREGUNTAS);
+        $legacyColumns = collect($criteriosLegacy)
             ->flatMap(fn (string $criterio) => [
                 "{$criterio}_ok",
                 "{$criterio}_observacion",
@@ -62,7 +69,7 @@ return new class extends Migration
                     'inspecciones.created_at',
                     'inspecciones.updated_at',
                     'colaboradores.user_id as responsable_id',
-                    ...collect(self::CRITERIOS)->flatMap(fn (string $criterio) => [
+                    ...collect($criteriosLegacy)->flatMap(fn (string $criterio) => [
                         "inspecciones.{$criterio}_ok",
                         "inspecciones.{$criterio}_observacion",
                     ])->all(),
@@ -72,16 +79,18 @@ return new class extends Migration
                     $registros = [];
 
                     foreach ($inspecciones as $inspeccion) {
-                        foreach (self::CRITERIOS as $criterio) {
-                            $registros[] = [
-                                'vehiculo_inspeccion_5s_id' => $inspeccion->inspeccion_id,
-                                'criterio' => $criterio,
-                                'resultado' => (bool) $inspeccion->{"{$criterio}_ok"},
-                                'accion_correctiva' => $inspeccion->{"{$criterio}_observacion"},
-                                'responsable_id' => $inspeccion->responsable_id,
-                                'created_at' => $inspeccion->created_at,
-                                'updated_at' => $inspeccion->updated_at,
-                            ];
+                        foreach (self::CRITERIO_A_PREGUNTAS as $criterio => $preguntas) {
+                            foreach ($preguntas as $pregunta) {
+                                $registros[] = [
+                                    'vehiculo_inspeccion_5s_id' => $inspeccion->inspeccion_id,
+                                    'criterio' => $pregunta,
+                                    'resultado' => (bool) $inspeccion->{"{$criterio}_ok"},
+                                    'accion_correctiva' => $inspeccion->{"{$criterio}_observacion"},
+                                    'responsable_id' => $inspeccion->responsable_id,
+                                    'created_at' => $inspeccion->created_at,
+                                    'updated_at' => $inspeccion->updated_at,
+                                ];
+                            }
                         }
                     }
 
@@ -97,28 +106,56 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
-            foreach (self::CRITERIOS as $criterio) {
+            foreach (array_keys(self::CRITERIO_A_PREGUNTAS) as $criterio) {
                 $table->boolean("{$criterio}_ok")->default(true);
                 $table->string("{$criterio}_observacion", 500)->nullable();
             }
         });
 
         $valoresPorInspeccion = [];
+        $accionesPorInspeccion = [];
 
         DB::table('vehiculo_inspeccion_5s_criterios')
             ->orderBy('id')
-            ->chunk(500, function ($criterios) use (&$valoresPorInspeccion): void {
+            ->chunk(500, function ($criterios) use (&$valoresPorInspeccion, &$accionesPorInspeccion): void {
                 foreach ($criterios as $criterio) {
                     $id = $criterio->vehiculo_inspeccion_5s_id;
-                    $valoresPorInspeccion[$id]["{$criterio->criterio}_ok"] = (bool) $criterio->resultado;
-                    $valoresPorInspeccion[$id]["{$criterio->criterio}_observacion"] =
-                        $criterio->accion_correctiva !== null
-                            ? mb_substr($criterio->accion_correctiva, 0, 500)
-                            : null;
+
+                    foreach (self::CRITERIO_A_PREGUNTAS as $criterioAntiguo => $preguntas) {
+                        if ($criterio->criterio === $criterioAntiguo) {
+                            $valoresPorInspeccion[$id]["{$criterioAntiguo}_ok"] = (bool) $criterio->resultado;
+                            if (is_string($criterio->accion_correctiva) && trim($criterio->accion_correctiva) !== '') {
+                                $accionesPorInspeccion[$id][$criterioAntiguo][] = trim($criterio->accion_correctiva);
+                            }
+                            break;
+                        }
+
+                        if (in_array($criterio->criterio, $preguntas, true)) {
+                            $campoResultado = "{$criterioAntiguo}_ok";
+                            $valoresPorInspeccion[$id][$campoResultado] =
+                                ($valoresPorInspeccion[$id][$campoResultado] ?? true)
+                                && (bool) $criterio->resultado;
+
+                            if (is_string($criterio->accion_correctiva) && trim($criterio->accion_correctiva) !== '') {
+                                $accionesPorInspeccion[$id][$criterioAntiguo][] = trim($criterio->accion_correctiva);
+                            }
+                            break;
+                        }
+                    }
                 }
             });
 
         foreach ($valoresPorInspeccion as $id => $valores) {
+            foreach (array_keys(self::CRITERIO_A_PREGUNTAS) as $criterio) {
+                $acciones = collect($accionesPorInspeccion[$id][$criterio] ?? [])
+                    ->unique()
+                    ->implode("\n");
+
+                $valores["{$criterio}_observacion"] = $acciones !== ''
+                    ? mb_substr($acciones, 0, 500)
+                    : null;
+            }
+
             DB::table('vehiculo_inspecciones_5s')->where('id', $id)->update($valores);
         }
 

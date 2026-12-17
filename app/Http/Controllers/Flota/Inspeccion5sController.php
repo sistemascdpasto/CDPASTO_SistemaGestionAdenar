@@ -154,10 +154,7 @@ class Inspeccion5sController extends Controller
             $this->mensajes()
         );
 
-        // Para gestión el kilometraje es opcional: si llega un valor lo validamos
-        // con las reglas de orden cronológico; si no llegó, conservamos el valor en BD.
-        // array_key_exists distingue entre "clave ausente" (no se envió) y "clave presente con null"
-        // (se envió intencionalmente vacío → borrar).
+        // array_key_exists distingue entre una clave ausente y una enviada como null.
         $kilometrajeFueEnviado = array_key_exists('kilometraje_actual', $validated);
         $kilometrajeNuevo      = $validated['kilometraje_actual'] ?? null;
 
@@ -173,29 +170,36 @@ class Inspeccion5sController extends Controller
         $evidenciasOriginales = array_values($inspeccion->evidencias ?? []);
         $evidenciasAEliminar = $validated['evidencias_eliminar'] ?? [];
         $evidencias = array_values(array_diff($evidenciasOriginales, $evidenciasAEliminar));
+        $evidenciasModificadas = $evidenciasAEliminar !== [];
         if ($request->hasFile('evidencias')) {
             $evidencias = array_merge(
                 $evidencias,
                 $this->guardarEvidencias($request, $inspeccion->placa) ?? []
             );
+            $evidenciasModificadas = true;
         }
 
-        // Tres casos para gestión:
-        //   1. Enviado con número  → actualizar con ese número.
-        //   2. Enviado como null   → borrar (guardar NULL en BD).
-        //   3. Clave ausente       → conservar el valor actual de la BD.
-        // Para el conductor: siempre usa el valor enviado (required, nunca ausente).
-        $actualizacion = [
-            'kilometraje_actual' => $esGestion
-                ? ($kilometrajeFueEnviado ? $kilometrajeNuevo : $inspeccion->kilometraje_actual)
-                : $kilometrajeNuevo,
-            'observaciones_generales' => array_key_exists('observaciones_generales', $validated)
-                ? $validated['observaciones_generales']
-                : $inspeccion->observaciones_generales,
-            'evidencias' => $evidencias,
-        ];
+        $actualizacion = [];
+
+        if ($kilometrajeFueEnviado) {
+            $actualizacion['kilometraje_actual'] = $kilometrajeNuevo;
+        }
+
+        if (array_key_exists('observaciones_generales', $validated)) {
+            $actualizacion['observaciones_generales'] = $validated['observaciones_generales'];
+        }
+
+        if ($evidenciasModificadas) {
+            $actualizacion['evidencias'] = $evidencias;
+        }
+
+        $firmasAnterioresAEliminar = [];
 
         if ($request->hasFile('firma_conductor')) {
+            if ($inspeccion->firma_conductor_path) {
+                $firmasAnterioresAEliminar[] = $inspeccion->firma_conductor_path;
+            }
+
             $actualizacion += [
                 'firma_conductor_path' => $this->guardarFirma($request->file('firma_conductor'), $inspeccion->placa),
                 'nombre_firma_conductor' => $request->user()->name,
@@ -204,6 +208,10 @@ class Inspeccion5sController extends Controller
         }
 
         if ($request->hasFile('firma_flota')) {
+            if ($inspeccion->firma_flota_path) {
+                $firmasAnterioresAEliminar[] = $inspeccion->firma_flota_path;
+            }
+
             $actualizacion += [
                 'firma_flota_path' => $this->guardarFirma($request->file('firma_flota'), $inspeccion->placa),
                 'nombre_firma_flota' => $request->user()->name,
@@ -212,21 +220,27 @@ class Inspeccion5sController extends Controller
         }
 
         DB::transaction(function () use ($inspeccion, $validated, $actualizacion): void {
-            $inspeccion->update($actualizacion);
+            if ($actualizacion !== []) {
+                $inspeccion->update($actualizacion);
+            }
 
-            $this->guardarCriterios($inspeccion, $validated['criterios']);
+            $this->actualizarCriterios($inspeccion, $validated['criterios'] ?? []);
         });
 
-        $archivosEliminados = $evidenciasAEliminar === []
-            || Storage::disk('public')->delete($evidenciasAEliminar);
+        $archivosAEliminar = array_values(array_unique([
+            ...$evidenciasAEliminar,
+            ...$firmasAnterioresAEliminar,
+        ]));
+        $archivosEliminados = $archivosAEliminar === []
+            || Storage::disk('public')->delete($archivosAEliminar);
 
         if (! $archivosEliminados) {
-            Log::warning('No se pudieron eliminar todas las evidencias retiradas de una inspección 5S.', [
+            Log::warning('No se pudieron eliminar todos los archivos reemplazados o retirados de una inspección 5S.', [
                 'inspeccion_id' => $inspeccion->id,
-                'cantidad_archivos' => count($evidenciasAEliminar),
+                'cantidad_archivos' => count($archivosAEliminar),
             ]);
 
-            return back()->with('error', 'La inspección se actualizó, pero no se pudieron eliminar todas las evidencias seleccionadas del almacenamiento.');
+            return back()->with('error', 'La inspección se actualizó, pero no se pudieron eliminar todos los archivos reemplazados o retirados del almacenamiento.');
         }
 
         return redirect()
@@ -879,6 +893,41 @@ class Inspeccion5sController extends Controller
         }
     }
 
+    private function actualizarCriterios(VehiculoInspeccion5s $inspeccion, array $criterios): void
+    {
+        foreach ($criterios as $criterio => $datos) {
+            $criterioExistente = $inspeccion->criterios->firstWhere('criterio', $criterio);
+            if (! $criterioExistente || ! is_array($datos)) {
+                continue;
+            }
+
+            $resultado = array_key_exists('resultado', $datos)
+                ? (bool) $datos['resultado']
+                : (bool) $criterioExistente->resultado;
+
+            $accionCorrectiva = array_key_exists('accion_correctiva', $datos)
+                ? trim((string) ($datos['accion_correctiva'] ?? ''))
+                : (string) ($criterioExistente->accion_correctiva ?? '');
+
+            if (! $resultado && $accionCorrectiva === '') {
+                $accionCorrectiva = (string) ($criterioExistente->accion_correctiva ?? '');
+            }
+
+            $accionCorrectiva = $resultado || $accionCorrectiva === '' ? null : $accionCorrectiva;
+
+            if ($resultado === (bool) $criterioExistente->resultado
+                && $accionCorrectiva === $criterioExistente->accion_correctiva) {
+                continue;
+            }
+
+            $criterioExistente->update([
+                'resultado' => $resultado,
+                'accion_correctiva' => $accionCorrectiva,
+                'responsable_id' => Auth::id(),
+            ]);
+        }
+    }
+
     private function reglas(
         Request $request,
         bool $edicion = false,
@@ -888,18 +937,21 @@ class Inspeccion5sController extends Controller
     ): array
     {
         $criterios = VehiculoInspeccion5s::criterioKeys();
+        $reglasKilometraje = $edicion
+            ? ['sometimes', 'nullable', 'integer', 'min:0']
+            : ($esGestion ? ['nullable', 'integer', 'min:0'] : ['required', 'integer', 'min:0']);
+
         $evidenciasSolicitadas = $request->input('evidencias_eliminar', []);
         $evidenciasSolicitadas = is_array($evidenciasSolicitadas)
             ? array_filter($evidenciasSolicitadas, 'is_string')
             : [];
         $evidenciasRestantes = count(array_diff($evidenciasExistentes, $evidenciasSolicitadas));
         $reglas = [
-            'criterios' => ['required', 'array:'.implode(',', $criterios)],
-            // Gestión (Administrador/Flota) puede omitir el kilometraje en cualquier operación.
-            // El conductor siempre debe registrarlo.
-            'kilometraje_actual' => $esGestion
-                ? ['nullable', 'integer', 'min:0']
-                : ['required', 'integer', 'min:0'],
+            'criterios' => [
+                ...($edicion ? ['sometimes'] : ['required']),
+                'array:'.implode(',', $criterios),
+            ],
+            'kilometraje_actual' => $reglasKilometraje,
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
             'evidencias' => ['nullable', 'array', 'max:'.max(0, 5 - $evidenciasRestantes)],
             'evidencias.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -923,41 +975,69 @@ class Inspeccion5sController extends Controller
             }
         } elseif ($esGestion) {
             $reglas['firma_conductor'] = ['prohibited'];
-            $reglas['firma_flota'] = $inspeccion?->firma_flota_path
-                ? ['prohibited']
-                : ['nullable', 'image', 'mimes:png', 'max:2048'];
+            $reglas['firma_flota'] = $this->puedeEditarFirma(
+                $inspeccion?->firma_flota_path,
+                $inspeccion?->firma_flota_user_id,
+                (int) $request->user()->id,
+            )
+                ? ['nullable', 'image', 'mimes:png', 'max:2048']
+                : ['prohibited'];
         } else {
-            $reglas['firma_conductor'] = $inspeccion?->firma_conductor_path
-                ? ['prohibited']
-                : ['required', 'image', 'mimes:png', 'max:2048'];
+            $reglas['firma_conductor'] = $this->puedeEditarFirmaConductor($request, $inspeccion)
+                ? ['nullable', 'image', 'mimes:png', 'max:2048']
+                : ['prohibited'];
             $reglas['firma_flota'] = ['prohibited'];
         }
 
         foreach ($criterios as $criterio) {
-            $reglas["criterios.{$criterio}"] = ['required', 'array:resultado,accion_correctiva'];
-            $reglas["criterios.{$criterio}.resultado"] = ['required', 'boolean'];
+            $reglas["criterios.{$criterio}"] = [
+                ...($edicion ? ['sometimes'] : ['required']),
+                'array:resultado,accion_correctiva',
+            ];
+            $reglas["criterios.{$criterio}.resultado"] = $edicion
+                ? ['sometimes', 'boolean']
+                : ['required', 'boolean'];
 
-            // En edición: si el resultado es No pero ya existe una acción correctiva
-            // guardada en BD, no exigirla de nuevo (el usuario puede no haberla tocado).
-            // En creación: siempre exigirla cuando el resultado es No.
             $accionExistenteEnBd = $edicion && $inspeccion
                 ? (string) ($inspeccion->criterios->firstWhere('criterio', $criterio)?->accion_correctiva ?? '')
                 : '';
+            $resultadoExistenteEnBd = $edicion && $inspeccion
+                ? (bool) ($inspeccion->criterios->firstWhere('criterio', $criterio)?->resultado ?? true)
+                : true;
 
             $reglas["criterios.{$criterio}.accion_correctiva"] = [
                 'nullable',
                 'string',
                 'max:2000',
-                Rule::requiredIf(function () use ($request, $criterio, $accionExistenteEnBd): bool {
-                    // El resultado llegó como "0", "", o "false" → es No
-                    $esNo = ! $request->boolean("criterios.{$criterio}.resultado");
-                    if (! $esNo) {
+                Rule::requiredIf(function () use (
+                    $request,
+                    $criterio,
+                    $edicion,
+                    $accionExistenteEnBd,
+                    $resultadoExistenteEnBd
+                ): bool {
+                    $datos = $request->input("criterios.{$criterio}", []);
+                    if (! is_array($datos)) {
                         return false;
                     }
-                    // Si el campo llega vacío pero ya había un valor en BD, no es obligatorio
-                    // (conservaremos el valor de BD en guardarCriterios).
-                    $llegaVacia = trim((string) $request->input("criterios.{$criterio}.accion_correctiva", '')) === '';
-                    return $llegaVacia && $accionExistenteEnBd === '';
+
+                    if ($edicion && $datos === []) {
+                        return false;
+                    }
+
+                    $resultado = array_key_exists('resultado', $datos)
+                        ? $request->boolean("criterios.{$criterio}.resultado")
+                        : ($edicion ? $resultadoExistenteEnBd : true);
+
+                    if ($resultado) {
+                        return false;
+                    }
+
+                    $accionCorrectiva = array_key_exists('accion_correctiva', $datos)
+                        ? $datos['accion_correctiva']
+                        : ($edicion ? $accionExistenteEnBd : '');
+
+                    return trim((string) $accionCorrectiva) === '';
                 }),
             ];
         }
@@ -1009,8 +1089,18 @@ class Inspeccion5sController extends Controller
         VehiculoInspeccion5s $inspeccion,
         bool $soloLectura = false
     ): array {
-        $puedeFirmarFlota = ! $soloLectura && $this->esGestion($request);
-        $puedeFirmarConductor = ! $soloLectura && ! $puedeFirmarFlota;
+        $usuarioId = (int) $request->user()->id;
+        $esGestion = $this->esGestion($request);
+        $puedeFirmarFlota = ! $soloLectura
+            && $esGestion
+            && $this->puedeEditarFirma(
+                $inspeccion->firma_flota_path,
+                $inspeccion->firma_flota_user_id,
+                $usuarioId,
+            );
+        $puedeFirmarConductor = ! $soloLectura
+            && ! $esGestion
+            && $this->puedeEditarFirmaConductor($request, $inspeccion);
 
         return [
             'inspeccion_id' => $inspeccion->id,
@@ -1046,17 +1136,39 @@ class Inspeccion5sController extends Controller
                 : null,
             'nombre_firma_conductor' => $inspeccion->nombre_firma_conductor
                 ?? ($puedeFirmarConductor ? $request->user()->name : ''),
-            'puede_firmar_conductor' => $puedeFirmarConductor && ! $inspeccion->firma_conductor_path,
+            'puede_firmar_conductor' => (bool) $puedeFirmarConductor,
             'firma_flota_url' => $inspeccion->firma_flota_path
                 ? Storage::url($inspeccion->firma_flota_path)
                 : null,
             'nombre_firma_flota' => $inspeccion->nombre_firma_flota
                 ?? ($puedeFirmarFlota ? $request->user()->name : ''),
-            'puede_firmar_flota' => $puedeFirmarFlota && ! $inspeccion->firma_flota_path,
+            'puede_firmar_flota' => $puedeFirmarFlota,
             'solo_lectura' => $soloLectura,
             // Gestión no tiene obligación de registrar el kilometraje.
             'kilometraje_requerido' => ! $this->esGestion($request),
         ];
+    }
+
+    private function puedeEditarFirma(?string $firmaPath, int|string|null $firmanteId, int $usuarioId): bool
+    {
+        return $firmaPath === null
+            || ($firmanteId !== null && (int) $firmanteId === $usuarioId);
+    }
+
+    private function puedeEditarFirmaConductor(
+        Request $request,
+        ?VehiculoInspeccion5s $inspeccion
+    ): bool {
+        $colaborador = $this->colaboradorDelUsuario($request);
+
+        return $inspeccion !== null
+            && $colaborador !== null
+            && (int) $inspeccion->colaborador_id === (int) $colaborador->id
+            && $this->puedeEditarFirma(
+                $inspeccion->firma_conductor_path,
+                $inspeccion->firma_conductor_user_id,
+                (int) $request->user()->id,
+            );
     }
 
     private function nombreCompleto(Colaborador $colaborador): string
