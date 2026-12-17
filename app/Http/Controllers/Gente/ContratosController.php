@@ -1076,14 +1076,15 @@ class ContratosController extends Controller
         Carbon $hoy,
     ): CarbonInterface|string|null {
         $fechaFinVigente = $this->fechaFinVigente($contrato);
+        $hoyColombia = $hoy->copy()->setTimezone(self::TIMEZONE_CERTIFICADO)->toDateString();
+
         if ($fechaFinVigente === null) {
-            return null;
+            return Carbon::parse($hoyColombia, self::TIMEZONE_CERTIFICADO);
         }
 
         $fechaFinDia = $fechaFinVigente instanceof CarbonInterface
             ? $fechaFinVigente->format('Y-m-d')
             : Carbon::parse($fechaFinVigente)->format('Y-m-d');
-        $hoyColombia = $hoy->copy()->setTimezone(self::TIMEZONE_CERTIFICADO)->toDateString();
 
         if ($fechaFinDia < $hoyColombia) {
             return $fechaFinVigente;

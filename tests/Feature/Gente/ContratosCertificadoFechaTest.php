@@ -79,6 +79,25 @@ class ContratosCertificadoFechaTest extends TestCase
         );
     }
 
+    public function test_los_certificados_usan_la_fecha_actual_si_no_hay_contrato_ni_fecha_finalizacion(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = Colaborador::create([
+            'cedula' => '800100201',
+            'nombres' => 'Carlos',
+            'apellidos' => 'Ramírez',
+            'cargo' => 'Auxiliar',
+            'tipo_contrato' => 'Término fijo',
+            'fecha_ingreso_empresa' => '2025-01-01',
+            'is_active' => true,
+            'estado_registro' => 'completo',
+            'wizard_step' => 4,
+        ]);
+
+        $this->assertFechaHastaCertificado('15 de enero de 2027', $colaborador);
+    }
+
     public function test_contrato_vigente_con_finalizacion_confirmada_usa_esa_fecha(): void
     {
         $this->autenticarUsuarioGente();
