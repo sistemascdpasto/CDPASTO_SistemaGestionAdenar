@@ -402,7 +402,9 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
             ) || (
                 $nombreConductor !== '' && mb_strtolower(trim($miembro['nombres'])) === $nombreConductor
             ))
-            ->pluck('nombres')
+            ->map(fn (array $miembro) => ($miembro['cargo'] ?? '') === 'Conductor de rescate'
+                ? $miembro['nombres'].' (Conductor de rescate)'
+                : $miembro['nombres'])
             ->filter()
             ->implode(', ') ?: '—';
     }

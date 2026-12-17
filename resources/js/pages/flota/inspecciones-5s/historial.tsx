@@ -28,6 +28,7 @@ interface InspeccionResumen {
     fecha: string;
     centro: string;
     colaborador_nombres: string;
+    colaborador_rescate_nombres: string | null;
     diligenciada_por: string | null;
     puntaje: number | null;
     porcentaje: number | null;
@@ -330,7 +331,14 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                             <TableRow key={insp.id ?? `pendiente-${insp.modulacion_item_id}-${insp.fecha}`} className="text-sm">
                                                 <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
                                                 <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
-                                                <TableCell>{insp.colaborador_nombres}</TableCell>
+                                                <TableCell>
+                                                    <div>{insp.colaborador_nombres}</div>
+                                                    {insp.colaborador_rescate_nombres && (
+                                                        <div className="text-muted-foreground mt-0.5 text-xs">
+                                                            Rescate: {insp.colaborador_rescate_nombres}
+                                                        </div>
+                                                    )}
+                                                </TableCell>
                                                 <TableCell>{insp.diligenciada_por ?? '—'}</TableCell>
                                                 <TableCell className="text-center">
                                                     <Badge

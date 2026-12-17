@@ -42,6 +42,12 @@ interface EvidenciaExistente {
     url: string;
 }
 
+interface ConductorRescate {
+    id: number;
+    nombres: string;
+    cargo: string;
+}
+
 interface Props {
     inspeccion_id?: number;
     modulacion_id: number;
@@ -57,6 +63,9 @@ interface Props {
     observaciones_generales?: string;
     responsable_nombre: string;
     responsable_cedula?: string | null;
+    conductor_rescate_id?: number | null;
+    conductor_rescate_nombre?: string | null;
+    conductores_rescate?: ConductorRescate[];
     kilometraje_actual?: number | null;
     firma_conductor_url?: string | null;
     nombre_firma_conductor?: string;
@@ -77,6 +86,7 @@ type FormData = {
     criterios: Record<CriterioKey, CriterioData>;
     kilometraje_actual: string;
     observaciones_generales: string;
+    conductor_rescate_id?: string;
     evidencias: File[];
     evidencias_eliminar: string[];
     firma_conductor: File | null;
@@ -115,6 +125,9 @@ function useInspeccionForm(props: Props) {
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
+        ...(props.conductores_rescate !== undefined
+            ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') }
+            : {}),
         evidencias: [],
         evidencias_eliminar: [],
         firma_conductor: null,
@@ -153,6 +166,12 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
+            ...(formData.conductor_rescate_id !== undefined
+                ? {
+                      conductor_rescate_id:
+                          formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
+                  }
+                : {}),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
             ...(inspeccion_id ? { _method: 'put' } : {}),
@@ -388,6 +407,50 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                         </div>
                     )}
                 </div>
+                {props.conductores_rescate !== undefined && (
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="conductor_rescate_id">Conductor de rescate (opcional)</Label>
+                        <select
+                            id="conductor_rescate_id"
+                            value={data.conductor_rescate_id ?? ''}
+                            onChange={(event) => {
+                                setData('conductor_rescate_id', event.currentTarget.value);
+                                clearErrors('conductor_rescate_id');
+                            }}
+                            disabled={solo_lectura}
+                            className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                            aria-invalid={Boolean(errors.conductor_rescate_id)}
+                        >
+                            <option value="">Sin conductor de rescate</option>
+                            {props.conductor_rescate_id !== null &&
+                                props.conductor_rescate_id !== undefined &&
+                                !props.conductores_rescate.some((conductor) => conductor.id === props.conductor_rescate_id) && (
+                                    <option value={props.conductor_rescate_id}>
+                                        {props.conductor_rescate_nombre || 'Conductor previamente asignado'}
+                                    </option>
+                                )}
+                            {props.conductores_rescate.map((conductor) => (
+                                <option key={conductor.id} value={conductor.id}>
+                                    {conductor.nombres} · {conductor.cargo}
+                                </option>
+                            ))}
+                        </select>
+                        <MensajeError mensaje={errors.conductor_rescate_id} />
+                        <p className="text-muted-foreground text-xs">
+                            La calificación aplicará a la tripulación programada, al conductor asignado y al conductor de rescate seleccionado.
+                        </p>
+                        {data.conductor_rescate_id && (
+                            <p className="text-muted-foreground text-xs">
+                                Conductor seleccionado:{' '}
+                                {props.conductores_rescate.find(
+                                    (conductor) => String(conductor.id) === (data.conductor_rescate_id ?? ''),
+                                )?.nombres ??
+                                    props.conductor_rescate_nombre ??
+                                    '—'}
+                            </p>
+                        )}
+                    </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                         <p className="text-muted-foreground text-xs">Fecha</p>

@@ -69,6 +69,9 @@ class VehiculoInspeccion5s extends Model
         'colaborador_id',
         'colaborador_nombres',
         'colaborador_cedula',
+        'colaborador_rescate_id',
+        'colaborador_rescate_nombres',
+        'colaborador_rescate_cedula',
         'kilometraje_actual',
         'firma_conductor_path',
         'nombre_firma_conductor',
@@ -104,6 +107,11 @@ class VehiculoInspeccion5s extends Model
     public function colaborador(): BelongsTo
     {
         return $this->belongsTo(Colaborador::class);
+    }
+
+    public function colaboradorRescate(): BelongsTo
+    {
+        return $this->belongsTo(Colaborador::class, 'colaborador_rescate_id');
     }
 
     public function criterios(): HasMany
