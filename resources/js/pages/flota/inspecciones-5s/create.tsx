@@ -81,6 +81,7 @@ type FormData = {
     evidencias_eliminar: string[];
     firma_conductor: File | null;
     firma_flota: File | null;
+    _method?: 'put';
 };
 
 // ─── Utilidades ────────────────────────────────────────────────────────────
@@ -119,7 +120,7 @@ function useInspeccionForm(props: Props) {
         firma_conductor: null,
         firma_flota: null,
     });
-    const { data, setData, post, put, transform, errors, clearErrors } = form;
+    const { data, setData, post, transform, errors, clearErrors } = form;
 
     // Al montar, Inertia puede inyectar errores de sesión de un submit anterior.
     useEffect(() => {
@@ -154,12 +155,13 @@ function useInspeccionForm(props: Props) {
             kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
+            ...(inspeccion_id ? { _method: 'put' } : {}),
         }));
 
         const options = { forceFormData: true };
 
         if (inspeccion_id) {
-            put(route('flota.inspecciones-5s.update', inspeccion_id), options);
+            post(route('flota.inspecciones-5s.update', inspeccion_id), options);
         } else {
             post(route('flota.inspecciones-5s.store'), options);
         }

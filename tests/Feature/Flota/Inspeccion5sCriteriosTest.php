@@ -396,6 +396,40 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertOk();
     }
 
+    public function test_admin_can_save_multipart_edit_using_method_spoofing(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('Administrador', 'web'));
+        [, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+
+        $this->actingAs($admin)
+            ->post(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                '_method' => 'put',
+                'kilometraje_actual' => 130000,
+                'criterios' => [
+                    's1_c1' => [
+                        'resultado' => false,
+                        'accion_correctiva' => 'Ajustar en edición multipart',
+                    ],
+                ],
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
+
+        $inspeccion->refresh();
+        $this->assertSame(130000, $inspeccion->kilometraje_actual);
+        $this->assertSame($admin->id, $inspeccion->firma_flota_user_id);
+        Storage::disk('public')->assertExists($inspeccion->firma_flota_path);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+            'criterio' => 's1_c1',
+            'resultado' => false,
+            'accion_correctiva' => 'Ajustar en edición multipart',
+            'responsable_id' => $admin->id,
+        ]);
+    }
+
     public function test_partial_updates_preserve_untouched_values_and_do_not_create_criteria(): void
     {
         $user = User::factory()->create();
