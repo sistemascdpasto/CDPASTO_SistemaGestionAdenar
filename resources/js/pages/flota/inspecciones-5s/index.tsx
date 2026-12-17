@@ -244,7 +244,6 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                             <TableHead>Fecha</TableHead>
                                             <TableHead>Vehículo</TableHead>
                                             <TableHead>Centro</TableHead>
-                                            <TableHead>Tripulación</TableHead>
                                             <TableHead>Estado</TableHead>
                                             <TableHead>Diligenciada por</TableHead>
                                             <TableHead className="text-right">Acciones</TableHead>
@@ -265,9 +264,6 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                         )}
                                                     </TableCell>
                                                     <TableCell className="text-foreground font-normal">{vehiculo.centro}</TableCell>
-                                                    <TableCell className="text-foreground min-w-48 text-sm font-normal">
-                                                        {vehiculo.tripulantes.map((tripulante) => tripulante.nombres).join(', ') || '—'}
-                                                    </TableCell>
                                                     <TableCell className="text-foreground font-normal">{config.label}</TableCell>
                                                     <TableCell className="text-foreground text-sm font-normal">
                                                         {vehiculo.inspeccion_realizada_por ?? '—'}

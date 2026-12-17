@@ -358,6 +358,7 @@ function InspeccionPendiente({ fecha, centro, placa, placa_adicional, tripulante
 
 function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm }) {
     const { responsable_nombre, responsable_cedula, fecha, centro, placa, placa_adicional } = props;
+    const tripulantesAdicionales = props.tripulantes.slice(1);
     const { kilometraje_requerido = true, solo_lectura = false } = props;
     const { data, setData, errors, clearErrors } = form;
 
@@ -378,6 +379,14 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                 <div>
                     <p className="text-foreground text-sm font-medium">{responsable_nombre || '—'}</p>
                     {responsable_cedula && <p className="text-muted-foreground mt-0.5 font-mono text-xs">CC {responsable_cedula}</p>}
+                    {tripulantesAdicionales.length > 0 && (
+                        <div className="mt-2">
+                            <p className="text-muted-foreground text-xs">Tripulación</p>
+                            <div className="mt-1 grid gap-1">
+                                <Tripulacion tripulantes={tripulantesAdicionales} />
+                            </div>
+                        </div>
+                    )}
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
