@@ -143,7 +143,7 @@ function DetallePlacaRow({ placa, desde, hasta }: { placa: string; desde: string
                     ) : !filas || filas.length === 0 ? (
                         <p className="py-4 text-center text-sm text-muted-foreground">Sin km ni rutas registradas en este rango.</p>
                     ) : (
-                        <Table>
+                        <Table className="min-w-[700px]">
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Fecha</TableHead>
@@ -432,8 +432,8 @@ export default function AnalisisCombustibleIndex({
                     </Card>
                 )}
 
-                <div className="rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
-                    <Table>
+                <div className="overflow-x-auto rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
+                    <Table className="min-w-[900px]">
                         <TableHeader>
                             <TableRow>
                                 <TableHead></TableHead>

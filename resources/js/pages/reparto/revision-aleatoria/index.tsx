@@ -78,6 +78,7 @@ interface RevisionHoy {
 interface NovedadFormState {
     sku: string;
     producto: string;
+    modo_producto: 'catalogo' | 'otro';
     cantidad_revisada: string;
     cantidad_revisada_unidad: string;
     cantidad_novedad: string;
@@ -98,6 +99,7 @@ function novedadVacia(): NovedadFormState {
     return {
         sku: '',
         producto: '',
+        modo_producto: 'catalogo',
         cantidad_revisada: '',
         cantidad_revisada_unidad: '',
         cantidad_novedad: '',
@@ -204,6 +206,7 @@ export default function RevisionAleatoriaIndex({
             novedades: data.novedades.map((n) => ({
                 sku: n.sku || null,
                 producto: n.producto,
+                modo_producto: n.modo_producto,
                 cantidad_revisada: n.cantidad_revisada || null,
                 cantidad_revisada_unidad: n.cantidad_revisada_unidad || null,
                 cantidad_novedad: n.cantidad_novedad,
@@ -464,6 +467,16 @@ export default function RevisionAleatoriaIndex({
                                                 causales={causales}
                                                 onChange={actualizarNovedad}
                                                 onSelectProducto={(producto) => seleccionarProducto(index, producto)}
+                                                onSelectOtro={() => {
+                                                    const copia = [...form.data.novedades];
+                                                    copia[index] = { ...copia[index], modo_producto: 'otro', sku: '', producto: '' };
+                                                    form.setData('novedades', copia);
+                                                }}
+                                                onBuscarEnCatalogo={() => {
+                                                    const copia = [...form.data.novedades];
+                                                    copia[index] = { ...copia[index], modo_producto: 'catalogo', sku: '', producto: '' };
+                                                    form.setData('novedades', copia);
+                                                }}
                                                 onRemove={() => quitarNovedad(index)}
                                                 puedeQuitar={form.data.novedades.length > 1}
                                                 errors={form.errors}
@@ -507,6 +520,8 @@ function NovedadFields({
     causales,
     onChange,
     onSelectProducto,
+    onSelectOtro,
+    onBuscarEnCatalogo,
     onRemove,
     puedeQuitar,
     errors,
@@ -516,6 +531,8 @@ function NovedadFields({
     causales: Causal[];
     onChange: (index: number, campo: keyof NovedadFormState, valor: string | PickedFile[]) => void;
     onSelectProducto: (producto: ProductoOption) => void;
+    onSelectOtro: () => void;
+    onBuscarEnCatalogo: () => void;
     onRemove: () => void;
     puedeQuitar: boolean;
     errors: Partial<Record<string, string>>;
@@ -533,17 +550,57 @@ function NovedadFields({
                 )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                    <ProductoSearchSelect
-                        id={`novedad-${index}-producto`}
-                        label="Producto"
-                        valor={novedad.producto}
-                        skuActual={novedad.sku}
-                        onChange={(valor) => onChange(index, 'producto', valor)}
-                        onSelect={onSelectProducto}
-                        error={errors[`novedades.${index}.producto`]}
-                    />
-                </div>
+                {novedad.modo_producto === 'otro' ? (
+                    <>
+                        <div className="sm:col-span-2 flex items-center justify-between">
+                            <p className="text-xs font-semibold text-foreground">Otro producto</p>
+                            <Button type="button" variant="ghost" size="sm" onClick={onBuscarEnCatalogo}>
+                                Buscar en catálogo
+                            </Button>
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={`novedad-${index}-producto-otro`} className="text-xs">
+                                Nombre del producto
+                            </Label>
+                            <Input
+                                id={`novedad-${index}-producto-otro`}
+                                value={novedad.producto}
+                                maxLength={255}
+                                onChange={(e) => onChange(index, 'producto', e.target.value)}
+                                placeholder="Escribe el nombre del producto"
+                                required
+                            />
+                            <InputError message={errors[`novedades.${index}.producto`]} />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor={`novedad-${index}-sku-otro`} className="text-xs">
+                                Código / SKU
+                            </Label>
+                            <Input
+                                id={`novedad-${index}-sku-otro`}
+                                value={novedad.sku}
+                                maxLength={100}
+                                onChange={(e) => onChange(index, 'sku', e.target.value)}
+                                placeholder="Escribe el código del producto"
+                                required
+                            />
+                            <InputError message={errors[`novedades.${index}.sku`]} />
+                        </div>
+                    </>
+                ) : (
+                    <div className="sm:col-span-2">
+                        <ProductoSearchSelect
+                            id={`novedad-${index}-producto`}
+                            label="Producto"
+                            valor={novedad.producto}
+                            skuActual={novedad.sku}
+                            onChange={(valor) => onChange(index, 'producto', valor)}
+                            onSelect={onSelectProducto}
+                            onSelectOtro={onSelectOtro}
+                            error={errors[`novedades.${index}.producto`]}
+                        />
+                    </div>
+                )}
                 <div className="grid gap-1.5">
                     <Label className="text-xs">Cantidad revisada</Label>
                     <div className="flex gap-2">

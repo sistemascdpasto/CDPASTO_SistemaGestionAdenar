@@ -395,6 +395,37 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertOk();
     }
 
+    public function test_editing_without_changing_existing_values_preserves_them(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(Role::findOrCreate('Flota', 'web'));
+        $fecha = now('America/Bogota')->subDay()->toDateString();
+        [, , $inspeccion] = $this->crearInspeccionExistente($fecha);
+        $inspeccion->update([
+            'kilometraje_actual' => 130000,
+            'observaciones_generales' => 'Observación existente',
+        ]);
+
+        $criterios = $this->criteriosFormulario();
+        $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => ''];
+
+        $this->actingAs($user)
+            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                'criterios' => $criterios,
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
+
+        $inspeccion->refresh();
+        $this->assertSame(130000, $inspeccion->kilometraje_actual);
+        $this->assertSame('Observación existente', $inspeccion->observaciones_generales);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
+            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+            'criterio' => 's1_c1',
+            'resultado' => false,
+            'accion_correctiva' => 'Conservar esta acción',
+        ]);
+    }
+
     public function test_flota_can_remove_existing_evidence_add_another_and_cannot_remove_unrelated_files(): void
     {
         Storage::fake('public');

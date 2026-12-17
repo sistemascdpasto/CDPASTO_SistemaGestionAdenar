@@ -119,7 +119,8 @@ class RevisionAleatoriaController extends Controller
         $data = $request->validate([
             'resultado' => ['required', Rule::in([RevisionAleatoria::RESULTADO_SIN_NOVEDADES, RevisionAleatoria::RESULTADO_CON_NOVEDADES])],
             'novedades' => ['required_if:resultado,'.RevisionAleatoria::RESULTADO_CON_NOVEDADES, 'array'],
-            'novedades.*.sku' => ['nullable', 'string', 'max:100'],
+            'novedades.*.modo_producto' => ['nullable', Rule::in(['catalogo', 'otro'])],
+            'novedades.*.sku' => ['required_if:novedades.*.modo_producto,otro', 'nullable', 'string', 'max:100'],
             'novedades.*.producto' => ['required_with:novedades', 'string', 'max:255'],
             'novedades.*.cantidad_revisada' => ['nullable', 'integer', 'min:0'],
             'novedades.*.cantidad_revisada_unidad' => ['nullable', 'required_with:novedades.*.cantidad_revisada', Rule::in(array_keys(RevisionNovedad::UNIDADES_CANTIDAD_REVISADA))],
@@ -156,6 +157,7 @@ class RevisionAleatoriaController extends Controller
                 $novedad = $revision->novedades()->create([
                     'sku' => $novedadData['sku'] ?? null,
                     'producto' => $novedadData['producto'],
+                    'modo_producto' => $novedadData['modo_producto'] ?? 'catalogo',
                     'cantidad_revisada' => $novedadData['cantidad_revisada'] ?? null,
                     'cantidad_revisada_unidad' => $novedadData['cantidad_revisada_unidad'] ?? null,
                     'cantidad_novedad' => $novedadData['cantidad_novedad'],

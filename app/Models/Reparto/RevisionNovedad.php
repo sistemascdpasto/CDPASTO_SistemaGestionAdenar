@@ -25,12 +25,17 @@ class RevisionNovedad extends Model
         'revision_id',
         'sku',
         'producto',
+        'modo_producto',
         'cantidad_revisada',
         'cantidad_revisada_unidad',
         'cantidad_novedad',
         'causal_id',
         'causal_especificacion',
         'observacion',
+    ];
+
+    protected $attributes = [
+        'modo_producto' => 'catalogo',
     ];
 
     public function revision(): BelongsTo

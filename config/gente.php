@@ -26,11 +26,6 @@ return [
         'centros' => [
             'UC',
             'UD',
-            'KA',
-            'SUR',
-            'JL',
-            'MOVILIZADOR',
-            'INCAPACIDAD JL',
         ],
 
         'centros_trabajo' => [
@@ -44,7 +39,7 @@ return [
             'Contrato por duración de obra o labor determinada',
             'Contrato ocasional, accidental o transitorio',
             'Contrato de aprendizaje — SENA',
-            'Contrato de Aprendiz',
+       
         ],
 
         'motivos_retiro' => [
@@ -75,15 +70,8 @@ return [
         ],
 
         'arl_opciones' => [
-            'ARL Positiva',
             'ARL SURA',
-            'Riesgos Laborales Colmena',
-            'Seguros Bolívar',
-            'AXA Colpatria',
-            'MAPFRE Colombia',
-            'Seguros de Vida Alfa',
-            'La Equidad Seguros',
-            'Seguros de Vida Aurora',
+           
         ],
 
         // La opción "Otro" no va aquí: los selects de tipo de documento ya la

@@ -189,7 +189,9 @@ class Inspeccion5sController extends Controller
             'kilometraje_actual' => $esGestion
                 ? ($kilometrajeFueEnviado ? $kilometrajeNuevo : $inspeccion->kilometraje_actual)
                 : $kilometrajeNuevo,
-            'observaciones_generales' => $validated['observaciones_generales'] ?? null,
+            'observaciones_generales' => array_key_exists('observaciones_generales', $validated)
+                ? $validated['observaciones_generales']
+                : $inspeccion->observaciones_generales,
             'evidencias' => $evidencias,
         ];
 
@@ -859,14 +861,18 @@ class Inspeccion5sController extends Controller
     {
         foreach (VehiculoInspeccion5s::criterioKeys() as $criterio) {
             $resultado = (bool) $criterios[$criterio]['resultado'];
+            $accionCorrectiva = trim((string) ($criterios[$criterio]['accion_correctiva'] ?? ''));
+
+            if (! $resultado && $accionCorrectiva === '') {
+                $accionCorrectiva = (string) ($inspeccion->criterios
+                    ->firstWhere('criterio', $criterio)?->accion_correctiva ?? '');
+            }
 
             $inspeccion->criterios()->updateOrCreate(
                 ['criterio' => $criterio],
                 [
                     'resultado' => $resultado,
-                    'accion_correctiva' => $resultado
-                        ? null
-                        : trim((string) $criterios[$criterio]['accion_correctiva']),
+                    'accion_correctiva' => $resultado ? null : $accionCorrectiva,
                     'responsable_id' => Auth::id(),
                 ]
             );
@@ -930,11 +936,29 @@ class Inspeccion5sController extends Controller
         foreach ($criterios as $criterio) {
             $reglas["criterios.{$criterio}"] = ['required', 'array:resultado,accion_correctiva'];
             $reglas["criterios.{$criterio}.resultado"] = ['required', 'boolean'];
+
+            // En edición: si el resultado es No pero ya existe una acción correctiva
+            // guardada en BD, no exigirla de nuevo (el usuario puede no haberla tocado).
+            // En creación: siempre exigirla cuando el resultado es No.
+            $accionExistenteEnBd = $edicion && $inspeccion
+                ? (string) ($inspeccion->criterios->firstWhere('criterio', $criterio)?->accion_correctiva ?? '')
+                : '';
+
             $reglas["criterios.{$criterio}.accion_correctiva"] = [
                 'nullable',
                 'string',
                 'max:2000',
-                Rule::requiredIf(fn () => ! $request->boolean("criterios.{$criterio}.resultado")),
+                Rule::requiredIf(function () use ($request, $criterio, $accionExistenteEnBd): bool {
+                    // El resultado llegó como "0", "", o "false" → es No
+                    $esNo = ! $request->boolean("criterios.{$criterio}.resultado");
+                    if (! $esNo) {
+                        return false;
+                    }
+                    // Si el campo llega vacío pero ya había un valor en BD, no es obligatorio
+                    // (conservaremos el valor de BD en guardarCriterios).
+                    $llegaVacia = trim((string) $request->input("criterios.{$criterio}.accion_correctiva", '')) === '';
+                    return $llegaVacia && $accionExistenteEnBd === '';
+                }),
             ];
         }
 

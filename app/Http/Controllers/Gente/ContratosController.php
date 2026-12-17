@@ -40,6 +40,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ContratosController extends Controller
 {
+    private const TIMEZONE_CERTIFICADO = 'America/Bogota';
+
     public const CAMPOS_CONTRATO = [
         'documento_contrato' => 'Contrato firmado',
     ];
@@ -1003,7 +1005,11 @@ class ContratosController extends Controller
     {
         $this->authorize('viewContract', $colaborador);
 
-        return $this->descargarPdf('certificado-laboral', $colaborador, $this->datosCertificado($colaborador, now()));
+        return $this->descargarPdf(
+            'certificado-laboral',
+            $colaborador,
+            $this->datosCertificado($colaborador, now()),
+        );
     }
 
     /** Igual que el certificado simple, más las funciones de cada cargo ocupado. */
@@ -1034,12 +1040,12 @@ class ContratosController extends Controller
     private function datosCertificado(Colaborador $colaborador, Carbon $hoy): array
     {
         $primerContrato = $colaborador->contratos()->orderBy('fecha_inicio')->orderBy('id')->first();
-        $fechaFinRaw = $this->fechaFinVigente($this->ultimoContrato($colaborador));
+        $fechaFinRaw = $this->fechaHastaCertificado($this->ultimoContrato($colaborador), $hoy);
         $hoyEs = $hoy->copy()->locale('es');
 
         return [
             'fechaInicio' => $this->fechaLarga($primerContrato?->fecha_inicio) ?? '—',
-            'fechaFin' => $this->fechaLarga($this->fechaFinalParaDescarga($fechaFinRaw, $hoy)) ?? '—',
+            'fechaFin' => $this->fechaLarga($fechaFinRaw) ?? '—',
             'fechaEmision' => $this->fechaLarga($hoy),
             'diaFirma' => $hoyEs->day,
             'mesFirma' => $hoyEs->isoFormat('MMMM'),
@@ -1063,6 +1069,27 @@ class ContratosController extends Controller
         return $fechaFinal === null
             ? null
             : Carbon::parse($fechaFinal)->startOfDay()->min($fechaDescarga->copy()->startOfDay());
+    }
+
+    private function fechaHastaCertificado(
+        ?ColaboradorContrato $contrato,
+        Carbon $hoy,
+    ): CarbonInterface|string|null {
+        $fechaFinVigente = $this->fechaFinVigente($contrato);
+        if ($fechaFinVigente === null) {
+            return null;
+        }
+
+        $fechaFinDia = $fechaFinVigente instanceof CarbonInterface
+            ? $fechaFinVigente->format('Y-m-d')
+            : Carbon::parse($fechaFinVigente)->format('Y-m-d');
+        $hoyColombia = $hoy->copy()->setTimezone(self::TIMEZONE_CERTIFICADO)->toDateString();
+
+        if ($fechaFinDia < $hoyColombia) {
+            return $fechaFinVigente;
+        }
+
+        return $contrato?->fecha_finalizacion ?? Carbon::parse($hoyColombia, self::TIMEZONE_CERTIFICADO);
     }
 
     /* ───────────────────────────── Auxiliares ────────────────────────── */

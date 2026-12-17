@@ -70,6 +70,31 @@ class CombustibleVoucherReviewTest extends TestCase
         $this->assertEquals(round(150000 / 10.5, 2), (float) $voucher->precio_galon);
     }
 
+    public function test_revisar_voucher_con_campos_vacios_conserva_los_valores_existentes(): void
+    {
+        $flota = $this->usuarioConRol('Flota');
+        $voucher = $this->crearVoucher([
+            'precio_galon' => 14300,
+            'fecha_voucher' => '2026-10-23',
+        ]);
+
+        $this->actingAs($flota)->put(route('flota.combustible.vouchers.update', $voucher), [
+            'placa' => '',
+            'galones' => '',
+            'total_pagado' => '',
+            'precio_galon' => '',
+            'fecha_voucher' => '',
+        ])->assertRedirect();
+
+        $voucher->refresh();
+        $this->assertSame('COPSX001', $voucher->placa);
+        $this->assertEquals(10.5, (float) $voucher->galones);
+        $this->assertEquals(150000, (float) $voucher->total_pagado);
+        $this->assertEquals(14300, (float) $voucher->precio_galon);
+        $this->assertSame('2026-10-23', $voucher->fecha_voucher->toDateString());
+        $this->assertSame('revisado', $voucher->estado);
+    }
+
     public function test_un_colaborador_no_puede_ver_la_bandeja_de_revision(): void
     {
         $colaborador = $this->usuarioConRol('Colaborador');

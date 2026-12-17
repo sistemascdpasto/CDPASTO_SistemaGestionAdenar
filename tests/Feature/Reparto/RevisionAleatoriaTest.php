@@ -4,6 +4,7 @@ namespace Tests\Feature\Reparto;
 
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\RevisionAleatoria;
+use App\Models\Reparto\RevisionCausal;
 use App\Models\Reparto\RevisionResponsable;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
@@ -157,6 +158,58 @@ class RevisionAleatoriaTest extends TestCase
         $this->actingAs($user)->post(route('reparto.revision-aleatoria.finalizar'), [
             'resultado' => 'sin_novedades',
         ])->assertSessionHas('error');
+    }
+
+    public function test_puede_guardar_un_producto_manual_con_su_nombre_y_codigo(): void
+    {
+        $this->conVehiculoYResponsable();
+        $user = $this->repartoUser();
+        $causal = RevisionCausal::create(['nombre' => 'Empaque dañado', 'is_active' => true]);
+
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.seleccionar-vehiculo'));
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.seleccionar-responsable'));
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.finalizar'), [
+            'resultado' => 'con_novedades',
+            'novedades' => [
+                [
+                    'modo_producto' => 'otro',
+                    'producto' => 'Producto fuera del catálogo',
+                    'sku' => 'COD-MANUAL-01',
+                    'cantidad_novedad' => 1,
+                    'causal_id' => $causal->id,
+                ],
+            ],
+        ])->assertRedirect(route('reparto.revision-aleatoria.index'))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('revision_novedades', [
+            'producto' => 'Producto fuera del catálogo',
+            'sku' => 'COD-MANUAL-01',
+            'modo_producto' => 'otro',
+        ]);
+    }
+
+    public function test_producto_manual_exige_un_codigo(): void
+    {
+        $this->conVehiculoYResponsable();
+        $user = $this->repartoUser();
+        $causal = RevisionCausal::create(['nombre' => 'Empaque dañado', 'is_active' => true]);
+
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.seleccionar-vehiculo'));
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.seleccionar-responsable'));
+        $this->actingAs($user)->post(route('reparto.revision-aleatoria.finalizar'), [
+            'resultado' => 'con_novedades',
+            'novedades' => [
+                [
+                    'modo_producto' => 'otro',
+                    'producto' => 'Producto fuera del catálogo',
+                    'sku' => '',
+                    'cantidad_novedad' => 1,
+                    'causal_id' => $causal->id,
+                ],
+            ],
+        ])->assertSessionHasErrors('novedades.0.sku');
+
+        $this->assertNull(RevisionAleatoria::whereDate('fecha', now())->first()->finalizada_en);
     }
 
     public function test_un_usuario_sin_rol_reparto_ni_administrador_no_puede_acceder(): void

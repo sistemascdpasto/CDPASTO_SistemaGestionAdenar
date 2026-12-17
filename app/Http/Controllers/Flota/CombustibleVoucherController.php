@@ -52,6 +52,21 @@ class CombustibleVoucherController extends Controller
 
     public function update(Request $request, CombustibleVoucher $voucher): RedirectResponse
     {
+        $valoresActuales = [
+            'placa' => $voucher->placa,
+            'galones' => $voucher->galones,
+            'total_pagado' => $voucher->total_pagado,
+            'precio_galon' => $voucher->precio_galon,
+            'fecha_voucher' => $voucher->fecha_voucher?->toDateString(),
+        ];
+
+        foreach ($valoresActuales as $campo => $valorActual) {
+            $valorEnviado = $request->input($campo);
+            if (($valorEnviado === null || $valorEnviado === '') && $valorActual !== null && $valorActual !== '') {
+                $request->merge([$campo => $valorActual]);
+            }
+        }
+
         $validado = $request->validate([
             'placa' => ['required', 'string', 'max:50'],
             'galones' => ['required', 'numeric', 'min:0'],

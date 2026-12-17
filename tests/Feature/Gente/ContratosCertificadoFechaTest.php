@@ -4,6 +4,7 @@ namespace Tests\Feature\Gente;
 
 use App\Http\Controllers\Gente\ContratosController;
 use App\Models\Gente\ColaboradorContrato;
+use App\Models\Gente\ContratoProrroga;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use App\Models\Seguridad\ColaboradorCargo;
@@ -78,10 +79,71 @@ class ContratosCertificadoFechaTest extends TestCase
         );
     }
 
-    private function crearColaboradorConContrato(string $fechaFin): Colaborador
+    public function test_contrato_vigente_con_finalizacion_confirmada_usa_esa_fecha(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = $this->crearColaboradorConContrato('2027-12-31', '2027-01-10');
+
+        $this->assertFechaHastaCertificado('10 de enero de 2027', $colaborador);
+    }
+
+    public function test_prorroga_vigente_sin_finalizacion_usa_la_fecha_actual(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = $this->crearColaboradorConContrato('2027-01-10');
+        $this->crearProrroga($colaborador, '2027-01-31');
+
+        $this->assertFechaHastaCertificado('15 de enero de 2027', $colaborador);
+    }
+
+    public function test_prorroga_vigente_con_finalizacion_usa_la_fecha_confirmada(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = $this->crearColaboradorConContrato('2027-01-10', '2027-01-12');
+        $this->crearProrroga($colaborador, '2027-01-31');
+
+        $this->assertFechaHastaCertificado('12 de enero de 2027', $colaborador);
+    }
+
+    public function test_prorroga_vencida_usa_su_fecha_aunque_haya_finalizacion_confirmada(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = $this->crearColaboradorConContrato('2027-01-10', '2027-01-05');
+        $this->crearProrroga($colaborador, '2027-01-12');
+
+        $this->assertFechaHastaCertificado('12 de enero de 2027', $colaborador);
+    }
+
+    public function test_contrato_vencido_usa_su_fecha_aunque_haya_finalizacion_confirmada(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow('2027-01-15 10:30:00');
+        $colaborador = $this->crearColaboradorConContrato('2027-01-10', '2027-01-05');
+
+        $this->assertFechaHastaCertificado('10 de enero de 2027', $colaborador);
+    }
+
+    public function test_la_vigencia_se_compara_con_la_fecha_actual_de_colombia(): void
+    {
+        $this->autenticarUsuarioGente();
+        Carbon::setTestNow(Carbon::parse('2027-01-15 04:30:00', 'UTC'));
+        $colaborador = $this->crearColaboradorConContrato('2027-01-15');
+
+        $this->assertFechaHastaCertificado('14 de enero de 2027', $colaborador);
+    }
+
+    private function crearColaboradorConContrato(
+        string $fechaFin,
+        ?string $fechaFinalizacion = null,
+        string $cedula = '800100200',
+    ): Colaborador
     {
         $colaborador = Colaborador::create([
-            'cedula' => '800100200',
+            'cedula' => $cedula,
             'nombres' => 'Carlos',
             'apellidos' => 'Ramírez',
             'cargo' => 'Auxiliar',
@@ -98,9 +160,40 @@ class ContratosCertificadoFechaTest extends TestCase
             'tipo_contrato' => 'Término fijo',
             'fecha_inicio' => '2025-01-01',
             'fecha_fin' => $fechaFin,
+            'fecha_finalizacion' => $fechaFinalizacion,
         ]);
 
         return $colaborador;
+    }
+
+    private function crearProrroga(Colaborador $colaborador, string $fechaFin): void
+    {
+        $contrato = $colaborador->contratos()->firstOrFail();
+
+        ContratoProrroga::create([
+            'colaborador_id' => $colaborador->id,
+            'contrato_id' => $contrato->id,
+            'registrado_por' => auth()->id(),
+            'fecha_anterior' => $contrato->fecha_fin,
+            'fecha_inicio' => $contrato->fecha_fin->copy()->addDay(),
+            'fecha_nueva' => $fechaFin,
+            'tipo' => 'prorroga',
+        ]);
+    }
+
+    private function assertFechaHastaCertificado(string $fechaEsperada, Colaborador $colaborador): void
+    {
+        $this->prepararPdfMock();
+
+        $controller = app(ContratosController::class);
+        $controller->exportarCertificadoLaboralPdf($colaborador);
+        $controller->exportarCertificadoLaboralConFuncionesPdf($colaborador);
+
+        $this->assertSame($fechaEsperada, $this->viewData['gente.certificado-laboral-pdf']['fechaFin']);
+        $this->assertSame(
+            $fechaEsperada,
+            $this->viewData['gente.certificado-laboral-con-funciones-pdf']['fechaFin'],
+        );
     }
 
     private function autenticarUsuarioGente(): void

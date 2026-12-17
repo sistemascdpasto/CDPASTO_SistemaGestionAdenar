@@ -18,6 +18,7 @@ interface ProductoSearchSelectProps {
     skuActual: string;
     onChange: (valor: string) => void;
     onSelect: (producto: ProductoOption) => void;
+    onSelectOtro: () => void;
     error?: string;
     disabled?: boolean;
 }
@@ -29,7 +30,7 @@ interface ProductoSearchSelectProps {
  * que cada cambio de texto (debounced) consulta el backend en vivo; al
  * elegir un resultado se autocompleta el SKU asociado.
  */
-export function ProductoSearchSelect({ id, label, valor, skuActual, onChange, onSelect, error, disabled }: ProductoSearchSelectProps) {
+export function ProductoSearchSelect({ id, label, valor, skuActual, onChange, onSelect, onSelectOtro, error, disabled }: ProductoSearchSelectProps) {
     const [open, setOpen] = useState(false);
     const [resultados, setResultados] = useState<ProductoOption[]>([]);
     const [buscando, setBuscando] = useState(false);
@@ -101,9 +102,11 @@ export function ProductoSearchSelect({ id, label, valor, skuActual, onChange, on
                     onFocus={() => setOpen(true)}
                     required
                 />
-                {open && !disabled && consulta.length >= 2 && (
+                {open && !disabled && (
                     <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-md">
-                        {buscando ? (
+                        {consulta.length < 2 ? (
+                            <p className="px-2 py-1.5 text-sm text-muted-foreground">Escribe al menos 2 caracteres para buscar</p>
+                        ) : buscando ? (
                             <p className="px-2 py-1.5 text-sm text-muted-foreground">Buscando...</p>
                         ) : resultados.length === 0 ? (
                             <p className="px-2 py-1.5 text-sm text-muted-foreground">Sin resultados</p>
@@ -125,6 +128,16 @@ export function ProductoSearchSelect({ id, label, valor, skuActual, onChange, on
                                 </button>
                             ))
                         )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onSelectOtro();
+                                setOpen(false);
+                            }}
+                            className="mt-1 flex w-full items-center rounded-sm border-t border-border px-2 py-2 text-left text-sm font-medium text-primary transition-colors hover:bg-accent hover:text-accent-foreground"
+                        >
+                            Otro — ingresar nombre y código
+                        </button>
                     </div>
                 )}
             </div>
