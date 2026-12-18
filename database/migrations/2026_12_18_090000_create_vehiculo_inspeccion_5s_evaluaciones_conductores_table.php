@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -27,19 +28,34 @@ return new class extends Migration
                 fn (string $column): bool => ! Schema::hasColumn(self::TABLE, $column)
             ));
 
-            if (
-                $missingColumns !== []
-                || ! Schema::hasIndex(
-                    self::TABLE,
-                    ['vehiculo_inspeccion_5s_id', 'colaborador_id'],
-                    'unique'
-                )
-            ) {
+            if ($missingColumns !== []) {
                 throw new RuntimeException(sprintf(
-                    'The existing %s table is incomplete. Missing columns: %s; expected unique index on vehiculo_inspeccion_5s_id and colaborador_id.',
+                    'The existing %s table is incomplete. Missing columns: %s.',
                     self::TABLE,
-                    $missingColumns === [] ? 'none' : implode(', ', $missingColumns)
+                    implode(', ', $missingColumns)
                 ));
+            }
+
+            if (! Schema::hasIndex(self::TABLE, ['vehiculo_inspeccion_5s_id', 'colaborador_id'], 'unique')) {
+                $hasDuplicateEvaluations = DB::table(self::TABLE)
+                    ->select('vehiculo_inspeccion_5s_id', 'colaborador_id')
+                    ->whereNotNull('colaborador_id')
+                    ->groupBy('vehiculo_inspeccion_5s_id', 'colaborador_id')
+                    ->havingRaw('COUNT(*) > 1')
+                    ->exists();
+
+                if ($hasDuplicateEvaluations) {
+                    throw new RuntimeException(
+                        'Cannot add the unique driver assessment index because duplicate evaluations already exist.'
+                    );
+                }
+
+                Schema::table(self::TABLE, function (Blueprint $table): void {
+                    $table->unique(
+                        ['vehiculo_inspeccion_5s_id', 'colaborador_id'],
+                        'inspeccion_5s_conductor_unique'
+                    );
+                });
             }
 
             return;

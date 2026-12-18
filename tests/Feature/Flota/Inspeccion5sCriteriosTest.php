@@ -1063,6 +1063,10 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_driver_assessment_migration_resumes_when_the_table_already_exists(): void
     {
+        Schema::table('vehiculo_inspeccion_5s_evaluaciones_conductores', function (Blueprint $table): void {
+            $table->dropUnique('inspeccion_5s_conductor_unique');
+        });
+
         $migration = require database_path(
             'migrations/2026_12_18_090000_create_vehiculo_inspeccion_5s_evaluaciones_conductores_table.php'
         );
