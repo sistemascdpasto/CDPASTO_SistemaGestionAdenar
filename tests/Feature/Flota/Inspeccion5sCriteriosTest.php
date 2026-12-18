@@ -3,6 +3,7 @@
 namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\VehiculoKilometroDiario;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -805,6 +806,11 @@ class Inspeccion5sCriteriosTest extends TestCase
             UploadedFile::fake()->image('exterior.jpg')->store("flota/inspecciones-5s/{$item->placa}", 'public'),
         ];
         $inspeccion->update(['evidencias' => $evidencias]);
+        VehiculoKilometroDiario::create([
+            'fecha' => $inspeccion->fecha->toDateString(),
+            'placa' => 'CO'.$inspeccion->placa,
+            'distancia_km' => 125.75,
+        ]);
 
         $flota = User::factory()->create();
         $flota->assignRole(Role::findOrCreate('Flota', 'web'));
@@ -840,11 +846,16 @@ class Inspeccion5sCriteriosTest extends TestCase
             $this->assertSame('NO CUMPLE', $hoja->getCell('H13')->getValue());
             $this->assertSame('Auxiliar Prueba', $hoja->getCell('B7')->getValue());
             $this->assertSame('Pasto - Centro, Ipiales - Terminal', $hoja->getCell('B9')->getValue());
+            $this->assertSame('125,75 km', $hoja->getCell('H9')->getValue());
             $this->assertSame('SIN EVIDENCIA REGISTRADA', $hoja->getCell('J31')->getValue());
             $this->assertSame(Fill::FILL_GRADIENT_LINEAR, $hoja->getStyle('A1')->getFill()->getFillType());
             $this->assertSame('FFFFFF', $hoja->getStyle('A1')->getFont()->getColor()->getRGB());
             $this->assertSame(Fill::FILL_GRADIENT_LINEAR, $hoja->getStyle('A5')->getFill()->getFillType());
-            $this->assertCount(2, $hoja->getDrawingCollection());
+            $this->assertCount(3, $hoja->getDrawingCollection());
+            $this->assertSame('ADENAR S.A.S.', $hoja->getDrawingCollection()[0]->getName());
+            $this->assertSame('5. FIRMAS', $hoja->getCell('A42')->getValue());
+            $this->assertSame('Nombre del conductor', $hoja->getCell('A43')->getValue());
+            $this->assertSame('Nombre del revisor de Flota', $hoja->getCell('H43')->getValue());
         } finally {
             unlink($archivoTemporal);
         }

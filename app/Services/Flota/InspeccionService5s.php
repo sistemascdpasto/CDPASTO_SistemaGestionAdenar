@@ -4,9 +4,11 @@ namespace App\Services\Flota;
 
 use App\Models\Flota\Vehiculo;
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\VehiculoKilometroDiario;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
+use App\Support\MygeotabPlaca;
 use Illuminate\Support\Collection;
 
 /**
@@ -76,7 +78,25 @@ class InspeccionService5s
             ->where('centro', $datos['centro'])
             ->first();
 
+        $datos['kilometros_recorridos_dia'] = $this->kilometrosRecorridosDia(
+            $datos['placa'],
+            $datos['fecha']
+        );
+
         return $datos;
+    }
+
+    private function kilometrosRecorridosDia(string $placa, string $fecha): ?float
+    {
+        $registro = VehiculoKilometroDiario::query()
+            ->where('fecha', $fecha)
+            ->get(['placa', 'distancia_km'])
+            ->first(function (VehiculoKilometroDiario $kilometros) use ($placa): bool {
+                return MygeotabPlaca::normalizar($kilometros->placa)
+                    === MygeotabPlaca::normalizar($placa);
+            });
+
+        return $registro ? round((float) $registro->distancia_km, 2) : null;
     }
 
     /**

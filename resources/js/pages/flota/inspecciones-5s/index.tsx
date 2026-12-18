@@ -278,11 +278,12 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                                 {vehiculo.puede_editar && (
                                                                     <Link
                                                                         href={route('flota.inspecciones-5s.edit', vehiculo.inspeccion_id)}
-                                                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                                                                        className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
                                                                         title="Editar inspección"
                                                                         aria-label={`Editar inspección ${vehiculo.placa}`}
                                                                     >
                                                                         <Pencil className="h-4 w-4" />
+                                                                        Editar
                                                                     </Link>
                                                                 )}
                                                             </div>

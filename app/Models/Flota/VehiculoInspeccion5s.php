@@ -5,6 +5,7 @@ namespace App\Models\Flota;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -63,32 +64,33 @@ class VehiculoInspeccion5s extends Model
     protected $fillable = [
         'modulacion_id',
         'modulacion_item_id',
+        'vehiculo_id',
         'placa',
         'fecha',
+        'fecha_hora',
         'centro',
         'colaborador_id',
         'colaborador_nombres',
         'colaborador_cedula',
-        'colaborador_rescate_id',
-        'colaborador_rescate_nombres',
-        'colaborador_rescate_cedula',
         'kilometraje_actual',
-        'firma_conductor_path',
-        'nombre_firma_conductor',
-        'firma_conductor_user_id',
-        'firma_flota_path',
-        'nombre_firma_flota',
-        'firma_flota_user_id',
+        'kilometraje_diario_id',
+        'firma_conductor',
+        'firmado_conductor_at',
+        'usuario_flota_id',
+        'firma_flota',
+        'firmado_flota_at',
+        'estado',
         'observaciones_generales',
-        'evidencias',
     ];
 
     protected function casts(): array
     {
         return [
             'fecha'         => 'date:Y-m-d',
-            'kilometraje_actual' => 'integer',
-            'evidencias'    => 'array',
+            'fecha_hora' => 'datetime',
+            'kilometraje_actual' => 'decimal:2',
+            'firmado_conductor_at' => 'datetime',
+            'firmado_flota_at' => 'datetime',
         ];
     }
 
@@ -109,19 +111,39 @@ class VehiculoInspeccion5s extends Model
         return $this->belongsTo(Colaborador::class);
     }
 
-    public function colaboradorRescate(): BelongsTo
+    public function vehiculo(): BelongsTo
     {
-        return $this->belongsTo(Colaborador::class, 'colaborador_rescate_id');
+        return $this->belongsTo(Vehiculo::class, 'vehiculo_id');
+    }
+
+    public function kilometrajeDiario(): BelongsTo
+    {
+        return $this->belongsTo(VehiculoKilometroDiario::class, 'kilometraje_diario_id');
+    }
+
+    public function usuarioFlota(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'usuario_flota_id');
+    }
+
+    public function respuestas(): HasMany
+    {
+        return $this->hasMany(VehiculoInspeccion5sRespuesta::class, 'inspeccion_id');
     }
 
     public function criterios(): HasMany
     {
-        return $this->hasMany(VehiculoInspeccion5sCriterio::class, 'vehiculo_inspeccion_5s_id');
+        return $this->respuestas();
     }
 
-    public function evaluacionesConductores(): HasMany
+    public function evidenciasRelativas(): HasMany
     {
-        return $this->hasMany(VehiculoInspeccion5sEvaluacionConductor::class, 'vehiculo_inspeccion_5s_id');
+        return $this->hasMany(VehiculoInspeccion5sEvidencia::class, 'inspeccion_id');
+    }
+
+    public function tripulantes(): HasMany
+    {
+        return $this->hasMany(VehiculoInspeccion5sTripulante::class, 'inspeccion_id');
     }
 
     // ── Helpers de negocio ────────────────────────────────────────────────────
@@ -131,11 +153,8 @@ class VehiculoInspeccion5s extends Model
      */
     public function puntaje(): int
     {
-        $criterios = $this->criterios->keyBy('criterio');
-
-        return collect(self::CRITERIOS)
-            ->keys()
-            ->filter(fn (string $key) => (bool) ($criterios->get($key)?->resultado ?? true))
+        return $this->respuestas
+            ->filter(fn (VehiculoInspeccion5sRespuesta $respuesta) => (bool) $respuesta->resultado)
             ->count();
     }
 

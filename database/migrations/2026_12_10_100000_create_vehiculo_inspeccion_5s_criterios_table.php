@@ -17,6 +17,11 @@ return new class extends Migration
 
     public function up(): void
     {
+        // Esta migración conservada solo como compatibilidad histórica.
+        // La tabla final de respuestas y el catálogo son creados por
+        // 2026_12_18_120000_reestructurar_inspecciones_5s_tables.php.
+        return;
+
         $criteriosTableExisted = Schema::hasTable('vehiculo_inspeccion_5s_criterios');
         $criteriosLegacy = array_keys(self::CRITERIO_A_PREGUNTAS);
         $legacyColumns = collect($criteriosLegacy)

@@ -3,6 +3,8 @@
 namespace App\Exports\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\VehiculoKilometroDiario;
+use App\Support\MygeotabPlaca;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -40,11 +42,16 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
         private readonly VehiculoInspeccion5s $inspeccion,
         private readonly array $tripulantes
     ) {
-        $this->inspeccion->loadMissing(['criterios.responsable', 'modulacionItem']);
-        $this->criterios = $this->inspeccion->criterios->keyBy('criterio');
+        $this->inspeccion->loadMissing(['respuestas.criterio', 'modulacionItem', 'usuarioFlota']);
+        $this->criterios = $this->inspeccion->respuestas->keyBy(fn ($respuesta) => $respuesta->criterio);
 
+        $this->inspeccion->loadMissing('evidenciasRelativas');
+        $rutasEvidencias = $this->inspeccion->evidenciasRelativas
+            ->pluck('archivo_path')
+            ->values()
+            ->all();
         foreach (self::EVIDENCIAS as $indice => $evidencia) {
-            $path = $this->inspeccion->evidencias[$indice] ?? null;
+            $path = $rutasEvidencias[$indice] ?? null;
             $this->rutasFotos[$indice] = $this->esImagenDisponible($path) ? $path : null;
         }
     }
@@ -87,6 +94,10 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
             $this->fila([
                 1 => 'Ruta',
                 2 => $this->rutaPlaneada(),
+                7 => 'Kilómetros recorridos hoy',
+                8 => $this->kilometrosRecorridosDia() !== null
+                    ? number_format($this->kilometrosRecorridosDia(), 2, ',', '.').' km'
+                    : 'Sin datos MyGeotab',
             ]),
             $this->fila([]),
             $this->fila([1 => '2. EVALUACIÓN DE LAS 5S']),
@@ -108,7 +119,9 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
             $this->resultadosPorFila[$filaExcel] = $resultado;
 
             $responsableFecha = $criterio
-                ? trim(($criterio->responsable?->name ?? '—')."\n".($criterio->updated_at?->format('d/m/Y H:i') ?? '—'))
+                ? trim(($this->inspeccion->usuarioFlota?->name
+                    ?? $this->inspeccion->colaborador_nombres
+                    ?? '—')."\n".($criterio->updated_at?->format('d/m/Y H:i') ?? '—'))
                 : '—';
 
             $filas[] = $this->fila([
@@ -160,6 +173,20 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
             }
         }
 
+        $filas[] = $this->fila([]);
+        $filas[] = $this->fila([1 => '5. FIRMAS']);
+        $filas[] = $this->fila([
+            1 => 'Nombre del conductor',
+            8 => 'Nombre del revisor de Flota',
+        ]);
+        $filas[] = $this->fila([]);
+        $filas[] = $this->fila([]);
+        $filas[] = $this->fila([]);
+        $filas[] = $this->fila([
+            1 => $this->inspeccion->colaborador_nombres ?: '—',
+            8 => $this->inspeccion->usuarioFlota?->name ?: '—',
+        ]);
+
         return $filas;
     }
 
@@ -185,6 +212,19 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
     public function drawings(): array
     {
         $drawings = [];
+
+        $logoPath = public_path('images/adenarLogo.jpg');
+        if (is_file($logoPath)) {
+            $logo = new Drawing();
+            $logo->setName('ADENAR S.A.S.');
+            $logo->setCoordinates('J1');
+            $logo->setOffsetX(8);
+            $logo->setOffsetY(4);
+            $logo->setResizeProportional(true);
+            $logo->setWidthAndHeight(190, 65);
+            $logo->setPath($logoPath);
+            $drawings[] = $logo;
+        }
 
         foreach (self::EVIDENCIAS as $indice => $evidencia) {
             $path = $this->rutasFotos[$indice];
@@ -217,6 +257,32 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
             $drawings[] = $drawing;
         }
 
+        $firmaConductorPath = $this->inspeccion->firma_conductor;
+        if (is_string($firmaConductorPath) && $firmaConductorPath !== '' && Storage::disk('public')->exists($firmaConductorPath)) {
+            $firmaConductor = new Drawing();
+            $firmaConductor->setName('Firma del conductor');
+            $firmaConductor->setCoordinates('A44');
+            $firmaConductor->setOffsetX(20);
+            $firmaConductor->setOffsetY(4);
+            $firmaConductor->setResizeProportional(true);
+            $firmaConductor->setWidthAndHeight(300, 75);
+            $firmaConductor->setPath(Storage::disk('public')->path($firmaConductorPath));
+            $drawings[] = $firmaConductor;
+        }
+
+        $firmaFlotaPath = $this->inspeccion->firma_flota;
+        if (is_string($firmaFlotaPath) && $firmaFlotaPath !== '' && Storage::disk('public')->exists($firmaFlotaPath)) {
+            $firmaFlota = new Drawing();
+            $firmaFlota->setName('Firma de revisión de Flota');
+            $firmaFlota->setCoordinates('H44');
+            $firmaFlota->setOffsetX(20);
+            $firmaFlota->setOffsetY(4);
+            $firmaFlota->setResizeProportional(true);
+            $firmaFlota->setWidthAndHeight(300, 75);
+            $firmaFlota->setPath(Storage::disk('public')->path($firmaFlotaPath));
+            $drawings[] = $firmaFlota;
+        }
+
         return $drawings;
     }
 
@@ -232,7 +298,7 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                     'endColor' => ['rgb' => '059669'],
                 ];
 
-                foreach (['A1:M1', 'A2:M2', 'A3:M3', 'A5:M5', 'A11:M11', 'A25:M25', 'A29:M29'] as $rango) {
+                foreach (['A1:I1', 'A2:I2', 'A3:I3', 'J1:M3', 'A5:M5', 'A11:M11', 'A25:M25', 'A29:M29', 'A41:M41', 'A42:M42', 'A43:F43', 'H43:M43', 'A44:F46', 'H44:M46', 'A47:F47', 'H47:M47'] as $rango) {
                     $sheet->mergeCells($rango);
                 }
 
@@ -340,6 +406,28 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                     'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_DASHED, 'color' => ['rgb' => '9EADBA']]],
                 ]);
 
+                $sheet->getStyle('A42:M42')->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
+                    'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                    'fill' => $rellenoVerde,
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'FFFFFF']]],
+                ]);
+                $sheet->getStyle('A43:M43')->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['rgb' => '064E3B']],
+                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'EEF3F8']],
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'C7D0D9']]],
+                ]);
+                $sheet->getStyle('A44:M46')->applyFromArray([
+                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'C7D0D9']]],
+                ]);
+                $sheet->getStyle('A47:M47')->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['rgb' => '064E3B']],
+                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'C7D0D9']]],
+                ]);
+
                 $sheet->getRowDimension(1)->setRowHeight(30);
                 $sheet->getRowDimension(2)->setRowHeight(23);
                 $sheet->getRowDimension(3)->setRowHeight(20);
@@ -354,13 +442,19 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                 foreach (range(31, 40) as $fila) {
                     $sheet->getRowDimension($fila)->setRowHeight(18);
                 }
+                $sheet->getRowDimension(42)->setRowHeight(30);
+                $sheet->getRowDimension(43)->setRowHeight(24);
+                foreach (range(44, 46) as $fila) {
+                    $sheet->getRowDimension($fila)->setRowHeight(24);
+                }
+                $sheet->getRowDimension(47)->setRowHeight(30);
 
                 $sheet->getPageSetup()
                     ->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
                     ->setFitToPage(true)
                     ->setFitToWidth(1)
                     ->setFitToHeight(0);
-                $sheet->getPageSetup()->setPrintArea('A1:M40');
+                $sheet->getPageSetup()->setPrintArea('A1:M47');
                 $sheet->freezePane('A13');
             },
         ];
@@ -407,6 +501,19 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
                 : $miembro['nombres'])
             ->filter()
             ->implode(', ') ?: '—';
+    }
+
+    private function kilometrosRecorridosDia(): ?float
+    {
+        $registro = VehiculoKilometroDiario::query()
+            ->whereDate('fecha', $this->inspeccion->fecha->toDateString())
+            ->get(['placa', 'distancia_km'])
+            ->first(function (VehiculoKilometroDiario $kilometros): bool {
+                return MygeotabPlaca::normalizar($kilometros->placa)
+                    === MygeotabPlaca::normalizar($this->inspeccion->placa);
+            });
+
+        return $registro ? round((float) $registro->distancia_km, 2) : null;
     }
 
     private function rutaPlaneada(): string

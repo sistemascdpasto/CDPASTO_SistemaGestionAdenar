@@ -11,15 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table) {
-            $table->unsignedInteger('kilometraje_actual')->nullable();
-            $table->string('firma_conductor_path')->nullable();
-            $table->string('nombre_firma_conductor')->nullable();
-            $table->foreignId('firma_conductor_user_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->string('firma_flota_path')->nullable();
-            $table->string('nombre_firma_flota')->nullable();
-            $table->foreignId('firma_flota_user_id')->nullable()->constrained('users')->nullOnDelete();
-        });
+        // Los campos quedan definidos por la migración de reestructuración 5S.
     }
 
     /**
@@ -27,18 +19,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table) {
-            $table->dropForeign(['firma_conductor_user_id']);
-            $table->dropForeign(['firma_flota_user_id']);
-            $table->dropColumn([
-                'kilometraje_actual',
-                'firma_conductor_path',
-                'nombre_firma_conductor',
-                'firma_conductor_user_id',
-                'firma_flota_path',
-                'nombre_firma_flota',
-                'firma_flota_user_id',
-            ]);
-        });
+        // Sin columnas legacy que eliminar.
     }
 };

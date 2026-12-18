@@ -65,21 +65,6 @@ interface EvidenciaExistente {
     url: string;
 }
 
-interface ConductorRescate {
-    id: number;
-    nombres: string;
-    cargo: string;
-}
-
-interface EvaluacionConductor {
-    id: number;
-    colaborador_id: number;
-    nombre: string;
-    puntaje: number;
-    porcentaje: number;
-    criterios: Partial<Record<CriterioKey, CriterioData>>;
-}
-
 interface Props {
     inspeccion_id?: number;
     modulacion_id: number;
@@ -95,12 +80,8 @@ interface Props {
     observaciones_generales?: string;
     responsable_nombre: string;
     responsable_cedula?: string | null;
-    conductor_rescate_id?: number | null;
-    conductor_rescate_nombre?: string | null;
-    conductores_rescate?: ConductorRescate[];
-    evaluaciones_conductores?: EvaluacionConductor[];
-    evaluacion_conductor?: boolean;
     kilometraje_actual?: number | null;
+    kilometros_recorridos_dia?: number | null;
     firma_conductor_url?: string | null;
     nombre_firma_conductor?: string;
     puede_firmar_conductor?: boolean;
@@ -124,7 +105,6 @@ type FormData = {
     criterios: Record<CriterioKey, CriterioData>;
     kilometraje_actual: string;
     observaciones_generales: string;
-    conductor_rescate_id?: string;
     evidencias: File[];
     evidencias_eliminar: string[];
     firma_conductor: File | null;
@@ -163,9 +143,6 @@ function useInspeccionForm(props: Props) {
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
-        ...(props.conductores_rescate !== undefined
-            ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') }
-            : {}),
         evidencias: [],
         evidencias_eliminar: [],
         firma_conductor: null,
@@ -204,23 +181,12 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
-            ...(formData.conductor_rescate_id !== undefined
-                ? {
-                      conductor_rescate_id:
-                          formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
-                  }
-                : {}),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
-            ...(inspeccion_id && !props.evaluacion_conductor ? { _method: 'put' } : {}),
+            ...(inspeccion_id ? { _method: 'put' } : {}),
         }));
 
         const options = { forceFormData: true };
-
-        if (props.evaluacion_conductor && inspeccion_id) {
-            post(route('flota.inspecciones-5s.conductores.store', inspeccion_id), options);
-            return;
-        }
 
         if (inspeccion_id) {
             post(route('flota.inspecciones-5s.update', inspeccion_id), options);
@@ -421,8 +387,7 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
-    const { kilometraje_requerido = true, solo_lectura = false } = props;
-    const evaluacionConductor = props.evaluacion_conductor ?? false;
+    const { kilometraje_requerido = true, solo_lectura = false, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
 
     const total = CRITERIO_KEYS.length;
@@ -433,76 +398,24 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
             titulo={
                 <>
                     <User className="text-muted-foreground h-4 w-4" />
-                    {evaluacionConductor ? 'Conductor a calificar' : 'Realizó la inspección'}
+                    Realizó la inspección
                 </>
             }
-            className={evaluacionConductor ? 'lg:col-start-1 lg:row-start-1' : 'lg:col-start-3 lg:row-start-1'}
+            className="lg:col-start-3 lg:row-start-1"
         >
             <div className="grid gap-4 p-5">
-                {!evaluacionConductor && (
-                    <div>
-                        <p className="text-foreground text-sm font-medium">{responsable_nombre || '—'}</p>
-                        {cargoConductor && <p className="text-muted-foreground mt-0.5 text-xs">{cargoConductor}</p>}
-                        {tripulantesAdicionales.length > 0 && (
-                            <div className="mt-2">
-                                <p className="text-muted-foreground text-xs">Tripulación</p>
-                                <div className="mt-1 grid gap-1">
-                                    <Tripulacion tripulantes={tripulantesAdicionales} />
-                                </div>
-                            </div>
-                        )}
+                <div>
+                    <p className="text-foreground text-sm font-medium">{responsable_nombre || '—'}</p>
+                    {cargoConductor && <p className="text-muted-foreground mt-0.5 text-xs">{cargoConductor}</p>}
+                    {tripulantesAdicionales.length > 0 && (
+                        <div className="mt-2">
+                            <p className="text-muted-foreground text-xs">Tripulación</p>
+                            <div className="mt-1 grid gap-1">
+                                <Tripulacion tripulantes={tripulantesAdicionales} />
+                        </div>
                     </div>
-                )}
-                {props.conductores_rescate !== undefined && (
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="conductor_rescate_id">
-                            {evaluacionConductor ? 'Seleccionar conductor' : 'Conductor de rescate (opcional)'}
-                        </Label>
-                        <select
-                            id="conductor_rescate_id"
-                            value={data.conductor_rescate_id ?? ''}
-                            onChange={(event) => {
-                                setData('conductor_rescate_id', event.currentTarget.value);
-                                clearErrors('conductor_rescate_id');
-                            }}
-                            disabled={solo_lectura}
-                            className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                            aria-invalid={Boolean(errors.conductor_rescate_id)}
-                        >
-                            <option value="">
-                                {evaluacionConductor ? 'Seleccione un conductor' : 'Sin conductor de rescate'}
-                            </option>
-                            {props.conductor_rescate_id !== null &&
-                                props.conductor_rescate_id !== undefined &&
-                                !props.conductores_rescate.some((conductor) => conductor.id === props.conductor_rescate_id) && (
-                                    <option value={props.conductor_rescate_id}>
-                                        {props.conductor_rescate_nombre || 'Conductor previamente asignado'}
-                                    </option>
-                                )}
-                            {props.conductores_rescate.map((conductor) => (
-                                <option key={conductor.id} value={conductor.id}>
-                                    {conductor.nombres} · {conductor.cargo}
-                                </option>
-                            ))}
-                        </select>
-                        <MensajeError mensaje={errors.conductor_rescate_id} />
-                        <p className="text-muted-foreground text-xs">
-                            {evaluacionConductor
-                                ? 'Esta calificación individual se guardará por separado para el conductor seleccionado.'
-                                : 'La calificación inicial corresponde a la tripulación y al conductor asignado. Los conductores adicionales se califican por separado.'}
-                        </p>
-                        {data.conductor_rescate_id && (
-                            <p className="text-muted-foreground text-xs">
-                                Conductor seleccionado:{' '}
-                                {props.conductores_rescate.find(
-                                    (conductor) => String(conductor.id) === (data.conductor_rescate_id ?? ''),
-                                )?.nombres ??
-                                    props.conductor_rescate_nombre ??
-                                    '—'}
-                            </p>
-                        )}
-                    </div>
-                )}
+                    )}
+                </div>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                         <p className="text-muted-foreground text-xs">Fecha</p>
@@ -520,27 +433,39 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                         <p className="text-foreground font-mono font-normal">{formatVehiculo(placa, placa_adicional)}</p>
                     </div>
                 </div>
-                {!evaluacionConductor && (
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
-                        <Input
-                            id="kilometraje_actual"
-                            type="number"
-                            min={0}
-                            step={1}
-                            required={kilometraje_requerido && !solo_lectura}
-                            disabled={solo_lectura}
-                            placeholder={kilometraje_requerido ? undefined : 'Opcional'}
-                            value={data.kilometraje_actual}
-                            onChange={(e) => {
-                                setData('kilometraje_actual', e.currentTarget.value);
-                                clearErrors('kilometraje_actual');
-                            }}
-                            aria-invalid={Boolean(errors.kilometraje_actual)}
-                        />
-                        <MensajeError mensaje={errors.kilometraje_actual} />
-                    </div>
-                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
+                            <Input
+                                id="kilometraje_actual"
+                                type="number"
+                                min={0}
+                                step={1}
+                                required={kilometraje_requerido && !solo_lectura}
+                                disabled={solo_lectura}
+                                placeholder={kilometraje_requerido ? undefined : 'Opcional'}
+                                value={data.kilometraje_actual}
+                                onChange={(e) => {
+                                    setData('kilometraje_actual', e.currentTarget.value);
+                                    clearErrors('kilometraje_actual');
+                                }}
+                                aria-invalid={Boolean(errors.kilometraje_actual)}
+                            />
+                            <MensajeError mensaje={errors.kilometraje_actual} />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
+                            <Input
+                                id="kilometros_recorridos_dia"
+                                type="text"
+                                readOnly
+                                value={kilometros_recorridos_dia === null
+                                    ? 'Sin datos registrados'
+                                    : `${kilometros_recorridos_dia.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} km`}
+                                className="bg-muted"
+                            />
+                        </div>
+                </div>
                 <div className="flex items-center justify-between gap-3 border-t pt-3">
                     <div>
                         <p className="text-muted-foreground text-xs">Puntaje 5S</p>
@@ -582,21 +507,15 @@ function CriteriosTable({
     catalogo,
     form,
     soloLectura,
-    evaluacionConductor = false,
 }: {
     catalogo: CriterioDefinicion[];
     form: InspeccionForm;
     soloLectura: boolean;
-    evaluacionConductor?: boolean;
 }) {
     return (
         <Seccion
-            titulo={evaluacionConductor ? 'Criterios 5S del conductor' : 'Criterios 5S de la tripulación'}
-            descripcion={
-                evaluacionConductor
-                    ? 'Calificación individual del conductor. Responda Sí si el criterio se cumple satisfactoriamente; si responde No, describa el hallazgo.'
-                    : 'Responda Sí si el criterio se cumple satisfactoriamente. Si responde No, escriba el hallazgo.'
-            }
+            titulo="Criterios 5S de la tripulación"
+            descripcion="Responda Sí si el criterio se cumple satisfactoriamente. Si responde No, escriba el hallazgo."
             className="min-w-0 lg:col-span-2 lg:col-start-1"
         >
             <div className="w-full min-w-0 overflow-x-auto">
@@ -916,60 +835,6 @@ function Firmas({ props, form }: { props: Props; form: InspeccionForm }) {
     );
 }
 
-function EvaluacionesConductores({ props }: { props: Props }) {
-    if (props.es_colaborador || !props.inspeccion_id || props.evaluacion_conductor) return null;
-
-    return (
-        <Seccion
-            titulo="Calificaciones individuales de conductores"
-            descripcion="Estas calificaciones son independientes de la evaluación inicial de la tripulación."
-        >
-            <div className="space-y-3 p-5">
-                {(props.evaluaciones_conductores ?? []).length > 0 && (
-                    <div className="space-y-2">
-                {props.evaluaciones_conductores?.map((evaluacion) => (
-                    <details key={evaluacion.id} className="rounded-lg border">
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-                            <span className="text-sm font-medium">{evaluacion.nombre}</span>
-                            <span className="text-muted-foreground text-sm">
-                                {evaluacion.puntaje}/11 · {evaluacion.porcentaje}%
-                            </span>
-                        </summary>
-                        <div className="space-y-2 border-t px-4 py-3">
-                            {props.catalogo_criterios.map(({ key, descripcion }) => {
-                                const criterio = evaluacion.criterios[key];
-
-                                return (
-                                    <div key={key} className="grid gap-1 text-sm sm:grid-cols-[1fr_auto]">
-                                        <span>{descripcion}</span>
-                                        <span className={criterio?.resultado ? 'text-emerald-700' : 'text-red-600'}>
-                                            {criterio?.resultado ? 'Sí' : 'No'}
-                                        </span>
-                                        {criterio && !criterio.resultado && criterio.accion_correctiva && (
-                                            <p className="text-muted-foreground sm:col-span-2 text-xs">
-                                                {criterio.accion_correctiva}
-                                            </p>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </details>
-                ))}
-                    </div>
-                )}
-                <Link
-                    href={route('flota.inspecciones-5s.conductores.create', props.inspeccion_id)}
-                    className="border-sidebar-border/70 text-muted-foreground hover:border-primary/50 hover:text-primary dark:border-sidebar-border flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-4 text-sm transition-colors"
-                >
-                    <User className="h-4 w-4" />
-                    Agregar calificación de otro conductor
-                </Link>
-            </div>
-        </Seccion>
-    );
-}
-
 // ─── Botones ───────────────────────────────────────────────────────────────
 
 function Acciones({ props, processing }: { props: Props; processing: boolean }) {
@@ -982,20 +847,6 @@ function Acciones({ props, processing }: { props: Props; processing: boolean }) 
             <div className="flex flex-wrap items-center justify-end gap-3">
                 <Button type="button" variant="outline" onClick={puede_ver_historial ? irAHistorial : irAInspecciones}>
                     {puede_ver_historial ? 'Volver al historial' : 'Volver a inspecciones'}
-                </Button>
-            </div>
-        );
-    }
-
-    if (props.evaluacion_conductor && inspeccion_id) {
-        return (
-            <div className="flex flex-wrap items-center justify-end gap-3">
-                <Button type="button" variant="outline" onClick={() => router.visit(route('flota.inspecciones-5s.show', inspeccion_id))}>
-                    Cancelar
-                </Button>
-                <Button type="submit" disabled={processing} className="gap-2">
-                    {processing && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                    Guardar calificación
                 </Button>
             </div>
         );
@@ -1030,13 +881,10 @@ function modoDe({ solo_lectura, inspeccion_id }: Props): keyof typeof TEXTOS {
 
 export default function Inspeccion5sCreate(props: Props) {
     const { solo_lectura = false, inspeccion_pendiente = false, evidencias_existentes = [] } = props;
-    const evaluacionConductor = props.evaluacion_conductor ?? false;
     const form = useInspeccionForm(props);
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
     const textos = TEXTOS[modoDe(props)];
-    const titulo = evaluacionConductor
-        ? 'Calificación individual de conductor'
-        : solo_lectura && inspeccion_pendiente
+    const titulo = solo_lectura && inspeccion_pendiente
           ? 'Jornada pendiente de inspección 5S'
           : textos.titulo;
 
@@ -1048,7 +896,7 @@ export default function Inspeccion5sCreate(props: Props) {
         { title: 'Dashboard', href: '/dashboard' },
         { title: 'Flota', href: '/modules/flota' },
         { title: 'Inspección 5S', href: '/modules/flota/inspecciones-5s' },
-        { title: evaluacionConductor ? 'Calificar conductor' : textos.breadcrumb, href: '#' },
+        { title: textos.breadcrumb, href: '#' },
     ];
 
     return (
@@ -1068,14 +916,12 @@ export default function Inspeccion5sCreate(props: Props) {
                                 catalogo={props.catalogo_criterios}
                                 form={form}
                                 soloLectura={solo_lectura}
-                                evaluacionConductor={evaluacionConductor}
                             />
                         </div>
 
-                        {!evaluacionConductor && <Evidencias form={form} existentes={evidencias_existentes} soloLectura={solo_lectura} />}
+                        <Evidencias form={form} existentes={evidencias_existentes} soloLectura={solo_lectura} />
 
-                        {!evaluacionConductor && (
-                            <Seccion titulo="Observaciones generales">
+                        <Seccion titulo="Observaciones generales">
                                 <div className="p-5">
                                     <Textarea
                                         placeholder="Observaciones adicionales sobre el estado del vehículo, novedades de la jornada, etc."
@@ -1087,11 +933,9 @@ export default function Inspeccion5sCreate(props: Props) {
                                     />
                                     <MensajeError mensaje={form.errors.observaciones_generales} />
                                 </div>
-                            </Seccion>
-                        )}
+                        </Seccion>
 
-                        {!evaluacionConductor && <Firmas props={props} form={form} />}
-                        <EvaluacionesConductores props={props} />
+                        <Firmas props={props} form={form} />
                         <Acciones props={props} processing={form.processing} />
                     </form>
                 )}
