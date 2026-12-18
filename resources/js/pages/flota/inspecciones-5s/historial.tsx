@@ -172,23 +172,25 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
             <Head title="Historial Inspecciones 5S" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
-                    <div className="mb-4 flex items-center justify-between gap-4">
-                        <div className="flex shrink-0 items-center gap-3">
+                <div className="border-border/70 bg-card shared-card page-title-card rounded-2xl border px-4 py-5 shadow-sm sm:px-8 sm:py-6">
+                    <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-start gap-3 sm:items-center">
                             <div
                                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
                                 style={{ background: 'var(--brand-green-gradient)' }}
                             >
                                 <ClipboardCheck className="h-7 w-7 text-white" />
                             </div>
-                            <div>
-                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Historial de Inspecciones 5S</h1>
-                                <p className="text-muted-foreground mt-0.5 text-sm">
+                            <div className="min-w-0">
+                                <h1 className="text-foreground break-words text-xl leading-tight font-bold tracking-tight sm:text-3xl">
+                                    Historial de Inspecciones 5S
+                                </h1>
+                                <p className="text-muted-foreground mt-0.5 break-words text-sm">
                                     {resumen.realizadas} inspecciones realizadas · {resumen.faltantes} faltantes
                                 </p>
                             </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
                             <div className="flex gap-1.5">
                                 {['', 'UC', 'UD'].map((codigoCentro) => (
                                     <button
@@ -222,8 +224,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                 )}
 
                 {/* Filtros */}
-                <Card className="px-6 py-5">
-                    <CardHeader className="flex-row items-center justify-between p-0 pb-3">
+                <Card className="min-w-0 px-4 py-5 sm:px-6">
+                    <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 p-0 pb-3">
                         <span className="text-foreground flex items-center gap-1.5 text-xs font-semibold">
                             <Filter className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
                             Filtros de búsqueda
@@ -231,14 +233,14 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                         {hasFilters && (
                             <button
                                 onClick={handleClear}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-red-600 transition-colors hover:text-red-700 hover:underline dark:text-red-400"
+                                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-red-600 transition-colors hover:text-red-700 hover:underline dark:text-red-400"
                             >
                                 <X className="h-3.5 w-3.5" />
                                 Limpiar filtros
                             </button>
                         )}
                     </CardHeader>
-                    <CardContent className="grid grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5">
+                    <CardContent className="grid min-w-0 grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Desde</Label>
                             <Input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="h-9 text-sm" />
@@ -261,14 +263,14 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                             <Label htmlFor="filtro-colaborador" className="text-xs">
                                 Colaborador
                             </Label>
-                            <div className="relative">
+                            <div className="relative min-w-0">
                                 <Search className="text-muted-foreground absolute top-2.5 left-2.5 h-4 w-4" />
                                 <Input
                                     id="filtro-colaborador"
                                     placeholder="Nombre o número de cédula..."
                                     value={colaborador}
                                     onChange={(event) => setColaborador(event.target.value)}
-                                    className="h-9 pl-9 text-sm"
+                                    className="h-9 min-w-0 pl-9 text-sm"
                                     maxLength={100}
                                 />
                             </div>
@@ -281,7 +283,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                 id="filtro-estado"
                                 value={estado}
                                 onChange={(event) => setEstado(event.currentTarget.value as Filters['estado'])}
-                                className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm"
+                                className="border-input bg-background text-foreground h-9 w-full min-w-0 rounded-md border px-3 text-sm"
                             >
                                 <option value="todos">Todos</option>
                                 <option value="realizadas">Realizadas</option>
@@ -291,8 +293,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                     </CardContent>
                 </Card>
 
-                <Card className="shared-table-card">
-                    <CardHeader className="shared-table-toolbar flex-row">
+                <Card className="shared-table-card min-w-0">
+                    <CardHeader className="shared-table-toolbar flex-row flex-wrap gap-2">
                         <div className="shared-table-heading">
                             <ClipboardCheck className="shared-table-title-icon h-4 w-4" />
                             <span className="shared-table-title">Inspecciones diarias</span>
@@ -301,7 +303,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                             {inspecciones.total} registro{inspecciones.total !== 1 ? 's' : ''}
                         </span>
                     </CardHeader>
-                    <CardContent className="p-0">
+                    <CardContent className="min-w-0 p-0">
                         {inspecciones.data.length === 0 ? (
                             <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
                                 <ClipboardCheck className="text-muted-foreground/40 h-10 w-10" />
@@ -313,8 +315,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                 </div>
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <Table>
+                            <div className="min-w-0 max-w-full overflow-x-auto">
+                                <Table className="min-w-[760px]">
                                     <TableHeader>
                                         <TableRow className="bg-muted">
                                             <TableHead className="text-xs">Fecha</TableHead>
@@ -432,7 +434,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                         <p className="text-muted-foreground text-xs">
                             Mostrando {inspecciones.from ?? 0}–{inspecciones.to ?? 0} de {inspecciones.total}
                         </p>
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                             {inspecciones.links.map((link, i) => {
                                 const isFirst = i === 0;
                                 const isLast = i === inspecciones.links.length - 1;

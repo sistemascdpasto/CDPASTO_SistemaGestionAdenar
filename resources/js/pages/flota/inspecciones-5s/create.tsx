@@ -1,6 +1,15 @@
 import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
 import { CameraCaptureDialog } from '@/components/camera-capture-dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -10,7 +19,20 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { AlertCircle, CalendarDays, Camera, CheckCircle2, ClipboardCheck, FileSpreadsheet, LoaderCircle, Trash2, Upload, User, XCircle } from 'lucide-react';
+import {
+    AlertCircle,
+    CalendarDays,
+    Camera,
+    CheckCircle2,
+    ClipboardCheck,
+    FileSpreadsheet,
+    LoaderCircle,
+    Sparkles,
+    Trash2,
+    Upload,
+    User,
+    XCircle,
+} from 'lucide-react';
 import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 
 // ─── Tipos y constantes ────────────────────────────────────────────────────
@@ -90,6 +112,9 @@ interface Props {
     solo_lectura?: boolean;
     inspeccion_pendiente?: boolean;
     puede_ver_historial?: boolean;
+    flash?: {
+        success?: string | null;
+    };
 }
 
 type FormData = {
@@ -303,18 +328,18 @@ function Encabezado({ titulo, props }: { titulo: string; props: Props }) {
     const { inspeccion_id, placa, placa_adicional, centro, fecha } = props;
 
     return (
-        <div className="border-border/70 bg-card shared-card page-title-card rounded-2xl border px-8 py-6 shadow-sm">
-            <div className="mb-4 flex items-center justify-between gap-4">
-                <div className="flex shrink-0 items-center gap-3">
+        <div className="border-border/70 bg-card shared-card page-title-card rounded-2xl border px-4 py-5 shadow-sm sm:px-8 sm:py-6">
+            <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3 sm:items-center">
                     <div
                         className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm sm:h-16 sm:w-16"
                         style={{ background: 'var(--brand-green-gradient)' }}
                     >
                         <ClipboardCheck className="h-7 w-7 text-white" />
                     </div>
-                    <div>
-                        <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">{titulo}</h1>
-                        <p className="text-muted-foreground mt-0.5 text-sm">
+                    <div className="min-w-0">
+                        <h1 className="text-foreground break-words text-xl leading-tight font-bold tracking-tight sm:text-3xl">{titulo}</h1>
+                        <p className="text-muted-foreground mt-0.5 break-words text-sm">
                             {formatVehiculo(placa, placa_adicional)} · {centro} · {formatFecha(fecha)}
                         </p>
                     </div>
@@ -572,9 +597,9 @@ function CriteriosTable({
                     ? 'Calificación individual del conductor. Responda Sí si el criterio se cumple satisfactoriamente; si responde No, describa el hallazgo.'
                     : 'Responda Sí si el criterio se cumple satisfactoriamente. Si responde No, escriba el hallazgo.'
             }
-            className="lg:col-span-2 lg:col-start-1"
+            className="min-w-0 lg:col-span-2 lg:col-start-1"
         >
-            <div className="overflow-x-auto">
+            <div className="w-full min-w-0 overflow-x-auto">
                 <Table className="min-w-[960px]">
                     <TableHeader>
                         <TableRow>
@@ -1007,12 +1032,17 @@ export default function Inspeccion5sCreate(props: Props) {
     const { solo_lectura = false, inspeccion_pendiente = false, evidencias_existentes = [] } = props;
     const evaluacionConductor = props.evaluacion_conductor ?? false;
     const form = useInspeccionForm(props);
+    const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
     const textos = TEXTOS[modoDe(props)];
     const titulo = evaluacionConductor
         ? 'Calificación individual de conductor'
         : solo_lectura && inspeccion_pendiente
           ? 'Jornada pendiente de inspección 5S'
           : textos.titulo;
+
+    useEffect(() => {
+        if (props.flash?.success) setExitoAbierto(true);
+    }, [props.flash?.success]);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Dashboard', href: '/dashboard' },
@@ -1066,6 +1096,27 @@ export default function Inspeccion5sCreate(props: Props) {
                     </form>
                 )}
             </div>
+            <AlertDialog open={exitoAbierto} onOpenChange={setExitoAbierto}>
+                <AlertDialogContent className="w-[calc(100%-2rem)] max-w-sm gap-5 rounded-xl text-center">
+                    <AlertDialogHeader className="items-center text-center">
+                        <div className="relative mb-1 flex size-16 items-center justify-center" aria-hidden="true">
+                            <Sparkles className="absolute -top-1 left-0 size-4 animate-pulse text-emerald-500" />
+                            <Sparkles className="absolute top-0 right-0 size-3 animate-pulse text-emerald-400" />
+                            <Sparkles className="absolute right-0 bottom-0 size-4 animate-pulse text-emerald-600" />
+                            <div className="flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400">
+                                <CheckCircle2 className="size-7" />
+                            </div>
+                        </div>
+                        <AlertDialogTitle className="text-xl">¡Formulario Guardado!</AlertDialogTitle>
+                        <AlertDialogDescription className="break-words">
+                            {props.flash?.success ?? 'El formulario 5S se ha registrado exitosamente.'}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="sm:justify-center">
+                        <AlertDialogAction>Continuar</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AppLayout>
     );
 }

@@ -66,6 +66,7 @@ export const FirmaPad = forwardRef<FirmaPadHandle, FirmaPadProps>(function Firma
         ctx.lineTo(x, y);
         ctx.stroke();
         setHasSignature(true);
+        if (expandable) setFirmaBorrador(true);
     };
 
     const end = () => {
