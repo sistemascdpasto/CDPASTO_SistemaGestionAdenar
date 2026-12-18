@@ -478,10 +478,26 @@ class Inspeccion5sCriteriosTest extends TestCase
     public function test_assigned_driver_can_edit_without_resubmitting_signature_or_unmodified_fields(): void
     {
         [$driver, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->toDateString());
+        $inspeccion->update([
+            'observaciones_generales' => 'Observación interna de Flota',
+            'firma_flota_path' => 'flota/inspecciones-5s/ABC123/firmas/revision.png',
+            'nombre_firma_flota' => 'Revisor de Flota',
+        ]);
+
+        $this->actingAs($driver)
+            ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('es_colaborador', true)
+                ->where('observaciones_generales', 'Observación interna de Flota')
+                ->missing('firma_flota_url')
+                ->missing('nombre_firma_flota')
+            );
 
         $this->actingAs($driver)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
                 'kilometraje_actual' => null,
+                'observaciones_generales' => 'Observaciones del conductor',
                 'criterios' => [
                     's1_c1' => ['accion_correctiva' => 'Acción actualizada por el conductor'],
                 ],
@@ -495,6 +511,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             'accion_correctiva' => 'Acción actualizada por el conductor',
             'responsable_id' => $driver->id,
         ]);
+        $this->assertSame('Observaciones del conductor', $inspeccion->fresh()->observaciones_generales);
     }
 
     public function test_flota_can_remove_existing_evidence_add_another_and_cannot_remove_unrelated_files(): void
@@ -606,6 +623,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('puede_firmar_flota', true)
+                ->where('es_colaborador', false)
                 ->where('nombre_firma_flota', $flota->name)
                 ->where('firma_conductor_url', Storage::url($firmaConductor)));
 
@@ -698,6 +716,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('puede_firmar_conductor', true)
                 ->where('puede_firmar_flota', false)
+                ->where('es_colaborador', true)
                 ->where('firma_conductor_url', Storage::url($firmaConductorAnterior))
             );
 
@@ -959,6 +978,89 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_flota_can_add_a_separate_eleven_criterion_driver_assessment_to_an_inspection(): void
+    {
+        [$driver, $conductor] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $extraConductor = Colaborador::create([
+            'cedula' => (string) random_int(2000000000, 2999999999),
+            'nombres' => 'Conductor',
+            'apellidos' => 'Adicional',
+            'cargo' => 'Conductor',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->subDay()->toDateString(), $conductor);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'placa' => $item->placa,
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductor->id,
+            'colaborador_nombres' => $driver->name,
+        ]);
+        $inspeccion->criterios()->create([
+            'criterio' => 's1_c1',
+            'resultado' => false,
+            'accion_correctiva' => 'Hallazgo de tripulación',
+        ]);
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+        $criterios = $this->criteriosFormulario();
+        $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => 'Hallazgo individual'];
+        $datos = [
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'fecha' => $modulacion->fecha,
+            'conductor_rescate_id' => $extraConductor->id,
+            'criterios' => $criterios,
+        ];
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.conductores.create', $inspeccion->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('evaluacion_conductor', true)
+                ->where('inspeccion_id', $inspeccion->id)
+                ->has('catalogo_criterios', 11)
+                ->where('conductores_rescate.0.id', $extraConductor->id)
+                ->has('conductores_rescate', 1));
+
+        $this->actingAs($flota)
+            ->post(route('flota.inspecciones-5s.conductores.store', $inspeccion->id), $datos)
+            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
+
+        $evaluacion = DB::table('vehiculo_inspeccion_5s_evaluaciones_conductores')
+            ->where('vehiculo_inspeccion_5s_id', $inspeccion->id)
+            ->where('colaborador_id', $extraConductor->id)
+            ->first();
+
+        $this->assertNotNull($evaluacion);
+        $this->assertCount(11, json_decode($evaluacion->criterios, true));
+        $this->assertSame('Hallazgo individual', json_decode($evaluacion->criterios, true)['s1_c1']['accion_correctiva']);
+        $this->assertSame(1, $inspeccion->criterios()->count());
+        $this->assertSame('Hallazgo de tripulación', $inspeccion->criterios()->first()->accion_correctiva);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('evaluaciones_conductores.0.nombre', $extraConductor->nombre_completo)
+                ->where('evaluaciones_conductores.0.puntaje', 10)
+                ->where('evaluaciones_conductores.0.criterios.s1_c1.accion_correctiva', 'Hallazgo individual'));
+
+        $this->actingAs($flota)
+            ->post(route('flota.inspecciones-5s.conductores.store', $inspeccion->id), $datos)
+            ->assertSessionHasErrors('conductor_rescate_id');
+
+        $this->assertDatabaseCount('vehiculo_inspeccion_5s_evaluaciones_conductores', 1);
+        $this->actingAs($driver)
+            ->get(route('flota.inspecciones-5s.conductores.create', $inspeccion->id))
+            ->assertForbidden();
+    }
+
     public function test_assigned_crew_member_can_view_criteria_and_corrective_action(): void
     {
         [$driver] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
@@ -992,6 +1094,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('flota/inspecciones-5s/create')
                 ->where('solo_lectura', true)
+                ->where('es_colaborador', true)
                 ->where('criterios.s1_c1.accion_correctiva', 'Asegurar la carga')
                 ->where('responsable_nombre', $driver->name)
             );

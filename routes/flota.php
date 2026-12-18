@@ -151,6 +151,12 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
             ->name('inspecciones-5s.create');
         Route::post('inspecciones-5s', [Inspeccion5sController::class, 'store'])
             ->name('inspecciones-5s.store');
+        Route::get('inspecciones-5s/{id}/conductores/create', [Inspeccion5sController::class, 'createEvaluacionConductor'])
+            ->where('id', '[0-9]+')
+            ->name('inspecciones-5s.conductores.create');
+        Route::post('inspecciones-5s/{id}/conductores', [Inspeccion5sController::class, 'storeEvaluacionConductor'])
+            ->where('id', '[0-9]+')
+            ->name('inspecciones-5s.conductores.store');
         Route::get('inspecciones-5s/{id}/edit', [Inspeccion5sController::class, 'edit'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.edit');

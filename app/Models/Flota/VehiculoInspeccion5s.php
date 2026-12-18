@@ -119,6 +119,11 @@ class VehiculoInspeccion5s extends Model
         return $this->hasMany(VehiculoInspeccion5sCriterio::class, 'vehiculo_inspeccion_5s_id');
     }
 
+    public function evaluacionesConductores(): HasMany
+    {
+        return $this->hasMany(VehiculoInspeccion5sEvaluacionConductor::class, 'vehiculo_inspeccion_5s_id');
+    }
+
     // ── Helpers de negocio ────────────────────────────────────────────────────
 
     /**
