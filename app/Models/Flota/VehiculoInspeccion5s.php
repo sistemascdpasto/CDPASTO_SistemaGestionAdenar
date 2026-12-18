@@ -89,6 +89,9 @@ class VehiculoInspeccion5s extends Model
         'firma_flota_path',
         'nombre_firma_flota',
         'firma_flota_user_id',
+        'colaborador_rescate_id',
+        'colaborador_rescate_nombres',
+        'colaborador_rescate_cedula',
     ];
 
     protected function casts(): array
@@ -152,6 +155,57 @@ class VehiculoInspeccion5s extends Model
     public function tripulantes(): HasMany
     {
         return $this->hasMany(VehiculoInspeccion5sTripulante::class, 'inspeccion_id');
+    }
+
+    public function getColaboradorRescateIdAttribute(): ?int
+    {
+        $tripulante = $this->tripulantes()
+            ->where('colaborador_id', '!=', $this->colaborador_id)
+            ->with('colaborador')
+            ->first();
+
+        return $tripulante?->colaborador_id ? (int) $tripulante->colaborador_id : null;
+    }
+
+    public function setColaboradorRescateIdAttribute(?int $value): void
+    {
+        if (! $this->exists || $value === null) {
+            return;
+        }
+
+        $this->tripulantes()->firstOrCreate(['colaborador_id' => $value]);
+    }
+
+    public function getColaboradorRescateNombresAttribute(): ?string
+    {
+        $tripulante = $this->tripulantes()
+            ->where('colaborador_id', '!=', $this->colaborador_id)
+            ->with('colaborador')
+            ->first();
+
+        return $tripulante?->colaborador
+            ? trim("{$tripulante->colaborador->nombres} {$tripulante->colaborador->apellidos}")
+            : null;
+    }
+
+    public function setColaboradorRescateNombresAttribute(?string $value): void
+    {
+        // El nombre se obtiene del perfil del colaborador relacionado.
+    }
+
+    public function getColaboradorRescateCedulaAttribute(): ?string
+    {
+        $tripulante = $this->tripulantes()
+            ->where('colaborador_id', '!=', $this->colaborador_id)
+            ->with('colaborador')
+            ->first();
+
+        return $tripulante?->colaborador?->cedula;
+    }
+
+    public function setColaboradorRescateCedulaAttribute(?string $value): void
+    {
+        // La cédula se obtiene del perfil del colaborador relacionado.
     }
 
     public function getEvidenciasAttribute(): array

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\VehiculoInspeccion5sTripulante;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -48,12 +49,10 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ])
             ->assertRedirect();
 
-        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
-            'placa' => $item->placa,
-            'colaborador_id' => $conductorRuta->id,
-            'colaborador_rescate_id' => $conductorRescate->id,
-            'colaborador_rescate_nombres' => $conductorRescate->nombre_completo,
-            'colaborador_rescate_cedula' => $conductorRescate->cedula,
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_tripulantes', [
+            'inspeccion_id' => $inspeccion->id,
+            'colaborador_id' => $conductorRescate->id,
         ]);
     }
 
@@ -75,10 +74,9 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'centro' => 'UC',
             'colaborador_id' => $conductorRuta->id,
             'colaborador_nombres' => $conductorRuta->nombre_completo,
-            'colaborador_rescate_id' => $conductorRescateAnterior->id,
-            'colaborador_rescate_nombres' => $conductorRescateAnterior->nombre_completo,
-            'colaborador_rescate_cedula' => $conductorRescateAnterior->cedula,
         ]);
+        $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRuta->id]);
+        $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRescateAnterior->id]);
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -86,10 +84,9 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ])
             ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
 
-        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
-            'id' => $inspeccion->id,
-            'colaborador_rescate_id' => $conductorRescateNuevo->id,
-            'colaborador_rescate_nombres' => $conductorRescateNuevo->nombre_completo,
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_tripulantes', [
+            'inspeccion_id' => $inspeccion->id,
+            'colaborador_id' => $conductorRescateNuevo->id,
         ]);
 
         $this->actingAs($flota)
@@ -105,7 +102,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'colaborador' => $conductorRescateNuevo->nombre_completo,
             ]))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('inspecciones.data.0.colaborador_rescate_nombres', $conductorRescateNuevo->nombre_completo));
+                ->where('inspecciones.data.0.colaborador_nombres', $conductorRuta->nombre_completo));
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -119,7 +116,11 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ])
             ->assertSessionHasErrors('conductor_rescate_id');
 
-        $this->assertSame($conductorRescateNuevo->id, $inspeccion->fresh()->colaborador_rescate_id);
+        $this->assertTrue(
+            $inspeccion->fresh()->tripulantes()
+                ->where('colaborador_id', $conductorRescateNuevo->id)
+                ->exists()
+        );
     }
 
     private function crearUsuarioConRol(string $rol): User

@@ -82,8 +82,29 @@ class InspeccionService5s
             $datos['placa'],
             $datos['fecha']
         );
+        $datos['kilometraje_anterior'] = $this->kilometrajeAnterior(
+            $datos['placa'],
+            $datos['fecha']
+        );
 
         return $datos;
+    }
+
+    private function kilometrajeAnterior(string $placa, string $fecha): ?int
+    {
+        $placaNormalizada = strtoupper(trim($placa));
+
+        $inspeccion = VehiculoInspeccion5s::query()
+            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placaNormalizada])
+            ->whereDate('fecha', '<', $fecha)
+            ->whereNotNull('kilometraje_actual')
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->first(['kilometraje_actual']);
+
+        return $inspeccion?->kilometraje_actual !== null
+            ? (int) $inspeccion->kilometraje_actual
+            : null;
     }
 
     private function kilometrosRecorridosDia(string $placa, string $fecha): ?float

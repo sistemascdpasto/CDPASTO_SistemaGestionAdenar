@@ -117,6 +117,15 @@ class Inspeccion5sCriteriosTest extends TestCase
         [$modulacionHoy, $itemHoy] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
 
         $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $itemHoy->id,
+                'fecha' => $modulacionHoy->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('kilometraje_anterior', 120000));
+
+        $this->actingAs($user)
             ->post(route('flota.inspecciones-5s.store'), [
                 'modulacion_id' => $modulacionHoy->id,
                 'modulacion_item_id' => $itemHoy->id,
@@ -590,13 +599,28 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->from(route('flota.inspecciones-5s.historial'))
             ->actingAs($flota)
             ->delete(route('flota.inspecciones-5s.destroy', $inspeccion->id))
-            ->assertRedirect(route('flota.inspecciones-5s.historial'));
+            ->assertRedirect(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $inspeccion->modulacion_item_id,
+                'fecha' => $inspeccion->fecha->toDateString(),
+            ]));
 
         $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccion->id]);
         $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [
             'inspeccion_id' => $inspeccion->id,
         ]);
         Storage::disk('public')->assertMissing($rutaEvidencia);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $inspeccion->modulacion_item_id,
+                'fecha' => $inspeccion->fecha->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('flota/inspecciones-5s/create')
+                ->missing('inspeccion_id')
+                ->where('kilometraje_actual', null)
+                ->has('criterios', 0));
     }
 
     public function test_flota_can_register_review_signature_without_replacing_driver_signature(): void

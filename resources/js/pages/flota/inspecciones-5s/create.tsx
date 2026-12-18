@@ -80,7 +80,11 @@ interface Props {
     observaciones_generales?: string;
     responsable_nombre: string;
     responsable_cedula?: string | null;
+    conductor_rescate_id?: number | null;
+    conductor_rescate_nombre?: string | null;
+    conductores_rescate?: Array<{ id: number; nombres: string; cargo: string }>;
     kilometraje_actual?: number | null;
+    kilometraje_anterior?: number | null;
     kilometros_recorridos_dia?: number | null;
     firma_conductor_url?: string | null;
     nombre_firma_conductor?: string;
@@ -105,6 +109,7 @@ type FormData = {
     criterios: Record<CriterioKey, CriterioData>;
     kilometraje_actual: string;
     observaciones_generales: string;
+    conductor_rescate_id?: string;
     evidencias: File[];
     evidencias_eliminar: string[];
     firma_conductor: File | null;
@@ -143,6 +148,9 @@ function useInspeccionForm(props: Props) {
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
+        ...(props.conductores_rescate !== undefined
+            ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') }
+            : {}),
         evidencias: [],
         evidencias_eliminar: [],
         firma_conductor: null,
@@ -181,6 +189,12 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
+            ...(formData.conductor_rescate_id !== undefined
+                ? {
+                      conductor_rescate_id:
+                          formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
+                  }
+                : {}),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
             ...(inspeccion_id ? { _method: 'put' } : {}),
@@ -387,7 +401,12 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
-    const { kilometraje_requerido = true, solo_lectura = false, kilometros_recorridos_dia = null } = props;
+    const {
+        kilometraje_requerido = true,
+        solo_lectura = false,
+        kilometraje_anterior = null,
+        kilometros_recorridos_dia = null,
+    } = props;
     const { data, setData, errors, clearErrors } = form;
 
     const total = CRITERIO_KEYS.length;
@@ -416,6 +435,26 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                     </div>
                     )}
                 </div>
+                {props.conductores_rescate !== undefined && (
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="conductor_rescate_id">Conductor de tripulación adicional (opcional)</Label>
+                        <select
+                            id="conductor_rescate_id"
+                            value={data.conductor_rescate_id ?? ''}
+                            onChange={(event) => setData('conductor_rescate_id', event.currentTarget.value)}
+                            disabled={solo_lectura}
+                            className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm"
+                        >
+                            <option value="">Sin conductor adicional</option>
+                            {props.conductores_rescate.map((conductor) => (
+                                <option key={conductor.id} value={conductor.id}>
+                                    {conductor.nombres} · {conductor.cargo}
+                                </option>
+                            ))}
+                        </select>
+                        <MensajeError mensaje={errors.conductor_rescate_id} />
+                    </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                         <p className="text-muted-foreground text-xs">Fecha</p>
@@ -439,7 +478,7 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                             <Input
                                 id="kilometraje_actual"
                                 type="number"
-                                min={0}
+                                min={kilometraje_anterior ?? 0}
                                 step={1}
                                 required={kilometraje_requerido && !solo_lectura}
                                 disabled={solo_lectura}
@@ -452,6 +491,11 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                                 aria-invalid={Boolean(errors.kilometraje_actual)}
                             />
                             <MensajeError mensaje={errors.kilometraje_actual} />
+                            {kilometraje_anterior !== null && (
+                                <p className="text-xs text-slate-500">
+                                    Kilometraje anterior: {kilometraje_anterior.toLocaleString('es-CO')} km
+                                </p>
+                            )}
                         </div>
                         <div className="grid gap-1.5">
                             <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
