@@ -43,7 +43,17 @@ class Inspeccion5sExport implements FromArray, WithColumnWidths, WithDrawings, W
         private readonly array $tripulantes
     ) {
         $this->inspeccion->loadMissing(['respuestas.criterio', 'modulacionItem', 'usuarioFlota']);
-        $this->criterios = $this->inspeccion->respuestas->keyBy(fn ($respuesta) => $respuesta->criterio);
+        $this->criterios = $this->inspeccion->respuestas->keyBy(function ($respuesta): string {
+            $claves = [
+                1 => 's1_c1', 2 => 's1_c2',
+                3 => 's2_c1', 4 => 's2_c2',
+                5 => 's3_c1', 6 => 's3_c2', 7 => 's3_c3',
+                8 => 's4_c1', 9 => 's4_c2',
+                10 => 's5_c1', 11 => 's5_c2',
+            ];
+
+            return $claves[(int) ($respuesta->criterio?->orden ?? 0)] ?? '';
+        });
 
         $this->inspeccion->loadMissing('evidenciasRelativas');
         $rutasEvidencias = $this->inspeccion->evidenciasRelativas

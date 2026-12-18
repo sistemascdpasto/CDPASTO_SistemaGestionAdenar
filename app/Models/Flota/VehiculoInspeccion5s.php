@@ -81,6 +81,14 @@ class VehiculoInspeccion5s extends Model
         'firmado_flota_at',
         'estado',
         'observaciones_generales',
+        // Compatibilidad temporal con datos/llamadas anteriores a la reestructuración.
+        'evidencias',
+        'firma_conductor_path',
+        'nombre_firma_conductor',
+        'firma_conductor_user_id',
+        'firma_flota_path',
+        'nombre_firma_flota',
+        'firma_flota_user_id',
     ];
 
     protected function casts(): array
@@ -88,7 +96,7 @@ class VehiculoInspeccion5s extends Model
         return [
             'fecha'         => 'date:Y-m-d',
             'fecha_hora' => 'datetime',
-            'kilometraje_actual' => 'decimal:2',
+            'kilometraje_actual' => 'integer',
             'firmado_conductor_at' => 'datetime',
             'firmado_flota_at' => 'datetime',
         ];
@@ -144,6 +152,102 @@ class VehiculoInspeccion5s extends Model
     public function tripulantes(): HasMany
     {
         return $this->hasMany(VehiculoInspeccion5sTripulante::class, 'inspeccion_id');
+    }
+
+    public function getEvidenciasAttribute(): array
+    {
+        if (! $this->relationLoaded('evidenciasRelativas')) {
+            $this->load('evidenciasRelativas');
+        }
+
+        return $this->evidenciasRelativas
+            ->pluck('archivo_path')
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    public function setEvidenciasAttribute(mixed $value): void
+    {
+        if (! $this->exists || ! is_array($value)) {
+            return;
+        }
+
+        $rutas = array_values(array_unique(array_filter($value, 'is_string')));
+        $this->evidenciasRelativas()->whereNotIn('archivo_path', $rutas ?: [''])->delete();
+
+        foreach ($rutas as $ruta) {
+            $this->evidenciasRelativas()->firstOrCreate(
+                ['archivo_path' => $ruta],
+                ['nombre_original' => basename($ruta)]
+            );
+        }
+    }
+
+    public function getFirmaConductorPathAttribute(): ?string
+    {
+        return $this->firma_conductor;
+    }
+
+    public function setFirmaConductorPathAttribute(?string $value): void
+    {
+        $this->attributes['firma_conductor'] = $value;
+    }
+
+    public function getFirmaFlotaPathAttribute(): ?string
+    {
+        return $this->firma_flota;
+    }
+
+    public function setFirmaFlotaPathAttribute(?string $value): void
+    {
+        $this->attributes['firma_flota'] = $value;
+    }
+
+    public function getNombreFirmaConductorAttribute(): ?string
+    {
+        return $this->colaborador?->user?->name
+            ?? $this->colaborador_nombres
+            ?: null;
+    }
+
+    public function setNombreFirmaConductorAttribute(?string $value): void
+    {
+        if ($value !== null) {
+            $this->attributes['colaborador_nombres'] = $value;
+        }
+    }
+
+    public function getNombreFirmaFlotaAttribute(): ?string
+    {
+        return $this->usuarioFlota?->name;
+    }
+
+    public function setNombreFirmaFlotaAttribute(?string $value): void
+    {
+        // El nombre de Flota se obtiene del usuario relacionado.
+    }
+
+    public function getFirmaConductorUserIdAttribute(): ?int
+    {
+        return $this->colaborador?->user_id ? (int) $this->colaborador->user_id : null;
+    }
+
+    public function setFirmaConductorUserIdAttribute(?int $value): void
+    {
+        // El firmante conductor se relaciona mediante colaborador_id.
+    }
+
+    public function getFirmaFlotaUserIdAttribute(): ?int
+    {
+        return $this->usuario_flota_id ? (int) $this->usuario_flota_id : null;
+    }
+
+    public function setFirmaFlotaUserIdAttribute(?int $value): void
+    {
+        if ($value !== null) {
+            $this->attributes['usuario_flota_id'] = $value;
+        }
     }
 
     // ── Helpers de negocio ────────────────────────────────────────────────────

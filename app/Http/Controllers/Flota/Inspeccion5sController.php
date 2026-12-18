@@ -941,20 +941,32 @@ class Inspeccion5sController extends Controller
         return $ordenes[$criterio];
     }
 
+    private function claveCriterioPorOrden(int $orden): string
+    {
+        $claves = [
+            1 => 's1_c1', 2 => 's1_c2',
+            3 => 's2_c1', 4 => 's2_c2',
+            5 => 's3_c1', 6 => 's3_c2', 7 => 's3_c3',
+            8 => 's4_c1', 9 => 's4_c2',
+            10 => 's5_c1', 11 => 's5_c2',
+        ];
+
+        return $claves[$orden] ?? '';
+    }
+
     private function guardarCriterios(VehiculoInspeccion5s $inspeccion, array $criterios): void
     {
         foreach (VehiculoInspeccion5s::criterioKeys() as $criterio) {
             $resultado = (bool) $criterios[$criterio]['resultado'];
             $accionCorrectiva = trim((string) ($criterios[$criterio]['accion_correctiva'] ?? ''));
-
-            if (! $resultado && $accionCorrectiva === '') {
-                $accionCorrectiva = (string) ($inspeccion->respuestas
-                    ->loadMissing('criterio')
-                    ->firstWhere('criterio', $criterio)?->accion_correctiva ?? '');
-            }
-
             $orden = $this->ordenCriterio($criterio);
             $criterioCatalogo = VehiculoInspeccion5sCriterio::where('orden', $orden)->firstOrFail();
+
+            if (! $resultado && $accionCorrectiva === '') {
+                $accionCorrectiva = (string) ($inspeccion->respuestas()
+                    ->where('criterio_id', $criterioCatalogo->id)
+                    ->value('accion_correctiva') ?? '');
+            }
 
             $inspeccion->respuestas()->updateOrCreate(
                 ['criterio_id' => $criterioCatalogo->id],
@@ -970,9 +982,13 @@ class Inspeccion5sController extends Controller
     private function actualizarCriterios(VehiculoInspeccion5s $inspeccion, array $criterios): void
     {
         foreach ($criterios as $criterio => $datos) {
-            $criterioExistente = $inspeccion->respuestas
-                ->loadMissing('criterio')
-                ->firstWhere('criterio', $criterio);
+            $criterioId = VehiculoInspeccion5sCriterio::where(
+                'orden',
+                $this->ordenCriterio($criterio)
+            )->value('id');
+            $criterioExistente = $criterioId
+                ? $inspeccion->respuestas()->where('criterio_id', $criterioId)->first()
+                : null;
             if (! $criterioExistente || ! is_array($datos)) {
                 continue;
             }
@@ -1075,14 +1091,20 @@ class Inspeccion5sController extends Controller
                 : ['required', 'boolean'];
 
             $accionExistenteEnBd = $edicion && $inspeccion
-                ? (string) ($inspeccion->respuestas
-                    ->loadMissing('criterio')
-                    ->first(fn (VehiculoInspeccion5sRespuesta $respuesta) => $respuesta->criterio === $criterio)?->accion_correctiva ?? '')
+                ? (string) ($inspeccion->respuestas()
+                    ->where('criterio_id', VehiculoInspeccion5sCriterio::where(
+                        'orden',
+                        $this->ordenCriterio($criterio)
+                    )->value('id'))
+                    ->value('accion_correctiva') ?? '')
                 : '';
             $resultadoExistenteEnBd = $edicion && $inspeccion
-                ? (bool) ($inspeccion->respuestas
-                    ->loadMissing('criterio')
-                    ->first(fn (VehiculoInspeccion5sRespuesta $respuesta) => $respuesta->criterio === $criterio)?->resultado ?? true)
+                ? (bool) ($inspeccion->respuestas()
+                    ->where('criterio_id', VehiculoInspeccion5sCriterio::where(
+                        'orden',
+                        $this->ordenCriterio($criterio)
+                    )->value('id'))
+                    ->value('resultado') ?? true)
                 : true;
 
             $reglas["criterios.{$criterio}.accion_correctiva"] = [
@@ -1204,7 +1226,9 @@ class Inspeccion5sController extends Controller
             'fecha' => $inspeccion->fecha->format('Y-m-d'),
             'tripulantes' => $this->tripulantesInspeccion($servicio, $inspeccion),
             'criterios' => $inspeccion->respuestas
-                ->keyBy(fn (VehiculoInspeccion5sRespuesta $respuesta) => $respuesta->criterio)
+                ->keyBy(fn (VehiculoInspeccion5sRespuesta $respuesta) => $this->claveCriterioPorOrden(
+                    (int) ($respuesta->criterio?->orden ?? 0)
+                ))
                 ->map(fn ($criterio) => [
                     'resultado' => (bool) $criterio->resultado,
                     'accion_correctiva' => $criterio->accion_correctiva ?? '',

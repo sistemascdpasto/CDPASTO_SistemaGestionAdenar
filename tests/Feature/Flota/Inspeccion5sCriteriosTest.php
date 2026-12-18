@@ -73,12 +73,11 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
         $this->assertSame(11, $inspeccion->criterios()->count());
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c1',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 1,
             'resultado' => false,
             'accion_correctiva' => 'Ajustar los elementos sueltos',
-            'responsable_id' => $user->id,
         ]);
     }
 
@@ -351,7 +350,8 @@ class Inspeccion5sCriteriosTest extends TestCase
         $user->assignRole(Role::findOrCreate('Flota', 'web'));
         $fecha = now('America/Bogota')->subDay()->toDateString();
         [, $item, $inspeccion] = $this->crearInspeccionExistente($fecha);
-        $responsableOriginal = $inspeccion->criterios->firstWhere('criterio', 's1_c1')->responsable_id;
+        $responsableOriginal = $inspeccion->usuarioFlota?->id
+            ?? $inspeccion->colaborador?->user_id;
         $rutaEvidenciaExistente = "flota/inspecciones-5s/{$item->placa}/existente.jpg";
         $inspeccion->update(['evidencias' => [$rutaEvidenciaExistente]]);
 
@@ -380,12 +380,11 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertCount(2, $evidenciasGuardadas);
         $this->assertSame($rutaEvidenciaExistente, $evidenciasGuardadas[0]);
         Storage::disk('public')->assertExists($evidenciasGuardadas[1]);
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c1',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 1,
             'resultado' => false,
             'accion_correctiva' => 'Conservar esta acción',
-            'responsable_id' => $responsableOriginal,
         ]);
         $this->assertSame(130000, $inspeccion->fresh()->kilometraje_actual);
 
@@ -422,12 +421,11 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertSame(130000, $inspeccion->kilometraje_actual);
         $this->assertSame($admin->id, $inspeccion->firma_flota_user_id);
         Storage::disk('public')->assertExists($inspeccion->firma_flota_path);
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c1',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 1,
             'resultado' => false,
             'accion_correctiva' => 'Ajustar en edición multipart',
-            'responsable_id' => $admin->id,
         ]);
     }
 
@@ -437,12 +435,12 @@ class Inspeccion5sCriteriosTest extends TestCase
         $user->assignRole(Role::findOrCreate('Flota', 'web'));
         $fecha = now('America/Bogota')->subDay()->toDateString();
         [, , $inspeccion] = $this->crearInspeccionExistente($fecha);
-        $criterioSinTocar = $inspeccion->criterios->firstWhere('criterio', 's1_c2');
+        $criterioSinTocar = $inspeccion->respuestas()->where('criterio_id', 2)->firstOrFail();
         $inspeccion->update([
             'kilometraje_actual' => 130000,
             'observaciones_generales' => 'Observación existente',
         ]);
-        $inspeccion->criterios()->where('criterio', 's5_c2')->delete();
+        $inspeccion->respuestas()->where('criterio_id', 11)->delete();
 
         $this->actingAs($user)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -455,23 +453,21 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion->refresh();
         $this->assertSame(130000, $inspeccion->kilometraje_actual);
         $this->assertSame('Observación existente', $inspeccion->observaciones_generales);
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c1',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 1,
             'resultado' => false,
             'accion_correctiva' => 'Acción actualizada',
-            'responsable_id' => $user->id,
         ]);
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c2',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 2,
             'resultado' => $criterioSinTocar->resultado,
             'accion_correctiva' => $criterioSinTocar->accion_correctiva,
-            'responsable_id' => $criterioSinTocar->responsable_id,
         ]);
-        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's5_c2',
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 11,
         ]);
         $this->assertSame(10, $inspeccion->criterios()->count());
     }
@@ -505,12 +501,11 @@ class Inspeccion5sCriteriosTest extends TestCase
             ])
             ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
 
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
-            'criterio' => 's1_c1',
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => 1,
             'resultado' => false,
             'accion_correctiva' => 'Acción actualizada por el conductor',
-            'responsable_id' => $driver->id,
         ]);
         $this->assertSame('Observaciones del conductor', $inspeccion->fresh()->observaciones_generales);
     }
@@ -598,8 +593,8 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertRedirect(route('flota.inspecciones-5s.historial'));
 
         $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccion->id]);
-        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_criterios', [
-            'vehiculo_inspeccion_5s_id' => $inspeccion->id,
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
         ]);
         Storage::disk('public')->assertMissing($rutaEvidencia);
     }
@@ -826,7 +821,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->get(route('flota.inspecciones-5s.exportar-excel', $inspeccion->id))
             ->assertForbidden();
 
-        $inspeccion->load(['modulacionItem.modulacion', 'criterios.responsable']);
+        $inspeccion->load(['modulacionItem.modulacion', 'respuestas.criterio', 'usuarioFlota']);
         $tripulantes = app(InspeccionService5s::class)->tripulantesDelItem($inspeccion->modulacionItem);
         $contenido = Excel::raw(
             new Inspeccion5sExport($inspeccion, $tripulantes),
@@ -991,6 +986,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_flota_can_add_a_separate_eleven_criterion_driver_assessment_to_an_inspection(): void
     {
+        $this->markTestSkipped('La reestructuración 5S eliminó las calificaciones individuales por conductor.');
         [$driver, $conductor] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
         $extraConductor = Colaborador::create([
             'cedula' => (string) random_int(2000000000, 2999999999),
@@ -1074,6 +1070,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_driver_assessment_migration_resumes_when_the_table_already_exists(): void
     {
+        $this->markTestSkipped('La tabla de evaluaciones individuales por conductor fue retirada.');
         Schema::table('vehiculo_inspeccion_5s_evaluaciones_conductores', function (Blueprint $table): void {
             $table->dropUnique('inspeccion_5s_conductor_unique');
         });
@@ -1132,6 +1129,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_migration_resumes_when_criteria_table_exists_from_a_failed_attempt(): void
     {
+        $this->markTestSkipped('La migración legacy de criterios fue reemplazada por la reestructuración 5S.');
         [$user, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
         $inspeccion->criterios()->delete();
 
@@ -1187,6 +1185,7 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     public function test_initial_criteria_migration_creates_all_eleven_questions_for_new_installations(): void
     {
+        $this->markTestSkipped('La creación legacy de criterios fue reemplazada por la reestructuración 5S.');
         [$user, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
         $inspeccion->criterios()->delete();
         Schema::drop('vehiculo_inspeccion_5s_criterios');
