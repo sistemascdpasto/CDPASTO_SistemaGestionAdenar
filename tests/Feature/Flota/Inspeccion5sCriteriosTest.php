@@ -1061,6 +1061,21 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_driver_assessment_migration_resumes_when_the_table_already_exists(): void
+    {
+        $migration = require database_path(
+            'migrations/2026_12_18_090000_create_vehiculo_inspeccion_5s_evaluaciones_conductores_table.php'
+        );
+        $migration->up();
+
+        $this->assertTrue(Schema::hasTable('vehiculo_inspeccion_5s_evaluaciones_conductores'));
+        $this->assertTrue(Schema::hasIndex(
+            'vehiculo_inspeccion_5s_evaluaciones_conductores',
+            ['vehiculo_inspeccion_5s_id', 'colaborador_id'],
+            'unique'
+        ));
+    }
+
     public function test_assigned_crew_member_can_view_criteria_and_corrective_action(): void
     {
         [$driver] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
