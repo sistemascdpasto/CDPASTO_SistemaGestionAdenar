@@ -4,6 +4,7 @@ namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Flota\VehiculoInspeccion5sTripulante;
+use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -69,11 +70,10 @@ class Inspeccion5sConductorRescateTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => $item->placa,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
             'fecha' => $modulacion->fecha,
             'centro' => 'UC',
             'colaborador_id' => $conductorRuta->id,
-            'colaborador_nombres' => $conductorRuta->nombre_completo,
         ]);
         $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRuta->id]);
         $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRescateAnterior->id]);
@@ -157,8 +157,17 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'cedula' => $conductor->cedula,
             'nombres' => $conductor->nombre_completo,
         ]);
+        $this->vehiculoId($item->placa);
 
         return [$modulacion, $item];
+    }
+
+    private function vehiculoId(string $placa): int
+    {
+        return (int) Vehiculo::withTrashed()->firstOrCreate(
+            ['placa' => strtoupper(trim($placa))],
+            ['centro' => 'UC', 'is_active' => true]
+        )->id;
     }
 
     private function criteriosFormulario(): array

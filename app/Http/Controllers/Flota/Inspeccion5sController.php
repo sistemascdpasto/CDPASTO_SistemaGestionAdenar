@@ -116,6 +116,8 @@ class Inspeccion5sController extends Controller
         $inspeccion = VehiculoInspeccion5s::with([
             'respuestas.criterio',
             'modulacionItem',
+            'vehiculo',
+            'colaborador.user',
         ])->findOrFail($id);
 
         $this->autorizarEdicion($request, $servicio, $inspeccion);
@@ -165,7 +167,7 @@ class Inspeccion5sController extends Controller
 
         if ($kilometrajeNuevo !== null) {
             $this->validarKilometraje(
-                $inspeccion->placa,
+                (int) $inspeccion->vehiculo_id,
                 $inspeccion->fecha->toDateString(),
                 (int) $kilometrajeNuevo,
                 $inspeccion->id
@@ -349,12 +351,24 @@ class Inspeccion5sController extends Controller
 
         $item   = ModulacionItem::with('modulacion')->findOrFail($validated['modulacion_item_id']);
         $placa  = Str::of((string) $item->placa)->trim()->upper()->toString();
-        $centro = $item->modulacion->centro
-            ?? Vehiculo::where('placa', $placa)->value('centro')
-            ?? '';
-        $vehiculoId = Vehiculo::whereRaw('UPPER(TRIM(placa)) = ?', [$placa])->value('id');
+        $vehiculo = Vehiculo::withTrashed()
+            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placa])
+            ->first();
 
-        $datosFormulario = $servicio->datosFormulario((int) $item->id, $validated['fecha']);
+        if (! $vehiculo) {
+            throw ValidationException::withMessages([
+                'modulacion_item_id' => "La placa {$placa} de la modulación no está registrada en Flota. Registre el vehículo antes de guardar la inspección.",
+            ]);
+        }
+
+        $centro = $item->modulacion->centro ?? $vehiculo->centro ?? '';
+        $vehiculoId = $vehiculo->id;
+
+        $datosFormulario = $servicio->datosFormulario(
+            (int) $item->id,
+            $validated['fecha'],
+            $esGestion ? (int) $item->colaborador_id : $colaborador->id
+        );
         abort_unless((bool) $datosFormulario, 404, 'La jornada no coincide con la fecha indicada.');
 
         if (! $esGestion && $datosFormulario['inspeccion']) {
@@ -365,7 +379,7 @@ class Inspeccion5sController extends Controller
 
         // Gestión puede registrar sin kilometraje; conductor siempre lo requiere.
         if (isset($validated['kilometraje_actual']) && $validated['kilometraje_actual'] !== null) {
-            $this->validarKilometraje($placa, $validated['fecha'], (int) $validated['kilometraje_actual']);
+            $this->validarKilometraje($vehiculoId, $validated['fecha'], (int) $validated['kilometraje_actual']);
         }
 
         $evidencias = $this->guardarEvidencias($request, $placa);
@@ -373,12 +387,7 @@ class Inspeccion5sController extends Controller
         $firmaFlotaPath = $esGestion ? $this->guardarFirma($request->file('firma_flota'), $placa) : null;
         $usuario = $request->user();
         $conductorRescateId = $esGestion ? ($validated['conductor_rescate_id'] ?? null) : null;
-        $tripulanteResponsable = collect($servicio->tripulantesDelItem($item))->first();
         $colaboradorId = $colaborador?->id ?? $item->colaborador_id;
-        $colaboradorNombres = $colaborador
-            ? $this->nombreCompleto($colaborador)
-            : (trim((string) ($item->nombres ?? '')) ?: ($tripulanteResponsable['nombres'] ?? 'Sin colaborador asignado'));
-        $colaboradorCedula = $colaborador?->cedula ?? $item->cedula ?? $tripulanteResponsable['cedula'] ?? null;
 
         $inspeccion = DB::transaction(function () use (
             $validated,
@@ -387,8 +396,6 @@ class Inspeccion5sController extends Controller
             $centro,
             $vehiculoId,
             $colaboradorId,
-            $colaboradorNombres,
-            $colaboradorCedula,
             $evidencias,
             $firmaConductorPath,
             $firmaFlotaPath,
@@ -403,13 +410,10 @@ class Inspeccion5sController extends Controller
                         // Se toma del item para que no pueda llegar una modulación ajena
                         'modulacion_id' => $item->modulacion_id,
                         'vehiculo_id' => $vehiculoId,
-                        'placa' => $placa,
                         'centro' => $centro,
                         'fecha_hora' => now(),
                         'kilometraje_diario_id' => $this->kilometrajeDiarioId($placa, $validated['fecha']),
                         'colaborador_id' => $colaboradorId,
-                        'colaborador_nombres' => $colaboradorNombres,
-                        'colaborador_cedula' => $colaboradorCedula,
                         'firma_conductor' => $firmaConductorPath,
                         'firmado_conductor_at' => $firmaConductorPath ? now() : null,
                         'usuario_flota_id' => $esGestion ? $usuario->id : null,
@@ -429,8 +433,12 @@ class Inspeccion5sController extends Controller
 
             $this->sincronizarTripulantesIniciales(
                 $inspeccion,
-                $colaboradorId,
-                $conductorRescateId ? (int) $conductorRescateId : null
+                $esGestion
+                    ? $colaboradorId
+                    : ($item->colaborador_id ? (int) $item->colaborador_id : $colaboradorId),
+                $esGestion
+                    ? ($conductorRescateId ? (int) $conductorRescateId : null)
+                    : ($colaboradorId !== (int) $item->colaborador_id ? $colaboradorId : null)
             );
             $this->guardarCriterios($inspeccion, $validated['criterios']);
 
@@ -448,7 +456,8 @@ class Inspeccion5sController extends Controller
     {
         $inspeccion = VehiculoInspeccion5s::with([
             'modulacionItem.modulacion',
-            'colaborador',
+            'colaborador.user',
+            'vehiculo',
             'respuestas.criterio',
             'evidenciasRelativas',
             'tripulantes.colaborador',
@@ -475,7 +484,8 @@ class Inspeccion5sController extends Controller
     {
         $inspeccion = VehiculoInspeccion5s::with([
             'modulacionItem.modulacion',
-            'colaborador',
+            'colaborador.user',
+            'vehiculo',
             'respuestas.criterio',
             'evidenciasRelativas',
         ])->findOrFail($id);
@@ -520,12 +530,16 @@ class Inspeccion5sController extends Controller
         $inspeccionesQuery = VehiculoInspeccion5s::query()
             ->whereDate('fecha', '>=', $fechaDesde)
             ->whereDate('fecha', '<=', $fechaHasta)
-            ->when($placa !== '', fn ($q) => $q->where('placa', 'like', "%{$placa}%"))
+            ->when($placa !== '', fn ($q) => $q->whereHas(
+                'vehiculo',
+                fn ($vehiculoQuery) => $vehiculoQuery->withTrashed()->where('placa', 'like', "%{$placa}%")
+            ))
             ->when(in_array($centro, self::CENTROS, true), fn ($q) => $q->where('centro', $centro))
             ->when($colaborador !== '', fn ($q) => $q->where(
                 fn ($subquery) => $subquery
-                    ->where('colaborador_nombres', 'like', "%{$colaborador}%")
-                    ->orWhere('colaborador_cedula', 'like', "%{$colaborador}%")
+                    ->whereHas('colaborador', fn ($colaboradorQuery) => $colaboradorQuery
+                        ->whereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$colaborador}%"])
+                        ->orWhere('cedula', 'like', "%{$colaborador}%"))
                     ->orWhereHas('tripulantes.colaborador', fn ($tripulanteQuery) => $tripulanteQuery
                         ->whereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$colaborador}%"])
                         ->orWhere('cedula', 'like', "%{$colaborador}%"))
@@ -554,9 +568,13 @@ class Inspeccion5sController extends Controller
             ->count();
 
         $realizadas = (clone $inspeccionesQuery)
-            ->with(['respuestas.criterio', 'usuarioFlota'])
+            ->with(['respuestas.criterio', 'usuarioFlota', 'vehiculo', 'colaborador.user'])
             ->orderByDesc('fecha')
-            ->orderBy('placa')
+            ->orderBy(
+                Vehiculo::withTrashed()
+                    ->select('placa')
+                    ->whereColumn('vehiculos.id', 'vehiculo_inspecciones_5s.vehiculo_id')
+            )
             ->get()
             ->map(fn (VehiculoInspeccion5s $i) => [
                 'id'                  => $i->id,
@@ -736,11 +754,18 @@ class Inspeccion5sController extends Controller
         $item        = $inspeccion->modulacionItem;
 
         return $colaborador
-            && $item
-            && $servicio->colaboradorEstaEnItem(
-                $item,
-                $colaborador->id,
-                trim((string) $colaborador->cedula)
+            && (
+                $inspeccion->tripulantes()
+                    ->where('colaborador_id', $colaborador->id)
+                    ->exists()
+                || (
+                    $item
+                    && $servicio->colaboradorEstaEnItem(
+                        $item,
+                        $colaborador->id,
+                        trim((string) $colaborador->cedula)
+                    )
+                )
             );
     }
 
@@ -789,7 +814,7 @@ class Inspeccion5sController extends Controller
     ): Response|RedirectResponse {
         $this->autorizarAsignacion($servicio, $colaborador, $itemId, $fecha);
 
-        $datos = $servicio->datosFormulario($itemId, $fecha);
+        $datos = $servicio->datosFormulario($itemId, $fecha, $colaborador->id);
         abort_unless((bool) $datos, 404, 'No se encontró el item de planeación.');
 
         // Si la inspección ya existe, se redirige al detalle
@@ -890,7 +915,7 @@ class Inspeccion5sController extends Controller
     private function kilometrajeAnterior(VehiculoInspeccion5s $inspeccion): ?int
     {
         $anterior = VehiculoInspeccion5s::query()
-            ->whereRaw('UPPER(TRIM(placa)) = ?', [Str::upper(trim($inspeccion->placa))])
+            ->where('vehiculo_id', $inspeccion->vehiculo_id)
             ->where('id', '!=', $inspeccion->id)
             ->whereDate('fecha', '<', $inspeccion->fecha->toDateString())
             ->whereNotNull('kilometraje_actual')
@@ -917,13 +942,13 @@ class Inspeccion5sController extends Controller
     }
 
     private function validarKilometraje(
-        string $placa,
+        int $vehiculoId,
         string $fecha,
         int $kilometraje,
         ?int $inspeccionId = null
     ): void {
         $inspeccionesDelVehiculo = VehiculoInspeccion5s::query()
-            ->where('placa', Str::upper(trim($placa)))
+            ->where('vehiculo_id', $vehiculoId)
             ->whereNotNull('kilometraje_actual')
             ->when(
                 $inspeccionId !== null,
@@ -1296,6 +1321,7 @@ class Inspeccion5sController extends Controller
     {
         return (string) (
             $inspeccion->usuarioFlota?->name
+                ?? $inspeccion->colaborador?->user?->name
                 ?? $inspeccion->colaborador_nombres
                 ?? ''
         );
@@ -1336,7 +1362,13 @@ class Inspeccion5sController extends Controller
     ): array {
         $usuarioId = (int) $request->user()->id;
         $esGestion = $this->esGestion($request);
-        $inspeccion->loadMissing(['respuestas.criterio', 'evidenciasRelativas', 'usuarioFlota']);
+        $inspeccion->loadMissing([
+            'respuestas.criterio',
+            'evidenciasRelativas',
+            'usuarioFlota',
+            'vehiculo',
+            'colaborador.user',
+        ]);
         $puedeFirmarFlota = ! $soloLectura
             && $esGestion
             && $this->puedeEditarFirma(

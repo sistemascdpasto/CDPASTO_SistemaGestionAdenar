@@ -43,7 +43,9 @@ class InspeccionService5s
 
         $inspecciones = VehiculoInspeccion5s::query()
             ->whereIn('modulacion_item_id', $items->pluck('id'))
-            ->get(['id', 'modulacion_item_id', 'colaborador_nombres'])
+            ->where('colaborador_id', $colaborador->id)
+            ->with('colaborador.user')
+            ->get()
             ->keyBy('modulacion_item_id');
 
         return $items->map(function (ModulacionItem $item) use ($inspecciones) {
@@ -62,7 +64,7 @@ class InspeccionService5s
      *
      * @return array<string, mixed>|null
      */
-    public function datosFormulario(int $modulacionItemId, string $fecha): ?array
+    public function datosFormulario(int $modulacionItemId, string $fecha, ?int $colaboradorId = null): ?array
     {
         $item = $this->buscarItemEnFecha($modulacionItemId, $fecha);
 
@@ -72,11 +74,14 @@ class InspeccionService5s
 
         $datos = $this->datosDelItem($item);
 
-        $datos['inspeccion'] = VehiculoInspeccion5s::query()
-            ->where('placa', $datos['placa'])
-            ->where('fecha', $datos['fecha'])
-            ->where('centro', $datos['centro'])
-            ->first();
+        $datos['inspeccion'] = $datos['vehiculo_id']
+            ? VehiculoInspeccion5s::query()
+                ->where('vehiculo_id', $datos['vehiculo_id'])
+                ->where('fecha', $datos['fecha'])
+                ->where('centro', $datos['centro'])
+                ->when($colaboradorId !== null, fn ($query) => $query->where('colaborador_id', $colaboradorId))
+                ->first()
+            : null;
 
         $datos['kilometros_recorridos_dia'] = $this->kilometrosRecorridosDia(
             $datos['placa'],
@@ -93,9 +98,16 @@ class InspeccionService5s
     private function kilometrajeAnterior(string $placa, string $fecha): ?int
     {
         $placaNormalizada = strtoupper(trim($placa));
+        $vehiculoId = Vehiculo::withTrashed()
+            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placaNormalizada])
+            ->value('id');
+
+        if ($vehiculoId === null) {
+            return null;
+        }
 
         $inspeccion = VehiculoInspeccion5s::query()
-            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placaNormalizada])
+            ->where('vehiculo_id', $vehiculoId)
             ->whereDate('fecha', '<', $fecha)
             ->whereNotNull('kilometraje_actual')
             ->orderByDesc('fecha')
@@ -172,8 +184,7 @@ class InspeccionService5s
     private function itemsDelColaborador(Colaborador $colaborador, ?string $fecha, ?string $hasta): Collection
     {
         $cedula = $this->cedulaDe($colaborador);
-
-        return Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
+        $itemsPorPlaneacion = Modulacion::with(['items' => fn ($query) => $query->orderBy('id')])
             ->when($fecha !== null, fn ($query) => $query->whereDate('fecha', $fecha))
             ->when($hasta !== null, fn ($query) => $query->whereDate('fecha', '<=', $hasta))
             ->orderByDesc('fecha')
@@ -182,6 +193,22 @@ class InspeccionService5s
             ->flatMap(fn (Modulacion $modulacion) => $modulacion->items
                 ->filter(fn (ModulacionItem $item) => $this->colaboradorEstaEnItem($item, $colaborador->id, $cedula))
                 ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion)));
+
+        $itemsAsignados = VehiculoInspeccion5s::query()
+            ->whereHas('tripulantes', fn ($query) => $query->where('colaborador_id', $colaborador->id))
+            ->with(['modulacionItem.modulacion'])
+            ->get()
+            ->map(fn (VehiculoInspeccion5s $inspeccion) => $inspeccion->modulacionItem)
+            ->filter()
+            ->filter(fn (ModulacionItem $item) => $item->modulacion !== null)
+            ->filter(fn (ModulacionItem $item) => $fecha === null || $this->fechaDe($item->modulacion) === $fecha)
+            ->filter(fn (ModulacionItem $item) => $hasta === null || $this->fechaDe($item->modulacion) <= $hasta);
+
+        return $itemsPorPlaneacion
+            ->concat($itemsAsignados)
+            ->unique('id')
+            ->sortByDesc(fn (ModulacionItem $item) => $this->fechaDe($item->modulacion))
+            ->values();
     }
 
     /**
@@ -239,24 +266,20 @@ class InspeccionService5s
     private function datosDelItem(ModulacionItem $item): array
     {
         $modulacion = $item->modulacion;
+        $vehiculo = Vehiculo::withTrashed()
+            ->whereRaw('UPPER(TRIM(placa)) = ?', [$this->normalizarPlaca($item->placa)])
+            ->first(['id', 'centro']);
 
         return [
             'modulacion_id'      => $modulacion->id,
             'modulacion_item_id' => $item->id,
+            'vehiculo_id'        => $vehiculo?->id,
             'placa'              => $this->normalizarPlaca($item->placa),
             'placa_adicional'    => $item->placa_adicional ? $this->normalizarPlaca($item->placa_adicional) : null,
-            'centro'             => $modulacion->centro ?? $this->inferirCentro($item->placa) ?? '',
+            'centro'             => $modulacion->centro ?? $vehiculo?->centro ?? '',
             'fecha'              => $this->fechaDe($modulacion),
             'tripulantes'        => $this->tripulantesDelItem($item),
         ];
-    }
-
-    /**
-     * Respaldo para registros legacy sin centro en la modulación.
-     */
-    private function inferirCentro(?string $placa): ?string
-    {
-        return Vehiculo::where('placa', $this->normalizarPlaca($placa))->value('centro');
     }
 
     private function normalizarPlaca(?string $placa): string

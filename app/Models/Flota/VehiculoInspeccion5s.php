@@ -65,13 +65,10 @@ class VehiculoInspeccion5s extends Model
         'modulacion_id',
         'modulacion_item_id',
         'vehiculo_id',
-        'placa',
         'fecha',
         'fecha_hora',
         'centro',
         'colaborador_id',
-        'colaborador_nombres',
-        'colaborador_cedula',
         'kilometraje_actual',
         'kilometraje_diario_id',
         'firma_conductor',
@@ -90,8 +87,6 @@ class VehiculoInspeccion5s extends Model
         'nombre_firma_flota',
         'firma_flota_user_id',
         'colaborador_rescate_id',
-        'colaborador_rescate_nombres',
-        'colaborador_rescate_cedula',
     ];
 
     protected function casts(): array
@@ -124,7 +119,7 @@ class VehiculoInspeccion5s extends Model
 
     public function vehiculo(): BelongsTo
     {
-        return $this->belongsTo(Vehiculo::class, 'vehiculo_id');
+        return $this->belongsTo(Vehiculo::class, 'vehiculo_id')->withTrashed();
     }
 
     public function kilometrajeDiario(): BelongsTo
@@ -208,6 +203,21 @@ class VehiculoInspeccion5s extends Model
         // La cédula se obtiene del perfil del colaborador relacionado.
     }
 
+    public function getPlacaAttribute(): ?string
+    {
+        return $this->vehiculo?->placa;
+    }
+
+    public function getColaboradorNombresAttribute(): ?string
+    {
+        return $this->colaborador?->nombre_completo;
+    }
+
+    public function getColaboradorCedulaAttribute(): ?string
+    {
+        return $this->colaborador?->cedula;
+    }
+
     public function getEvidenciasAttribute(): array
     {
         if (! $this->relationLoaded('evidenciasRelativas')) {
@@ -261,15 +271,12 @@ class VehiculoInspeccion5s extends Model
     public function getNombreFirmaConductorAttribute(): ?string
     {
         return $this->colaborador?->user?->name
-            ?? $this->colaborador_nombres
-            ?: null;
+            ?? $this->colaborador?->nombre_completo;
     }
 
     public function setNombreFirmaConductorAttribute(?string $value): void
     {
-        if ($value !== null) {
-            $this->attributes['colaborador_nombres'] = $value;
-        }
+        // El nombre se obtiene del colaborador relacionado.
     }
 
     public function getNombreFirmaFlotaAttribute(): ?string

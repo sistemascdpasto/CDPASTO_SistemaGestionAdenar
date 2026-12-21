@@ -3,6 +3,7 @@
 namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -43,7 +44,7 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
         $this->assertGreaterThan(0, $resultado[$colaborador->id]['dias_excluidos']);
     }
 
-    public function test_inspeccion_diligenciada_por_un_tripulante_cuenta_para_toda_la_tripulacion(): void
+    public function test_inspeccion_solo_califica_al_colaborador_que_diligencio_el_formulario(): void
     {
         $fecha = now()->subDay()->toDateString();
         $periodo = Carbon::parse($fecha);
@@ -74,14 +75,15 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
                 'cedula' => $colaborador->cedula,
             ])->values()->all(),
         ]);
+        $vehiculo = Vehiculo::create(['placa' => 'ABC123', 'is_active' => true]);
 
         VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => 'ABC123',
+            'vehiculo_id' => $vehiculo->id,
             'fecha' => $fecha,
             'centro' => 'UC',
-            'colaborador_nombres' => $colaboradores[1]->nombre_completo,
+            'colaborador_id' => $colaboradores[1]->id,
         ]);
 
         $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
@@ -94,11 +96,22 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
             'UC'
         );
 
+        $diligenciante = $colaboradores[1];
+
+        $this->assertSame(1, $resultado[$diligenciante->id]['dias_evaluables']);
+        $this->assertSame(1, $resultado[$diligenciante->id]['dias_cumplidos']);
+        $this->assertSame(0, $resultado[$diligenciante->id]['dias_incumplidos']);
+        $this->assertSame(100.0, $resultado[$diligenciante->id]['porcentaje']);
+
         foreach ($colaboradores as $colaborador) {
+            if ((int) $colaborador->id === (int) $diligenciante->id) {
+                continue;
+            }
+
             $this->assertSame(1, $resultado[$colaborador->id]['dias_evaluables']);
-            $this->assertSame(1, $resultado[$colaborador->id]['dias_cumplidos']);
-            $this->assertSame(0, $resultado[$colaborador->id]['dias_incumplidos']);
-            $this->assertSame(100.0, $resultado[$colaborador->id]['porcentaje']);
+            $this->assertSame(0, $resultado[$colaborador->id]['dias_cumplidos']);
+            $this->assertSame(1, $resultado[$colaborador->id]['dias_incumplidos']);
+            $this->assertSame(0.0, $resultado[$colaborador->id]['porcentaje']);
         }
     }
 }

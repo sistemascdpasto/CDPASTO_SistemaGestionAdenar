@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
  *   - Estaba programado y NO se realizó           →   0 % (día incumplido)
  *   - NO estaba programado                        → no cuenta (excluido del denominador)
  *
- * Si tres colaboradores están en el mismo vehículo y uno diligencia la
- * inspección, los tres reciben 100 % ese día.
+ * Solo el colaborador cuyo colaborador_id aparece en la inspección recibe
+ * la calificación de ese día. La tripulación conserva únicamente asignación.
  *
  * Fórmula:
  *   porcentaje = dias_cumplidos / dias_evaluables × 100
@@ -69,7 +69,7 @@ class Inspeccion5sCumplimientoService
             ->get();
 
         // ── 2. Inspecciones realizadas en el período ──────────────────────────
-        // Una inspección cubre a TODA la tripulación del vehículo ese día.
+        // Cada inspección individual está atribuida a su colaborador diligenciador.
         $placasYFechas = $items->map(fn ($i) => [
             'placa'  => strtoupper(trim($i->placa ?? '')),
             'fecha'  => $i->fecha,
@@ -80,15 +80,35 @@ class Inspeccion5sCumplimientoService
         $inspeccionesRealizadas = collect();
         if ($placasYFechas->isNotEmpty()) {
             // Construimos una consulta OR para cada par (placa, fecha)
-            $inspeccionesRealizadas = DB::table('vehiculo_inspecciones_5s')
-                ->where('centro', $centro)
-                ->whereMonth('fecha', $mes)
-                ->whereYear('fecha', $anio)
-                ->get(['placa', 'fecha'])
+            $inspeccionesRealizadas = DB::table('vehiculo_inspecciones_5s as inspecciones')
+                ->join('vehiculos', 'vehiculos.id', '=', 'inspecciones.vehiculo_id')
+                ->where('inspecciones.centro', $centro)
+                ->whereMonth('inspecciones.fecha', $mes)
+                ->whereYear('inspecciones.fecha', $anio)
+                ->get(['vehiculos.placa', 'inspecciones.fecha', 'inspecciones.colaborador_id'])
                 ->mapWithKeys(fn ($r) => [
-                    strtoupper(trim($r->placa)).'|'.$r->fecha => true,
+                    strtoupper(trim($r->placa)).'|'.$r->fecha.'|'.$r->colaborador_id => true,
                 ]);
         }
+
+        $tripulantesPorItem = DB::table('vehiculo_inspeccion_5s_tripulantes as tripulantes')
+            ->join(
+                'vehiculo_inspecciones_5s as inspecciones',
+                'inspecciones.id',
+                '=',
+                'tripulantes.inspeccion_id'
+            )
+            ->where('inspecciones.centro', $centro)
+            ->whereMonth('inspecciones.fecha', $mes)
+            ->whereYear('inspecciones.fecha', $anio)
+            ->get(['inspecciones.modulacion_item_id', 'tripulantes.colaborador_id'])
+            ->groupBy('modulacion_item_id')
+            ->map(fn ($tripulantes) => $tripulantes
+                ->pluck('colaborador_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all());
 
         // ── 3. Mapas de búsqueda de colaboradores ─────────────────────────────
         // Indexamos por id y por cédula normalizada para coincidencia rápida.
@@ -108,11 +128,14 @@ class Inspeccion5sCumplimientoService
         foreach ($items as $item) {
             $placa  = strtoupper(trim($item->placa ?? ''));
             $fecha  = $item->fecha;
-            $claveInsp = $placa.'|'.$fecha;
-            $inspeccionOk = isset($inspeccionesRealizadas[$claveInsp]);
-
             // Recopilar IDs y cédulas del item
             $asignados = $this->extraerAsignados($item);
+            foreach ($tripulantesPorItem->get((int) $item->item_id, []) as $tripulanteId) {
+                $asignados[] = [
+                    'colaborador_id' => $tripulanteId,
+                    'cedula' => null,
+                ];
+            }
 
             foreach ($asignados as $asignado) {
                 $colaboradorId = $this->resolverColaboradorId(
@@ -125,6 +148,9 @@ class Inspeccion5sCumplimientoService
                 if ($colaboradorId === null) {
                     continue;
                 }
+
+                $claveInsp = $placa.'|'.$fecha.'|'.$colaboradorId;
+                $inspeccionOk = isset($inspeccionesRealizadas[$claveInsp]);
 
                 // Si el colaborador ya tiene registrado este día con inspeccion=true,
                 // no lo sobreescribimos con false (un día = resultado más favorable).

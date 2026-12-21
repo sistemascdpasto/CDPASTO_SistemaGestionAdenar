@@ -4,6 +4,7 @@ namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Flota\VehiculoKilometroDiario;
+use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
@@ -98,6 +99,29 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertDatabaseCount('vehiculo_inspecciones_5s', 0);
     }
 
+    public function test_inspection_keeps_vehicle_and_collaborator_as_foreign_keys_only(): void
+    {
+        [, $item, $inspeccion] = $this->crearInspeccionExistente(
+            now('America/Bogota')->subDay()->toDateString()
+        );
+        $colaborador = $inspeccion->colaborador;
+
+        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
+            'id' => $inspeccion->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'colaborador_id' => $inspeccion->colaborador_id,
+        ]);
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'placa'));
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'colaborador_nombres'));
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'colaborador_cedula'));
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'colaborador_rescate_id'));
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'colaborador_rescate_nombres'));
+        $this->assertFalse(Schema::hasColumn('vehiculo_inspecciones_5s', 'colaborador_rescate_cedula'));
+        $this->assertSame($item->placa, $inspeccion->placa);
+        $this->assertSame($colaborador->nombre_completo, $inspeccion->colaborador_nombres);
+        $this->assertSame($colaborador->cedula, $inspeccion->colaborador_cedula);
+    }
+
     public function test_store_rejects_mileage_below_the_previous_vehicle_inspection(): void
     {
         Storage::fake('public');
@@ -107,11 +131,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacionAnterior->id,
             'modulacion_item_id' => $itemAnterior->id,
-            'placa' => $itemAnterior->placa,
+            'vehiculo_id' => $this->vehiculoId($itemAnterior->placa),
             'fecha' => $fechaAnterior,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
-            'colaborador_nombres' => $user->name,
             'kilometraje_actual' => 120000,
         ]);
         [$modulacionHoy, $itemHoy] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
@@ -152,11 +175,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             VehiculoInspeccion5s::create([
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $itemRelacionado->id,
-                'placa' => $item->placa,
+                'vehiculo_id' => $this->vehiculoId($item->placa),
                 'fecha' => $fecha,
                 'centro' => 'UC',
                 'colaborador_id' => $conductor->colaborador->id,
-                'colaborador_nombres' => $conductor->name,
                 'kilometraje_actual' => $kilometraje,
             ]);
         }
@@ -230,11 +252,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacionCompleta->id,
             'modulacion_item_id' => $itemCompleto->id,
-            'placa' => $itemCompleto->placa,
+            'vehiculo_id' => $this->vehiculoId($itemCompleto->placa),
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
-            'colaborador_nombres' => $user->name,
         ]);
 
         $this->actingAs($user)
@@ -260,11 +281,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => $item->placa,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
-            'colaborador_nombres' => $user->name,
         ]);
 
         $this->actingAs($user)
@@ -285,11 +305,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccionAyer = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacionAyer->id,
             'modulacion_item_id' => $itemAyer->id,
-            'placa' => $itemAyer->placa,
+            'vehiculo_id' => $this->vehiculoId($itemAyer->placa),
             'fecha' => $ayer,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
-            'colaborador_nombres' => $user->name,
         ]);
         [, $itemHoy] = $this->crearPlaneacion($hoy, $colaborador);
 
@@ -340,11 +359,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccionAnterior = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacionAnterior->id,
             'modulacion_item_id' => $itemAnterior->id,
-            'placa' => $itemAnterior->placa,
+            'vehiculo_id' => $this->vehiculoId($itemAnterior->placa),
             'fecha' => $fechaAnterior,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
-            'colaborador_nombres' => $user->name,
         ]);
 
         $this->get(route('flota.inspecciones-5s.edit', $inspeccionAnterior->id))
@@ -804,7 +822,6 @@ class Inspeccion5sCriteriosTest extends TestCase
     {
         Storage::fake('public');
         [, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
-        $inspeccion->update(['colaborador_cedula' => $item->cedula]);
         $item->update([
             'tripulacion' => [[
                 'cedula' => '1122334455',
@@ -884,9 +901,10 @@ class Inspeccion5sCriteriosTest extends TestCase
     {
         $fecha = now('America/Bogota')->subDay()->toDateString();
         [, , $inspeccion] = $this->crearInspeccionExistente($fecha);
-        $inspeccion->update([
-            'colaborador_nombres' => 'Maria Alvarez',
-            'colaborador_cedula' => '1234567890',
+        $inspeccion->colaborador->update([
+            'nombres' => 'Maria',
+            'apellidos' => 'Alvarez',
+            'cedula' => '1234567890',
         ]);
 
         $flota = User::factory()->create();
@@ -939,7 +957,7 @@ class Inspeccion5sCriteriosTest extends TestCase
                     ->where('resumen.realizadas', 1)
                     ->where('resumen.faltantes', 1)
                     ->has('inspecciones.data', 2)
-                    ->where('inspecciones.data.0.diligenciada_por', $driver->name)
+                    ->where('inspecciones.data.0.diligenciada_por', $driver->colaborador->nombre_completo)
                     ->where('inspecciones.data.1.diligenciada_por', null)
                 );
     }
@@ -1025,11 +1043,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => $item->placa,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
             'fecha' => $modulacion->fecha,
             'centro' => 'UC',
             'colaborador_id' => $conductor->id,
-            'colaborador_nombres' => $driver->name,
         ]);
         $inspeccion->criterios()->create([
             'criterio' => 's1_c1',
@@ -1126,11 +1143,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => $item->placa,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $driver->colaborador->id,
-            'colaborador_nombres' => $driver->name,
         ]);
         $inspeccion->criterios()->create([
             'criterio' => 's1_c1',
@@ -1293,6 +1309,7 @@ class Inspeccion5sCriteriosTest extends TestCase
             'nombres' => $conductor->nombre_completo,
             'tripulacion' => $tripulacion,
         ]);
+        $this->vehiculoId($item->placa);
 
         return [$modulacion, $item];
     }
@@ -1304,11 +1321,10 @@ class Inspeccion5sCriteriosTest extends TestCase
         $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
-            'placa' => $item->placa,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $conductor->id,
-            'colaborador_nombres' => $user->name,
         ]);
         $inspeccion->criterios()->create([
             'criterio' => self::CRITERIOS[0],
@@ -1326,6 +1342,14 @@ class Inspeccion5sCriteriosTest extends TestCase
         }
 
         return [$user, $item, $inspeccion];
+    }
+
+    private function vehiculoId(string $placa): int
+    {
+        return (int) Vehiculo::withTrashed()->firstOrCreate(
+            ['placa' => strtoupper(trim($placa))],
+            ['centro' => 'UC', 'is_active' => true]
+        )->id;
     }
 
     private function criteriosFormulario(): array
