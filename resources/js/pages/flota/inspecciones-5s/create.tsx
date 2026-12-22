@@ -164,6 +164,11 @@ function useInspeccionForm(props: Props) {
         firma_flota: null,
     });
     const { data, setData, post, transform, errors, clearErrors, setDefaults } = form;
+    const setDefaultsRef = useRef(setDefaults);
+
+    useEffect(() => {
+        setDefaultsRef.current = setDefaults;
+    }, [setDefaults]);
 
     // Al montar, Inertia puede inyectar errores de sesión de un submit anterior.
     useEffect(() => {
@@ -174,8 +179,8 @@ function useInspeccionForm(props: Props) {
     useEffect(() => {
         const kilometraje = String(props.kilometraje_actual ?? '');
         setData('kilometraje_actual', kilometraje);
-        setDefaults('kilometraje_actual', kilometraje);
-    }, [inspeccion_id, props.kilometraje_actual, setData, setDefaults]);
+        setDefaultsRef.current('kilometraje_actual', kilometraje);
+    }, [inspeccion_id, props.kilometraje_actual, setData]);
 
     const actualizarCriterio = (key: CriterioKey, cambios: Partial<CriterioData>) => {
         setData('criterios', { ...data.criterios, [key]: { ...data.criterios[key], ...cambios } });
