@@ -92,6 +92,57 @@ class Inspeccion5sCriteriosTest extends TestCase
         ));
     }
 
+    public function test_duplicate_values_are_cleared_from_the_parent_after_migration(): void
+    {
+        [, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $inspeccion->update([
+            'kilometraje_actual' => 130000,
+            'observaciones_generales' => 'Lectura y observación migradas',
+        ]);
+        $evaluacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $inspeccion->colaborador_id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ])->evaluacion()->create([
+            'estado' => 'pendiente',
+            'kilometraje_actual' => 130000,
+            'observaciones' => 'Lectura y observación migradas',
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_12_22_140000_remove_duplicate_values_from_5s_inspections.php'
+        );
+        $migration->up();
+        $migration->up();
+
+        $this->assertNull($inspeccion->fresh()->kilometraje_actual);
+        $this->assertNull($inspeccion->fresh()->observaciones_generales);
+        $this->assertSame(130000, $evaluacion->fresh()->kilometraje_actual);
+        $this->assertSame('Lectura y observación migradas', $evaluacion->fresh()->observaciones);
+    }
+
+    public function test_migration_preserves_different_parent_and_evaluation_values(): void
+    {
+        [, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
+        $inspeccion->update(['kilometraje_actual' => 130000]);
+        $evaluacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $inspeccion->colaborador_id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ])->evaluacion()->create([
+            'estado' => 'pendiente',
+            'kilometraje_actual' => 130001,
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_12_22_140000_remove_duplicate_values_from_5s_inspections.php'
+        );
+        $migration->up();
+
+        $this->assertSame(130000, $inspeccion->fresh()->kilometraje_actual);
+        $this->assertSame(130001, $evaluacion->fresh()->kilometraje_actual);
+    }
+
     public function test_store_requires_corrective_action_for_no_and_sets_authenticated_responsible(): void
     {
         Storage::fake('public');
@@ -128,6 +179,9 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertRedirect();
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $evaluacion = $inspeccion->asignaciones()->with('evaluacion')->firstOrFail()->evaluacion;
+        $this->assertNull($inspeccion->kilometraje_actual);
+        $this->assertSame(125000, $evaluacion->kilometraje_actual);
         $this->assertSame(11, $inspeccion->criterios()->count());
         $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
             'inspeccion_id' => $inspeccion->id,
@@ -135,6 +189,33 @@ class Inspeccion5sCriteriosTest extends TestCase
             'resultado' => false,
             'accion_correctiva' => 'Ajustar los elementos sueltos',
         ]);
+    }
+
+    public function test_flota_must_submit_kilometraje_when_creating_an_inspection(): void
+    {
+        Storage::fake('public');
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+        [, $conductor] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        [$modulacion, $item] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $conductor);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('kilometraje_requerido', true));
+
+        $this->actingAs($flota)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'criterios' => $this->criteriosFormulario(),
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            ])
+            ->assertSessionHasErrors('kilometraje_actual');
     }
 
     public function test_store_requires_kilometraje_and_driver_signature(): void
@@ -217,6 +298,52 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertDatabaseCount('vehiculo_inspecciones_5s', 1);
     }
 
+    public function test_store_uses_evaluation_mileage_as_previous_vehicle_reading(): void
+    {
+        Storage::fake('public');
+        [$user, $colaborador] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $fechaAnterior = now('America/Bogota')->subDay()->toDateString();
+        [$modulacionAnterior, $itemAnterior] = $this->crearPlaneacion($fechaAnterior, $colaborador);
+        $inspeccionAnterior = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacionAnterior->id,
+            'modulacion_item_id' => $itemAnterior->id,
+            'vehiculo_id' => $this->vehiculoId($itemAnterior->placa),
+            'fecha' => $fechaAnterior,
+            'centro' => 'UC',
+            'colaborador_id' => $colaborador->id,
+        ]);
+        $inspeccionAnterior->asignaciones()->create([
+            'colaborador_id' => $colaborador->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ])->evaluacion()->create([
+            'estado' => 'realizada',
+            'kilometraje_actual' => 120000,
+        ]);
+        [$modulacionHoy, $itemHoy] = $this->crearPlaneacion(now('America/Bogota')->toDateString(), $colaborador);
+
+        $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $itemHoy->id,
+                'fecha' => $modulacionHoy->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('kilometraje_anterior', 120000));
+
+        $this->actingAs($user)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacionHoy->id,
+                'modulacion_item_id' => $itemHoy->id,
+                'fecha' => $modulacionHoy->fecha,
+                'kilometraje_actual' => 119999,
+                'firma_conductor' => UploadedFile::fake()->image('firma.png'),
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertSessionHasErrors('kilometraje_actual');
+
+        $this->assertDatabaseCount('vehiculo_inspecciones_5s', 1);
+    }
+
     public function test_flota_cannot_edit_mileage_outside_the_previous_and_next_vehicle_values(): void
     {
         [$conductor, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
@@ -272,7 +399,9 @@ class Inspeccion5sCriteriosTest extends TestCase
             ->assertRedirect();
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
-        $this->assertSame(98500, $inspeccion->kilometraje_actual);
+        $evaluacion = $inspeccion->asignaciones()->with('evaluacion')->firstOrFail()->evaluacion;
+        $this->assertNull($inspeccion->kilometraje_actual);
+        $this->assertSame(98500, $evaluacion->kilometraje_actual);
         $this->assertSame($user->name, $inspeccion->nombre_firma_conductor);
         $this->assertSame($user->id, $inspeccion->firma_conductor_user_id);
         Storage::disk('public')->assertExists($inspeccion->firma_conductor_path);
@@ -585,7 +714,6 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $this->actingAs($driver)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
-                'kilometraje_actual' => null,
                 'observaciones_generales' => 'Observaciones del conductor',
                 'criterios' => [
                     's1_c1' => ['accion_correctiva' => 'Acción actualizada por el conductor'],

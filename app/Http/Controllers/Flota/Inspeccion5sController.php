@@ -172,6 +172,7 @@ class Inspeccion5sController extends Controller
 
         if ($kilometrajeNuevo !== null) {
             $this->validarKilometraje(
+                $servicio,
                 (int) $inspeccion->vehiculo_id,
                 $inspeccion->fecha->toDateString(),
                 (int) $kilometrajeNuevo,
@@ -199,10 +200,6 @@ class Inspeccion5sController extends Controller
 
         $actualizacion = [];
         $actualizacionEvaluacion = [];
-
-        if ($kilometrajeFueEnviado) {
-            $actualizacion['kilometraje_actual'] = $kilometrajeNuevo;
-        }
 
         if (array_key_exists('observaciones_generales', $validated)) {
             if ($evaluacion) {
@@ -272,8 +269,12 @@ class Inspeccion5sController extends Controller
                 $evaluacionObjetivo = $this->evaluacionActual($inspeccion->fresh());
             }
 
-            if ($kilometrajeFueEnviado && $evaluacionObjetivo) {
-                $actualizacionEvaluacion['kilometraje_actual'] = $kilometrajeNuevo;
+            if ($kilometrajeFueEnviado) {
+                if ($evaluacionObjetivo) {
+                    $actualizacionEvaluacion['kilometraje_actual'] = $kilometrajeNuevo;
+                } else {
+                    $actualizacion['kilometraje_actual'] = $kilometrajeNuevo;
+                }
             }
 
             if ($actualizacion !== []) {
@@ -487,9 +488,13 @@ class Inspeccion5sController extends Controller
                 ->with('error', 'Esta jornada ya tiene una inspección registrada.');
         }
 
-        // Gestión puede registrar sin kilometraje; conductor siempre lo requiere.
-        if (isset($validated['kilometraje_actual']) && $validated['kilometraje_actual'] !== null) {
-            $this->validarKilometraje($vehiculoId, $validated['fecha'], (int) $validated['kilometraje_actual']);
+        if (isset($validated['kilometraje_actual'])) {
+            $this->validarKilometraje(
+                $servicio,
+                $vehiculoId,
+                $validated['fecha'],
+                (int) $validated['kilometraje_actual']
+            );
         }
 
         $evidencias = $this->guardarEvidencias($request, $placa);
@@ -534,7 +539,7 @@ class Inspeccion5sController extends Controller
 
             $inspeccion = VehiculoInspeccion5s::create(
                 collect($validated)
-                    ->only(['modulacion_item_id', 'fecha', 'kilometraje_actual', 'observaciones_generales'])
+                    ->only(['modulacion_item_id', 'fecha', 'observaciones_generales'])
                     ->merge([
                         // Se toma del item para que no pueda llegar una modulación ajena
                         'modulacion_id' => $item->modulacion_id,
@@ -1223,7 +1228,7 @@ class Inspeccion5sController extends Controller
             'kilometraje_actual' => null,
             'kilometraje_anterior' => $datos['kilometraje_anterior'] ?? null,
             'kilometros_recorridos_dia' => $datos['kilometros_recorridos_dia'] ?? null,
-            'kilometraje_requerido' => false,
+            'kilometraje_requerido' => true,
             'firma_conductor_url' => null,
             'nombre_firma_conductor' => $responsable['nombres'] ?? '',
             'puede_firmar_conductor' => false,
@@ -1250,20 +1255,16 @@ class Inspeccion5sController extends Controller
         return $registro ? round((float) $registro->distancia_km, 2) : null;
     }
 
-    private function kilometrajeAnterior(VehiculoInspeccion5s $inspeccion): ?int
+    private function kilometrajeAnterior(
+        InspeccionService5s $servicio,
+        VehiculoInspeccion5s $inspeccion
+    ): ?int
     {
-        $anterior = VehiculoInspeccion5s::query()
-            ->where('vehiculo_id', $inspeccion->vehiculo_id)
-            ->where('id', '!=', $inspeccion->id)
-            ->whereDate('fecha', '<', $inspeccion->fecha->toDateString())
-            ->whereNotNull('kilometraje_actual')
-            ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->first(['kilometraje_actual']);
-
-        return $anterior?->kilometraje_actual !== null
-            ? (int) $anterior->kilometraje_actual
-            : null;
+        return $servicio->kilometrajeAnteriorPorVehiculo(
+            (int) $inspeccion->vehiculo_id,
+            $inspeccion->fecha->toDateString(),
+            (int) $inspeccion->id
+        );
     }
 
     private function kilometrajeDiarioId(string $placa, string $fecha): ?int
@@ -1280,40 +1281,25 @@ class Inspeccion5sController extends Controller
     }
 
     private function validarKilometraje(
+        InspeccionService5s $servicio,
         int $vehiculoId,
         string $fecha,
         int $kilometraje,
         ?int $inspeccionId = null
     ): void {
-        $inspeccionesDelVehiculo = VehiculoInspeccion5s::query()
-            ->where('vehiculo_id', $vehiculoId)
-            ->whereNotNull('kilometraje_actual')
-            ->when(
-                $inspeccionId !== null,
-                fn ($query) => $query->where('id', '!=', $inspeccionId)
-            );
+        $anterior = $servicio->kilometrajeAnteriorPorVehiculo($vehiculoId, $fecha, $inspeccionId);
 
-        $anterior = (clone $inspeccionesDelVehiculo)
-            ->where('fecha', '<', $fecha)
-            ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->first(['fecha', 'kilometraje_actual']);
-
-        if ($anterior && $kilometraje < $anterior->kilometraje_actual) {
+        if ($anterior !== null && $kilometraje < $anterior) {
             throw ValidationException::withMessages([
-                'kilometraje_actual' => "El kilometraje no puede ser menor al último valor registrado para este vehículo ({$anterior->kilometraje_actual} km).",
+                'kilometraje_actual' => "El kilometraje no puede ser menor al último valor registrado para este vehículo ({$anterior} km).",
             ]);
         }
 
-        $siguiente = (clone $inspeccionesDelVehiculo)
-            ->where('fecha', '>', $fecha)
-            ->orderBy('fecha')
-            ->orderBy('id')
-            ->first(['fecha', 'kilometraje_actual']);
+        $siguiente = $servicio->kilometrajeSiguientePorVehiculo($vehiculoId, $fecha, $inspeccionId);
 
-        if ($siguiente && $kilometraje > $siguiente->kilometraje_actual) {
+        if ($siguiente !== null && $kilometraje > $siguiente) {
             throw ValidationException::withMessages([
-                'kilometraje_actual' => "El kilometraje no puede superar el siguiente valor registrado para este vehículo ({$siguiente->kilometraje_actual} km).",
+                'kilometraje_actual' => "El kilometraje no puede superar el siguiente valor registrado para este vehículo ({$siguiente} km).",
             ]);
         }
     }
@@ -1545,8 +1531,8 @@ class Inspeccion5sController extends Controller
     {
         $criterios = VehiculoInspeccion5s::criterioKeys();
         $reglasKilometraje = $edicion
-            ? ['sometimes', 'nullable', 'integer', 'min:0']
-            : ($esGestion ? ['nullable', 'integer', 'min:0'] : ['required', 'integer', 'min:0']);
+            ? ['sometimes', 'required', 'integer', 'min:0']
+            : ['required', 'integer', 'min:0'];
 
         $evidenciasSolicitadas = $request->input('evidencias_eliminar', []);
         $evidenciasSolicitadas = is_array($evidenciasSolicitadas)
@@ -1838,7 +1824,7 @@ class Inspeccion5sController extends Controller
             'responsable_cedula' => $evaluacion?->asignacion?->colaborador?->cedula
                 ?? $inspeccion->colaborador_cedula,
             'kilometraje_actual' => $evaluacion?->kilometraje_actual ?? $inspeccion->kilometraje_actual,
-            'kilometraje_anterior' => $this->kilometrajeAnterior($inspeccion),
+            'kilometraje_anterior' => $this->kilometrajeAnterior($servicio, $inspeccion),
             'kilometros_recorridos_dia' => $this->kilometrosRecorridosDia($inspeccion),
             'firma_conductor_url' => $firmaConductor
                 ? Storage::url($firmaConductor)
@@ -1859,8 +1845,7 @@ class Inspeccion5sController extends Controller
             'puede_firmar_flota' => $puedeFirmarFlota,
             'es_colaborador' => ! $esGestion,
             'solo_lectura' => $soloLectura,
-            // Gestión no tiene obligación de registrar el kilometraje.
-            'kilometraje_requerido' => ! $this->esGestion($request),
+            'kilometraje_requerido' => true,
         ];
     }
 

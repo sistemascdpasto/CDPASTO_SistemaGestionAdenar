@@ -10,6 +10,8 @@ use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Support\MygeotabPlaca;
 use Illuminate\Support\Collection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Consulta la planeación de Modulación y determina qué vehículos y qué
@@ -134,17 +136,96 @@ class InspeccionService5s
             return null;
         }
 
-        $inspeccion = VehiculoInspeccion5s::query()
-            ->where('vehiculo_id', $vehiculoId)
-            ->whereDate('fecha', '<', $fecha)
-            ->whereNotNull('kilometraje_actual')
-            ->orderByDesc('fecha')
-            ->orderByDesc('id')
-            ->first(['kilometraje_actual']);
+        return $this->kilometrajeAnteriorPorVehiculo((int) $vehiculoId, $fecha);
+    }
 
-        return $inspeccion?->kilometraje_actual !== null
-            ? (int) $inspeccion->kilometraje_actual
-            : null;
+    public function kilometrajeAnteriorPorVehiculo(
+        int $vehiculoId,
+        string $fecha,
+        ?int $inspeccionIgnorada = null
+    ): ?int {
+        $lectura = $this->lecturasKilometraje($vehiculoId)
+            ->whereDate('fecha', '<', $fecha)
+            ->when(
+                $inspeccionIgnorada !== null,
+                fn (Builder $query) => $query->where('inspeccion_id', '!=', $inspeccionIgnorada)
+            )
+            ->orderByDesc('fecha')
+            ->orderByDesc('registrado_en')
+            ->orderByDesc('inspeccion_id')
+            ->value('kilometraje_actual');
+
+        return $lectura !== null ? (int) $lectura : null;
+    }
+
+    public function kilometrajeSiguientePorVehiculo(
+        int $vehiculoId,
+        string $fecha,
+        ?int $inspeccionIgnorada = null
+    ): ?int {
+        $lectura = $this->lecturasKilometraje($vehiculoId)
+            ->whereDate('fecha', '>', $fecha)
+            ->when(
+                $inspeccionIgnorada !== null,
+                fn (Builder $query) => $query->where('inspeccion_id', '!=', $inspeccionIgnorada)
+            )
+            ->orderBy('fecha')
+            ->orderBy('registrado_en')
+            ->orderBy('inspeccion_id')
+            ->value('kilometraje_actual');
+
+        return $lectura !== null ? (int) $lectura : null;
+    }
+
+    private function lecturasKilometraje(int $vehiculoId): Builder
+    {
+        $evaluaciones = DB::table('vehiculo_inspeccion_5s_evaluaciones as evaluaciones')
+            ->join(
+                'vehiculo_inspeccion_5s_asignaciones as asignaciones',
+                'asignaciones.id',
+                '=',
+                'evaluaciones.asignacion_id'
+            )
+            ->join(
+                'vehiculo_inspecciones_5s as inspecciones',
+                'inspecciones.id',
+                '=',
+                'asignaciones.inspeccion_id'
+            )
+            ->where('inspecciones.vehiculo_id', $vehiculoId)
+            ->whereNotNull('evaluaciones.kilometraje_actual')
+            ->select([
+                'inspecciones.id as inspeccion_id',
+                'inspecciones.fecha',
+                'evaluaciones.kilometraje_actual',
+            ])
+            ->selectRaw(
+                'COALESCE(evaluaciones.fecha_realizacion, evaluaciones.updated_at, evaluaciones.created_at) as registrado_en'
+            );
+
+        $legadas = DB::table('vehiculo_inspecciones_5s as inspecciones')
+            ->where('inspecciones.vehiculo_id', $vehiculoId)
+            ->whereNotNull('inspecciones.kilometraje_actual')
+            ->whereNotExists(function (Builder $query): void {
+                $query->selectRaw('1')
+                    ->from('vehiculo_inspeccion_5s_asignaciones as asignaciones')
+                    ->join(
+                        'vehiculo_inspeccion_5s_evaluaciones as evaluaciones',
+                        'evaluaciones.asignacion_id',
+                        '=',
+                        'asignaciones.id'
+                    )
+                    ->whereColumn('asignaciones.inspeccion_id', 'inspecciones.id')
+                    ->whereNotNull('evaluaciones.kilometraje_actual');
+            })
+            ->select([
+                'inspecciones.id as inspeccion_id',
+                'inspecciones.fecha',
+                'inspecciones.kilometraje_actual',
+                'inspecciones.updated_at as registrado_en',
+            ]);
+
+        return DB::query()->fromSub($evaluaciones->unionAll($legadas), 'lecturas');
     }
 
     private function kilometrosRecorridosDia(string $placa, string $fecha): ?float

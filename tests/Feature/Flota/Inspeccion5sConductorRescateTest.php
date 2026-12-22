@@ -44,6 +44,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 100000,
                 'conductor_rescate_id' => $conductorRescate->id,
                 'firma_flota' => UploadedFile::fake()->image('firma.png'),
                 'criterios' => $this->criteriosFormulario(),
@@ -150,7 +151,6 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'fecha' => $modulacion->fecha,
             'centro' => 'UC',
             'colaborador_id' => $conductor->id,
-            'kilometraje_actual' => 7472420,
         ]);
         $asignacion = $inspeccion->asignaciones()->create([
             'colaborador_id' => $conductor->id,
@@ -168,7 +168,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ])
             ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
 
-        $this->assertSame(7472421, $inspeccion->fresh()->kilometraje_actual);
+        $this->assertNull($inspeccion->fresh()->kilometraje_actual);
         $this->assertSame(7472421, $evaluacion->fresh()->kilometraje_actual);
 
         $this->actingAs($flota)
