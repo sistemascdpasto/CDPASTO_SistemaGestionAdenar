@@ -65,6 +65,33 @@ class Inspeccion5sCriteriosTest extends TestCase
         ));
     }
 
+    public function test_single_inspection_migration_adds_replacement_unique_before_dropping_composite(): void
+    {
+        Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
+            $table->dropUnique('inspeccion_5s_item_unique');
+            $table->unique(
+                ['modulacion_item_id', 'colaborador_id'],
+                'inspeccion_5s_item_conductor_unique'
+            );
+        });
+
+        $migration = require database_path(
+            'migrations/2026_12_21_143211_enforce_single_5s_inspection_per_modulation_item.php'
+        );
+        $migration->up();
+
+        $this->assertTrue(Schema::hasIndex(
+            'vehiculo_inspecciones_5s',
+            'inspeccion_5s_item_unique',
+            'unique'
+        ));
+        $this->assertFalse(Schema::hasIndex(
+            'vehiculo_inspecciones_5s',
+            'inspeccion_5s_item_conductor_unique',
+            'unique'
+        ));
+    }
+
     public function test_store_requires_corrective_action_for_no_and_sets_authenticated_responsible(): void
     {
         Storage::fake('public');
