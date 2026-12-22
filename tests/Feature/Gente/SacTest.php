@@ -3,10 +3,13 @@
 namespace Tests\Feature\Gente;
 
 use App\Models\Gente\Sac;
+use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Role;
@@ -15,6 +18,14 @@ use Tests\TestCase;
 class SacTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function crearModulacion(): Modulacion
+    {
+        return Modulacion::create([
+            'fecha' => '2026-09-01',
+            'centro' => 'UC',
+        ]);
+    }
 
     private function genteUser(): User
     {
@@ -47,11 +58,11 @@ class SacTest extends TestCase
         );
     }
 
-    public function test_sac_importar_excel_and_matches_colaborador(): void
+    public function test_sac_importar_excel_y_asocia_la_modulacion_sin_relacionar_colaborador(): void
     {
         $user = $this->genteUser();
 
-        $colaborador = Colaborador::create([
+        Colaborador::create([
             'cedula'    => '1098765432',
             'nombres'   => 'Carlos Alberto',
             'apellidos' => 'Rodríguez',
@@ -97,9 +108,17 @@ class SacTest extends TestCase
             null,
             true
         );
+        $modulacion = $this->crearModulacion();
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'XYZ123',
+            'doc_tras' => 'DOC-001',
+        ]);
 
         $response = $this->actingAs($user)->post(route('gente.sac.importar'), [
             'archivo' => $uploadedFile,
+            'mes' => '9',
+            'anio' => '2026',
         ]);
 
         $response->assertRedirect();
@@ -109,8 +128,10 @@ class SacTest extends TestCase
             'numero_caso_estandar' => 'CASO-001',
             'nombre_cuenta'        => 'Empresa Test',
             'responsable'          => 'Carlos Alberto Rodríguez',
-            'colaborador_id'       => $colaborador->id,
+            'modulacion_id'        => $modulacion->id,
+            'modulacion_item_id'   => $item->id,
         ]);
+        $this->assertFalse(Schema::hasColumn('sac', 'colaborador_id'));
 
         if (file_exists($tempPath)) {
             @unlink($tempPath);
@@ -123,11 +144,22 @@ class SacTest extends TestCase
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
+        $modulacion = $this->crearModulacion();
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'ABC123',
+            'doc_tras' => 'DOC-777',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'ABC999',
+            'doc_tras' => 'DOC-LONG',
+        ]);
         $sheet->fromArray([
             // «CASO» (texto largo de respuesta) aparece DESPUÉS del número de caso: no debe pisarlo.
-            ['AÑO', 'NUMERO DE CASO ESTANDAR', 'CASO', 'PLACA'],
-            ['2026', 'CASO-777', str_repeat('Para nosotros lo más importante es tu tranquilidad. ', 10), 'ABC123'],
-            ['2026', null, null, str_repeat('X', 300)],
+            ['AÑO', 'NUMERO DE CASO ESTANDAR', 'CASO', 'PLACA', 'DOCUMENTO DE TRANSPORTE'],
+            ['2026', 'CASO-777', str_repeat('Para nosotros lo más importante es tu tranquilidad. ', 10), 'ABC123', 'DOC-777'],
+            ['2026', null, null, str_repeat('X', 300), 'DOC-LONG'],
         ]);
 
         $tempPath = tempnam(sys_get_temp_dir(), 'sac_test_').'.xlsx';
@@ -135,6 +167,8 @@ class SacTest extends TestCase
 
         $this->actingAs($user)->post(route('gente.sac.importar'), [
             'archivo' => new UploadedFile($tempPath, 'sac.xlsx', null, null, true),
+            'mes' => '9',
+            'anio' => '2026',
         ])->assertSessionHas('success');
 
         $this->assertDatabaseHas('sac', ['numero_caso_estandar' => 'CASO-777', 'placa' => 'ABC123']);
@@ -162,6 +196,7 @@ class SacTest extends TestCase
             'numero_caso_estandar' => 'CASO-TEST-CSV',
             'nombre_cuenta'        => 'Cliente CSV',
             'responsable'          => 'Prueba',
+            'modulacion_id'        => $this->crearModulacion()->id,
         ]);
 
         $response = $this->actingAs($user)->get(route('gente.sac.exportar'));
@@ -176,6 +211,7 @@ class SacTest extends TestCase
 
         Sac::create([
             'numero_caso_estandar' => 'CASO-BORRAR',
+            'modulacion_id'        => $this->crearModulacion()->id,
         ]);
 
         $this->assertEquals(1, Sac::count());

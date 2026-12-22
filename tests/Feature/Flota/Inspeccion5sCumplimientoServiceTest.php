@@ -6,6 +6,7 @@ use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
+use App\Models\Reparto\EventosTripulacion;
 use App\Models\Seguridad\Colaborador;
 use App\Services\Flota\Inspeccion5sCumplimientoService;
 use Carbon\Carbon;
@@ -44,6 +45,41 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
         $this->assertGreaterThan(0, $resultado[$colaborador->id]['dias_excluidos']);
     }
 
+    public function test_el_cargo_de_planeacion_mantiene_5s_evaluable_sin_evento_de_tripulacion(): void
+    {
+        $fecha = now()->subDay()->toDateString();
+        $colaborador = Colaborador::create([
+            'cedula' => '1000000005',
+            'nombres' => 'Sin Evento',
+            'apellidos' => 'Prueba',
+            'cargo' => 'Conductor',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        $modulacion = Modulacion::create(['fecha' => $fecha, 'centro' => 'UC']);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'SIN-EVENTO',
+            'doc_tras' => 'DT-789',
+            'colaborador_id' => $colaborador->id,
+            'cedula' => $colaborador->cedula,
+            'cargo' => 'Conductor',
+        ]);
+
+        $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
+            [['id' => $colaborador->id, 'cedula' => $colaborador->cedula]],
+            Carbon::parse($fecha)->month,
+            Carbon::parse($fecha)->year,
+            'UC'
+        );
+
+        $this->assertSame(1, $resultado[$colaborador->id]['dias_evaluables']);
+        $this->assertSame(0, $resultado[$colaborador->id]['dias_cumplidos']);
+        $this->assertSame(1, $resultado[$colaborador->id]['dias_incumplidos']);
+        $this->assertSame(0.0, $resultado[$colaborador->id]['porcentaje']);
+    }
+
     public function test_inspeccion_solo_califica_al_colaborador_que_diligencio_el_formulario(): void
     {
         $fecha = now()->subDay()->toDateString();
@@ -68,6 +104,7 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
         $item = ModulacionItem::create([
             'modulacion_id' => $modulacion->id,
             'placa' => 'ABC123',
+            'doc_tras' => 'DT-123',
             'colaborador_id' => $colaboradores[0]->id,
             'cedula' => $colaboradores[0]->cedula,
             'tripulacion' => $colaboradores->slice(1)->map(fn (Colaborador $colaborador) => [
@@ -75,15 +112,45 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
                 'cedula' => $colaborador->cedula,
             ])->values()->all(),
         ]);
+        EventosTripulacion::create([
+            'fecha' => $fecha,
+            'placa' => 'ABC123',
+            'centro' => 'UC',
+            'documento' => $colaboradores[1]->cedula,
+            'nombre' => $colaboradores[1]->nombre_completo,
+            'cargo' => 'Conductor',
+        ]);
         $vehiculo = Vehiculo::create(['placa' => 'ABC123', 'is_active' => true]);
 
-        VehiculoInspeccion5s::create([
+        $inspeccion = VehiculoInspeccion5s::create([
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
             'vehiculo_id' => $vehiculo->id,
             'fecha' => $fecha,
             'centro' => 'UC',
+            'colaborador_id' => $colaboradores[0]->id,
+        ]);
+        $fechaRescate = now()->subHours(2);
+        $asignacionOriginal = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $colaboradores[0]->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+            'reemplazado_en' => $fechaRescate,
+        ]);
+        $asignacionOriginal->evaluacion()->create(['estado' => 'pendiente']);
+        $asignacionRescate = $inspeccion->asignaciones()->create([
             'colaborador_id' => $colaboradores[1]->id,
+            'tipo' => 'rescate',
+            'asignado_en' => $fechaRescate,
+        ]);
+        $evaluacionRescate = $asignacionRescate->evaluacion()->create([
+            'estado' => 'realizada',
+            'fecha_realizacion' => now()->subHour(),
+        ]);
+        $evaluacionRescate->evidencias()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'archivo_path' => 'flota/inspecciones-5s/prueba.jpg',
+            'nombre_original' => 'prueba.jpg',
         ]);
 
         $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
@@ -103,15 +170,76 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
         $this->assertSame(0, $resultado[$diligenciante->id]['dias_incumplidos']);
         $this->assertSame(100.0, $resultado[$diligenciante->id]['porcentaje']);
 
-        foreach ($colaboradores as $colaborador) {
-            if ((int) $colaborador->id === (int) $diligenciante->id) {
-                continue;
-            }
+        $this->assertSame(0, $resultado[$colaboradores[0]->id]['dias_evaluables']);
+        $this->assertSame(0, $resultado[$colaboradores[2]->id]['dias_evaluables']);
+    }
 
-            $this->assertSame(1, $resultado[$colaborador->id]['dias_evaluables']);
-            $this->assertSame(0, $resultado[$colaborador->id]['dias_cumplidos']);
-            $this->assertSame(1, $resultado[$colaborador->id]['dias_incumplidos']);
-            $this->assertSame(0.0, $resultado[$colaborador->id]['porcentaje']);
-        }
+    public function test_un_conductor_rescatista_recibe_un_incumplimiento_si_no_presenta_evidencia(): void
+    {
+        $fecha = now()->subDay()->toDateString();
+        $colaboradores = collect([
+            ['cedula' => '1000000011', 'nombres' => 'Original'],
+            ['cedula' => '1000000012', 'nombres' => 'Rescate'],
+        ])->map(fn (array $datos) => Colaborador::create([
+            ...$datos,
+            'apellidos' => 'Prueba',
+            'cargo' => 'Conductor',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]));
+        $modulacion = Modulacion::create(['fecha' => $fecha, 'centro' => 'UC']);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'XYZ789',
+            'doc_tras' => 'DT-456',
+            'colaborador_id' => $colaboradores[0]->id,
+            'cedula' => $colaboradores[0]->cedula,
+        ]);
+        EventosTripulacion::create([
+            'fecha' => $fecha,
+            'placa' => 'XYZ789',
+            'centro' => 'UC',
+            'documento' => $colaboradores[1]->cedula,
+            'nombre' => $colaboradores[1]->nombre_completo,
+            'cargo' => 'Conductor',
+        ]);
+        $vehiculo = Vehiculo::create(['placa' => 'XYZ789', 'is_active' => true]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => $fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $colaboradores[0]->id,
+        ]);
+        $asignacionOriginal = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $colaboradores[0]->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+            'reemplazado_en' => now()->subHours(2),
+        ]);
+        $asignacionOriginal->evaluacion()->create(['estado' => 'pendiente']);
+        $asignacionRescate = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $colaboradores[1]->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now()->subHours(2),
+        ]);
+        $asignacionRescate->evaluacion()->create(['estado' => 'pendiente']);
+
+        $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
+            $colaboradores->map(fn (Colaborador $colaborador) => [
+                'id' => $colaborador->id,
+                'cedula' => $colaborador->cedula,
+            ])->all(),
+            Carbon::parse($fecha)->month,
+            Carbon::parse($fecha)->year,
+            'UC'
+        );
+
+        $this->assertSame(0, $resultado[$colaboradores[0]->id]['dias_evaluables']);
+        $this->assertSame(1, $resultado[$colaboradores[1]->id]['dias_evaluables']);
+        $this->assertSame(0, $resultado[$colaboradores[1]->id]['dias_cumplidos']);
+        $this->assertSame(1, $resultado[$colaboradores[1]->id]['dias_incumplidos']);
     }
 }

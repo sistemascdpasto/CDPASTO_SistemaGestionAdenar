@@ -152,14 +152,18 @@ class VehiculoInspeccion5s extends Model
         return $this->hasMany(VehiculoInspeccion5sTripulante::class, 'inspeccion_id');
     }
 
+    public function asignaciones(): HasMany
+    {
+        return $this->hasMany(VehiculoInspeccion5sAsignacion::class, 'inspeccion_id')
+            ->orderBy('asignado_en')
+            ->orderBy('id');
+    }
+
     public function getColaboradorRescateIdAttribute(): ?int
     {
-        $tripulante = $this->tripulantes()
-            ->where('colaborador_id', '!=', $this->colaborador_id)
-            ->with('colaborador')
-            ->first();
+        $colaborador = $this->colaboradorRescateActual();
 
-        return $tripulante?->colaborador_id ? (int) $tripulante->colaborador_id : null;
+        return $colaborador?->id ? (int) $colaborador->id : null;
     }
 
     public function setColaboradorRescateIdAttribute(?int $value): void
@@ -173,13 +177,10 @@ class VehiculoInspeccion5s extends Model
 
     public function getColaboradorRescateNombresAttribute(): ?string
     {
-        $tripulante = $this->tripulantes()
-            ->where('colaborador_id', '!=', $this->colaborador_id)
-            ->with('colaborador')
-            ->first();
+        $colaborador = $this->colaboradorRescateActual();
 
-        return $tripulante?->colaborador
-            ? trim("{$tripulante->colaborador->nombres} {$tripulante->colaborador->apellidos}")
+        return $colaborador
+            ? trim("{$colaborador->nombres} {$colaborador->apellidos}")
             : null;
     }
 
@@ -190,17 +191,37 @@ class VehiculoInspeccion5s extends Model
 
     public function getColaboradorRescateCedulaAttribute(): ?string
     {
-        $tripulante = $this->tripulantes()
-            ->where('colaborador_id', '!=', $this->colaborador_id)
-            ->with('colaborador')
-            ->first();
-
-        return $tripulante?->colaborador?->cedula;
+        return $this->colaboradorRescateActual()?->cedula;
     }
 
     public function setColaboradorRescateCedulaAttribute(?string $value): void
     {
         // La cédula se obtiene del perfil del colaborador relacionado.
+    }
+
+    private function colaboradorRescateActual(): ?Colaborador
+    {
+        $asignacion = $this->asignaciones()
+            ->where('tipo', 'rescate')
+            ->whereNull('reemplazado_en')
+            ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))
+            ->with('colaborador')
+            ->latest('asignado_en')
+            ->first();
+
+        if ($asignacion?->colaborador) {
+            return $asignacion->colaborador;
+        }
+
+        if ($this->asignaciones()->exists()) {
+            return null;
+        }
+
+        return $this->tripulantes()
+            ->where('colaborador_id', '!=', $this->colaborador_id)
+            ->with('colaborador')
+            ->first()
+            ?->colaborador;
     }
 
     public function getPlacaAttribute(): ?string

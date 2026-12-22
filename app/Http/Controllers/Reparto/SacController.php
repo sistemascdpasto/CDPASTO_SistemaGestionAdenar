@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Reparto;
 
 use App\Http\Controllers\Controller;
+use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\Sac;
-use App\Models\Seguridad\Colaborador;
 use App\Support\HojaCalculo;
+use App\Support\PlanPremiacionSupport;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -105,7 +107,7 @@ class SacController extends Controller
         $subcategoria = trim($request->input('subcategoria', ''));
         $responsable = trim($request->input('responsable', ''));
 
-        $query = Sac::with('colaborador:id,nombres,apellidos,cedula,cargo');
+        $query = Sac::query();
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -115,6 +117,7 @@ class SacController extends Controller
                   ->orWhere('descripcion', 'like', "%{$search}%")
                   ->orWhere('responsable', 'like', "%{$search}%")
                   ->orWhere('placa', 'like', "%{$search}%")
+                  ->orWhere('documento_transporte', 'like', "%{$search}%")
                   ->orWhere('motivo_queja', 'like', "%{$search}%");
             });
         }
@@ -143,8 +146,10 @@ class SacController extends Controller
         // KPIs
         $totalCasos = Sac::count();
         $casosResueltos = Sac::whereNotNull('fecha_resuelto')->count();
-        $casosAsociados = Sac::whereNotNull('colaborador_id')->count();
-        $porcentajeAsociados = $totalCasos > 0 ? round(($casosAsociados / $totalCasos) * 100, 1) : 0;
+        $casosConDocumento = Sac::whereNotNull('documento_transporte')
+            ->whereRaw("TRIM(documento_transporte) <> ''")
+            ->count();
+        $porcentajeConDocumento = $totalCasos > 0 ? round(($casosConDocumento / $totalCasos) * 100, 1) : 0;
 
         // Opciones para filtros
         $anios = Sac::whereNotNull('anio')->where('anio', '!=', '')->distinct()->pluck('anio')->sort()->values();
@@ -168,22 +173,28 @@ class SacController extends Controller
                 'responsables'  => $responsables,
             ],
             'kpis'      => [
-                'total'                => $totalCasos,
-                'resueltos'            => $casosResueltos,
-                'asociados'            => $casosAsociados,
-                'porcentaje_asociados' => $porcentajeAsociados,
+                'total'                    => $totalCasos,
+                'resueltos'                => $casosResueltos,
+                'con_documento'            => $casosConDocumento,
+                'porcentaje_con_documento' => $porcentajeConDocumento,
             ],
         ]);
     }
 
     public function importar(Request $request): RedirectResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'archivo' => 'required|file|mimes:xlsx,xls,csv|max:20480',
+            'mes' => 'required|integer|between:1,12',
+            'anio' => 'required|integer|between:2000,2099',
         ], [
             'archivo.required' => 'Debe seleccionar un archivo Excel o CSV.',
             'archivo.mimes'    => 'El archivo debe tener formato .xlsx, .xls o .csv.',
             'archivo.max'      => 'El archivo no debe pesar más de 20MB.',
+            'mes.required'     => 'Seleccione el mes de la modulación.',
+            'mes.between'      => 'El mes debe estar entre 1 y 12.',
+            'anio.required'    => 'Seleccione el año de la modulación.',
+            'anio.between'     => 'El año debe estar entre 2000 y 2099.',
         ]);
 
         $file = $request->file('archivo');
@@ -220,24 +231,30 @@ class SacController extends Controller
             return redirect()->back()->withErrors(['archivo' => 'No se reconocieron las columnas requeridas en el encabezado del archivo.']);
         }
 
-        // Cargar colaboradores para mapeo por nombre
-        $colaboradores = Colaborador::select('id', 'nombres', 'apellidos', 'cedula')->get();
-        $colabMap = [];
+        if (!in_array('documento_transporte', $columnIndexMap, true)) {
+            return redirect()->back()->withErrors([
+                'archivo' => 'El archivo debe incluir la columna Documento de transporte.',
+            ]);
+        }
 
-        $normStr = function (?string $val): string {
-            if (!$val) return '';
-            $s = mb_strtoupper($val, 'UTF-8');
-            $s = strtr($s, ['Á'=>'A','É'=>'E','Í'=>'I','Ó'=>'O','Ú'=>'U','Ñ'=>'N','Ü'=>'U']);
-            return trim(preg_replace('/[^A-Z0-9]/', '', $s));
-        };
+        $mesModulacion = (int) $validated['mes'];
+        $anioModulacion = (int) $validated['anio'];
+        $modulacionIds = Modulacion::query()
+            ->whereIn(PlanPremiacionSupport::monthExpression()('fecha'), [$mesModulacion])
+            ->whereYear('fecha', $anioModulacion)
+            ->pluck('id');
+        $itemsPorDocumento = [];
 
-        foreach ($colaboradores as $c) {
-            $n1 = $normStr($c->nombres . ' ' . $c->apellidos);
-            $n2 = $normStr($c->apellidos . ' ' . $c->nombres);
-            if ($n1 !== '') $colabMap[$n1] = $c->id;
-            if ($n2 !== '') $colabMap[$n2] = $c->id;
-            if ($c->cedula) {
-                $colabMap[$normStr($c->cedula)] = $c->id;
+        if ($modulacionIds->isNotEmpty()) {
+            $items = ModulacionItem::query()
+                ->whereIn('modulacion_id', $modulacionIds)
+                ->get(['id', 'modulacion_id', 'doc_tras']);
+
+            foreach ($items as $item) {
+                $documento = PlanPremiacionSupport::normalizeKey($item->doc_tras ?? '');
+                if ($documento !== '') {
+                    $itemsPorDocumento[$documento][] = $item;
+                }
             }
         }
 
@@ -249,8 +266,11 @@ class SacController extends Controller
 
         $nuevos = 0;
         $batchData = [];
+        $erroresRelacion = [];
+        $numeroFila = 2;
 
-        foreach ($rows as $rowIndex => $row) {
+        foreach ($rows as $row) {
+            $filaActual = $numeroFila++;
             $hasData = false;
             foreach ($row as $val) {
                 if ($val !== null && trim((string)$val) !== '') {
@@ -271,45 +291,51 @@ class SacController extends Controller
             }
             if ($esFila_total) continue;
 
-            $anioColLetter = array_search('anio', $columnIndexMap);
-            if ($anioColLetter !== false) {
-                $anioVal = trim((string)($row[$anioColLetter] ?? ''));
-                if ($anioVal !== '' && (!is_numeric($anioVal) || (int)$anioVal < 2000 || (int)$anioVal > 2099)) {
-                    Log::debug("SAC import: fila {$rowIndex} omitida — valor de año inválido: '{$anioVal}'");
-                    continue;
-                }
-            }
-
             $record = [];
             foreach ($columnIndexMap as $colLetter => $field) {
                 $rawVal = $row[$colLetter] ?? null;
                 $record[$field] = $this->castValue($field, $rawVal);
             }
 
-            $responsableRaw = $record['responsable'] ?? null;
-            if ($responsableRaw) {
-                $normResp = $normStr($responsableRaw);
-                if (isset($colabMap[$normResp])) {
-                    $record['colaborador_id'] = $colabMap[$normResp];
-                } else {
-                    $matchedId = null;
-                    foreach ($colabMap as $normName => $colabId) {
-                        if ($normName !== '' && (str_contains($normName, $normResp) || str_contains($normResp, $normName))) {
-                            $matchedId = $colabId;
-                            break;
-                        }
-                    }
-                    $record['colaborador_id'] = $matchedId;
-                }
-            } else {
-                $record['colaborador_id'] = null;
+            $documento = PlanPremiacionSupport::normalizeKey($record['documento_transporte'] ?? '');
+            if ($documento === '') {
+                $erroresRelacion[] = "Fila {$filaActual}: falta el documento de transporte.";
+                continue;
             }
+
+            $itemsCoincidentes = $itemsPorDocumento[$documento] ?? [];
+            if ($itemsCoincidentes === []) {
+                $erroresRelacion[] = "Fila {$filaActual}: el documento {$record['documento_transporte']} no existe en la Modulación de {$mesModulacion}/{$anioModulacion}.";
+                continue;
+            }
+
+            $modulacionesCoincidentes = array_unique(array_map(
+                fn ($item) => (int) $item->modulacion_id,
+                $itemsCoincidentes
+            ));
+            if (count($modulacionesCoincidentes) !== 1) {
+                $erroresRelacion[] = "Fila {$filaActual}: el documento {$record['documento_transporte']} aparece en varias modulaciones del período.";
+                continue;
+            }
+
+            $record['mes'] = (string) $mesModulacion;
+            $record['anio'] = (string) $anioModulacion;
+            $record['modulacion_id'] = reset($modulacionesCoincidentes);
+            $record['modulacion_item_id'] = count($itemsCoincidentes) === 1
+                ? (int) $itemsCoincidentes[0]->id
+                : null;
 
             $record['created_at'] = now();
             $record['updated_at'] = now();
 
             $batchData[] = $record;
             $nuevos++;
+        }
+
+        if ($erroresRelacion !== []) {
+            return redirect()->back()->withErrors([
+                'archivo' => 'No se importó el archivo: '.implode(' ', array_slice($erroresRelacion, 0, 10)),
+            ]);
         }
 
         if (!empty($batchData)) {
@@ -320,7 +346,10 @@ class SacController extends Controller
             });
         }
 
-        return redirect()->back()->with('success', "Se importaron exitosamente {$nuevos} registros de SAC.");
+        return redirect()->back()->with(
+            'success',
+            "Se importaron exitosamente {$nuevos} registros de SAC para la modulación {$validated['mes']}/{$validated['anio']}."
+        );
     }
 
     public function plantilla(): StreamedResponse
@@ -369,7 +398,7 @@ class SacController extends Controller
         $subcategoria = trim($request->input('subcategoria', ''));
         $responsable = trim($request->input('responsable', ''));
 
-        $query = Sac::with('colaborador:id,nombres,apellidos,cedula');
+        $query = Sac::query();
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -379,6 +408,7 @@ class SacController extends Controller
                   ->orWhere('descripcion', 'like', "%{$search}%")
                   ->orWhere('responsable', 'like', "%{$search}%")
                   ->orWhere('placa', 'like', "%{$search}%")
+                  ->orWhere('documento_transporte', 'like', "%{$search}%")
                   ->orWhere('motivo_queja', 'like', "%{$search}%");
             });
         }
@@ -395,25 +425,21 @@ class SacController extends Controller
             fputs($out, "\xEF\xBB\xBF");
 
             fputcsv($out, [
-                'ID', 'AÑO', 'NUMERO DE CASO ESTANDAR', 'NOMBRE DE LA CUENTA', 'NOMBRE DEL CONTACTO',
-                'FECHA', 'DESCRIPCIÓN', 'FECHA RESUELTO', 'COMENTARIO', 'APLICA', 'MES',
-                'SUBCATEGORIA', 'MOTIVO QUEJA', 'PLACA', 'RESPONSABLE EXCEL', 'COLABORADOR SISTEMA',
+                'ID', 'AÑO MODULACIÓN', 'NUMERO DE CASO ESTANDAR', 'NOMBRE DE LA CUENTA', 'NOMBRE DEL CONTACTO',
+                'FECHA', 'DESCRIPCIÓN', 'FECHA RESUELTO', 'COMENTARIO', 'APLICA', 'MES MODULACIÓN',
+                'SUBCATEGORIA', 'MOTIVO QUEJA', 'PLACA', 'RESPONSABLE EXCEL',
                 'DOCUMENTO DE TRANSPORTE', 'PLAN DE ACCION', 'TIEMPO DE CIERRE CASO',
                 '% SI/NO', 'CUMPLIMIENTO CIERRE', 'YTD', 'HORA',
             ], ';');
 
             foreach ($registros as $r) {
-                $colabNombre = $r->colaborador
-                    ? "{$r->colaborador->nombres} {$r->colaborador->apellidos} ({$r->colaborador->cedula})"
-                    : 'No Asociado';
-
                 fputcsv($out, [
                     $r->id, $r->anio, $r->numero_caso_estandar, $r->nombre_cuenta, $r->nombre_contacto,
                     $r->fecha ? $r->fecha->format('Y-m-d') : '',
                     $r->descripcion,
                     $r->fecha_resuelto ? $r->fecha_resuelto->format('Y-m-d') : '',
                     $r->comentario, $r->aplica, $r->mes, $r->subcategoria, $r->motivo_queja,
-                    $r->placa, $r->responsable, $colabNombre, $r->documento_transporte,
+                    $r->placa, $r->responsable, $r->documento_transporte,
                     $r->plan_accion, $r->tiempo_cierre_caso, $r->porcentaje_si_no,
                     $r->cumplimiento_cierre, $r->ytd, $r->hora,
                 ], ';');

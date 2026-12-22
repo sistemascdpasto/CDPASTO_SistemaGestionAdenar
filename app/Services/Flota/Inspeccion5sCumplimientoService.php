@@ -4,6 +4,7 @@ namespace App\Services\Flota;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use App\Support\PlanPremiacionSupport;
 
 /**
  * Calcula el cumplimiento de la inspección 5S por colaborador y período.
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  *   - Estaba programado y NO se realizó           →   0 % (día incumplido)
  *   - NO estaba programado                        → no cuenta (excluido del denominador)
  *
- * Solo el colaborador cuyo colaborador_id aparece en la inspección recibe
- * la calificación de ese día. La tripulación conserva únicamente asignación.
+ * La asignación histórica define quién recibe el día. La elegibilidad 5S se
+ * calcula sin depender de eventos_tripulacion ni de los datos Pre/Post.
  *
  * Fórmula:
  *   porcentaje = dias_cumplidos / dias_evaluables × 100
@@ -24,8 +25,8 @@ class Inspeccion5sCumplimientoService
     /**
      * Calcula el cumplimiento 5S para un conjunto de colaboradores en un período.
      *
-     * @param  array<int, array{id: int, cedula: string|null}>  $colaboradores
-     *         Lista mínima de colaboradores: id y cedula.
+     * @param  array<int, array{id: int, cedula: string|null, cargo?: string|null}>  $colaboradores
+     *         Colaboradores que se puntuarán: id, cédula y cargo opcional.
      * @param  int     $mes   1–12
      * @param  int     $anio  Año calendario
      * @param  string  $centro 'UC' o 'UD'
@@ -57,6 +58,8 @@ class Inspeccion5sCumplimientoService
             ->whereMonth('m.fecha', $mes)
             ->whereYear('m.fecha', $anio)
             ->whereDate('m.fecha', '<=', now()->toDateString())
+            ->whereNotNull('mi.doc_tras')
+            ->whereRaw("TRIM(mi.doc_tras) <> ''")
             ->select([
                 'mi.id as item_id',
                 'm.id as modulacion_id',
@@ -65,50 +68,69 @@ class Inspeccion5sCumplimientoService
                 'mi.colaborador_id',
                 'mi.cedula',
                 'mi.tripulacion',
+                'mi.cargo',
             ])
             ->get();
 
-        // ── 2. Inspecciones realizadas en el período ──────────────────────────
-        // Cada inspección individual está atribuida a su colaborador diligenciador.
-        $placasYFechas = $items->map(fn ($i) => [
-            'placa'  => strtoupper(trim($i->placa ?? '')),
-            'fecha'  => $i->fecha,
-            'centro' => $centro,
-        ])->unique(fn ($r) => $r['placa'].'|'.$r['fecha'])->values();
-
-        // Buscar inspecciones existentes para las combinaciones placa+fecha+centro
-        $inspeccionesRealizadas = collect();
-        if ($placasYFechas->isNotEmpty()) {
-            // Construimos una consulta OR para cada par (placa, fecha)
-            $inspeccionesRealizadas = DB::table('vehiculo_inspecciones_5s as inspecciones')
-                ->join('vehiculos', 'vehiculos.id', '=', 'inspecciones.vehiculo_id')
+        // ── 2. Responsabilidad y evidencia por evaluación individual ─────────
+        $asignacionesPorItem = collect();
+        $itemIds = $items->pluck('item_id')->all();
+        if ($itemIds !== []) {
+            $asignacionesPorItem = DB::table('vehiculo_inspeccion_5s_asignaciones as asignaciones')
+                ->join('vehiculo_inspecciones_5s as inspecciones', 'inspecciones.id', '=', 'asignaciones.inspeccion_id')
+                ->leftJoin('vehiculo_inspeccion_5s_evaluaciones as evaluaciones', 'evaluaciones.asignacion_id', '=', 'asignaciones.id')
+                ->leftJoin('vehiculo_inspeccion_5s_evidencias as evidencias', 'evidencias.evaluacion_id', '=', 'evaluaciones.id')
+                ->whereIn('inspecciones.modulacion_item_id', $itemIds)
                 ->where('inspecciones.centro', $centro)
                 ->whereMonth('inspecciones.fecha', $mes)
                 ->whereYear('inspecciones.fecha', $anio)
-                ->get(['vehiculos.placa', 'inspecciones.fecha', 'inspecciones.colaborador_id'])
-                ->mapWithKeys(fn ($r) => [
-                    strtoupper(trim($r->placa)).'|'.$r->fecha.'|'.$r->colaborador_id => true,
-                ]);
+                ->select([
+                    'inspecciones.modulacion_item_id',
+                    'asignaciones.colaborador_id',
+                    'asignaciones.tipo',
+                    'asignaciones.asignado_en',
+                    'asignaciones.reemplazado_en',
+                    'evaluaciones.estado',
+                ])
+                ->selectRaw('COUNT(evidencias.id) as evidencias_count')
+                ->groupBy(
+                    'inspecciones.modulacion_item_id',
+                    'asignaciones.id',
+                    'asignaciones.colaborador_id',
+                    'asignaciones.tipo',
+                    'asignaciones.asignado_en',
+                    'asignaciones.reemplazado_en',
+                    'evaluaciones.estado'
+                )
+                ->orderBy('asignaciones.asignado_en')
+                ->orderBy('asignaciones.id')
+                ->get()
+                ->groupBy('modulacion_item_id');
         }
 
-        $tripulantesPorItem = DB::table('vehiculo_inspeccion_5s_tripulantes as tripulantes')
-            ->join(
-                'vehiculo_inspecciones_5s as inspecciones',
-                'inspecciones.id',
-                '=',
-                'tripulantes.inspeccion_id'
-            )
-            ->where('inspecciones.centro', $centro)
-            ->whereMonth('inspecciones.fecha', $mes)
-            ->whereYear('inspecciones.fecha', $anio)
-            ->get(['inspecciones.modulacion_item_id', 'tripulantes.colaborador_id'])
-            ->groupBy('modulacion_item_id')
-            ->map(fn ($tripulantes) => $tripulantes
-                ->pluck('colaborador_id')
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->values()
-                ->all());
+        $inspeccionesSinAsignaciones = collect();
+        if ($itemIds !== []) {
+            $inspeccionesSinAsignaciones = DB::table('vehiculo_inspecciones_5s')
+                ->whereIn('modulacion_item_id', $itemIds)
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('vehiculo_inspeccion_5s_asignaciones')
+                        ->whereColumn(
+                            'vehiculo_inspeccion_5s_asignaciones.inspeccion_id',
+                            'vehiculo_inspecciones_5s.id'
+                        );
+                })
+                ->whereExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('vehiculo_inspeccion_5s_evidencias')
+                        ->whereColumn(
+                            'vehiculo_inspeccion_5s_evidencias.inspeccion_id',
+                            'vehiculo_inspecciones_5s.id'
+                        );
+                })
+                ->get(['modulacion_item_id', 'colaborador_id'])
+                ->keyBy('modulacion_item_id');
+        }
 
         // ── 3. Mapas de búsqueda de colaboradores ─────────────────────────────
         // Indexamos por id y por cédula normalizada para coincidencia rápida.
@@ -117,46 +139,82 @@ class Inspeccion5sCumplimientoService
             ->filter(fn ($c) => ! empty($c['cedula']))
             ->keyBy(fn ($c) => $this->normalizarCedula($c['cedula']));
 
-        // ── 4. Construir mapa: colaborador_id → días de planeación ────────────
-        // Para cada item de modulación determinamos qué colaboradores estaban
-        // asignados (responsable principal + todos en la tripulación JSON).
-        // Guardamos: fecha → true (programado), con estado de inspección.
-
-        // Estructura: [colaborador_id => [fecha => bool (inspeccion_realizada)]]
+        // ── 4. Contar los días de cada asignación y conservar cumplimientos previos ──
         $diasPorColaborador = [];
 
         foreach ($items as $item) {
-            $placa  = strtoupper(trim($item->placa ?? ''));
             $fecha  = $item->fecha;
-            // Recopilar IDs y cédulas del item
-            $asignados = $this->extraerAsignados($item);
-            foreach ($tripulantesPorItem->get((int) $item->item_id, []) as $tripulanteId) {
-                $asignados[] = [
-                    'colaborador_id' => $tripulanteId,
-                    'cedula' => null,
-                ];
+            $responsable = $this->resolverColaboradorId(
+                ! empty($item->colaborador_id) ? (int) $item->colaborador_id : null,
+                ! empty($item->cedula) ? trim($item->cedula) : null,
+                $colaboradoresPorId,
+                $colaboradoresPorCedula
+            );
+            if ($responsable === null) {
+                continue;
             }
 
-            foreach ($asignados as $asignado) {
-                $colaboradorId = $this->resolverColaboradorId(
-                    $asignado['colaborador_id'],
-                    $asignado['cedula'],
-                    $colaboradoresPorId,
-                    $colaboradoresPorCedula
-                );
+            $asignaciones = $asignacionesPorItem->get((int) $item->item_id, collect());
 
-                if ($colaboradorId === null) {
+            if ($asignaciones->isNotEmpty()) {
+                foreach ($asignaciones as $asignacion) {
+                    if ($asignacion->estado === 'no_aplica') {
+                        continue;
+                    }
+
+                    $cumplio = $asignacion->estado === 'realizada'
+                        && (int) $asignacion->evidencias_count > 0;
+                    if (! $cumplio && $asignacion->reemplazado_en !== null) {
+                        continue;
+                    }
+
+                    $responsableId = (int) $asignacion->colaborador_id;
+                    if (! $colaboradoresPorId->has($responsableId)) {
+                        continue;
+                    }
+
+                    $colaboradorResponsable = $colaboradoresPorId->get($responsableId);
+                    $cargoPlanificado = trim((string) ($item->cargo ?? ''));
+                    $esConductor = $asignacion->tipo === 'rescate'
+                        || PlanPremiacionSupport::isConductor(
+                            $cargoPlanificado !== '' ? $cargoPlanificado : ($colaboradorResponsable['cargo'] ?? '')
+                        );
+                    if (! $esConductor) {
+                        continue;
+                    }
+
+                    if (! isset($diasPorColaborador[$responsableId][$fecha]) || $cumplio) {
+                        $diasPorColaborador[$responsableId][$fecha] = $cumplio;
+                    }
+                }
+
+                continue;
+            }
+
+            $cargoPlanificado = trim((string) ($item->cargo ?? ''));
+            $cargoResponsable = $cargoPlanificado !== ''
+                ? $cargoPlanificado
+                : ($colaboradoresPorId->get($responsable)['cargo'] ?? '');
+            if (! PlanPremiacionSupport::isConductor($cargoResponsable)) {
+                continue;
+            }
+
+            if ($inspeccionesSinAsignaciones->has($item->item_id)) {
+                $responsable = (int) $inspeccionesSinAsignaciones->get($item->item_id)->colaborador_id;
+                if (! $colaboradoresPorId->has($responsable)) {
                     continue;
                 }
+                $cumplio = true;
+            } else {
+                $cumplio = false;
+            }
 
-                $claveInsp = $placa.'|'.$fecha.'|'.$colaboradorId;
-                $inspeccionOk = isset($inspeccionesRealizadas[$claveInsp]);
+            if ($responsable === null || ! $colaboradoresPorId->has($responsable)) {
+                continue;
+            }
 
-                // Si el colaborador ya tiene registrado este día con inspeccion=true,
-                // no lo sobreescribimos con false (un día = resultado más favorable).
-                if (! isset($diasPorColaborador[$colaboradorId][$fecha]) || $inspeccionOk) {
-                    $diasPorColaborador[$colaboradorId][$fecha] = $inspeccionOk;
-                }
+            if (! isset($diasPorColaborador[$responsable][$fecha]) || $cumplio) {
+                $diasPorColaborador[$responsable][$fecha] = $cumplio;
             }
         }
 
@@ -196,41 +254,6 @@ class Inspeccion5sCumplimientoService
     }
 
     // ── Helpers privados ──────────────────────────────────────────────────────
-
-    /**
-     * Extrae la lista de asignados de un item de modulación:
-     * el responsable principal más los miembros de la tripulación JSON.
-     *
-     * @return array<int, array{colaborador_id: int|null, cedula: string|null}>
-     */
-    private function extraerAsignados(object $item): array
-    {
-        $asignados = [];
-
-        // Responsable principal
-        if (! empty($item->colaborador_id) || ! empty($item->cedula)) {
-            $asignados[] = [
-                'colaborador_id' => ! empty($item->colaborador_id) ? (int) $item->colaborador_id : null,
-                'cedula'         => ! empty($item->cedula) ? trim($item->cedula) : null,
-            ];
-        }
-
-        // Tripulación JSON
-        $tripulacion = json_decode((string) ($item->tripulacion ?? ''), true);
-        if (is_array($tripulacion)) {
-            foreach ($tripulacion as $miembro) {
-                if (! is_array($miembro)) {
-                    continue;
-                }
-                $asignados[] = [
-                    'colaborador_id' => ! empty($miembro['colaborador_id']) ? (int) $miembro['colaborador_id'] : null,
-                    'cedula'         => ! empty($miembro['cedula']) ? trim($miembro['cedula']) : null,
-                ];
-            }
-        }
-
-        return $asignados;
-    }
 
     /**
      * Resuelve el colaborador_id a partir del id directo o de la cédula,

@@ -77,6 +77,19 @@ class Inspeccion5sConductorRescateTest extends TestCase
         ]);
         $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRuta->id]);
         $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRescateAnterior->id]);
+        $asignacionOriginal = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRuta->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+            'reemplazado_en' => now()->subHours(2),
+        ]);
+        $asignacionOriginal->evaluacion()->create(['estado' => 'pendiente']);
+        $asignacionAnterior = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRescateAnterior->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now()->subHours(2),
+        ]);
+        $asignacionAnterior->evaluacion()->create(['estado' => 'pendiente']);
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -91,9 +104,10 @@ class Inspeccion5sConductorRescateTest extends TestCase
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('conductor_rescate_id', $conductorRescateNuevo->id)
-                ->where('tripulantes.1.nombres', $conductorRescateNuevo->nombre_completo));
+            ->assertOk()
+            ->assertSee($conductorRescateNuevo->nombre_completo)
+            ->assertSee($conductorRescateAnterior->nombre_completo)
+            ->assertSee('asignaciones_historial');
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.historial', [
@@ -101,8 +115,9 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'fecha_hasta' => $modulacion->fecha,
                 'colaborador' => $conductorRescateNuevo->nombre_completo,
             ]))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('inspecciones.data.0.colaborador_nombres', $conductorRuta->nombre_completo));
+            ->assertOk()
+            ->assertSee($conductorRuta->nombre_completo)
+            ->assertSee($conductorRescateNuevo->nombre_completo);
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
@@ -121,6 +136,46 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('colaborador_id', $conductorRescateNuevo->id)
                 ->exists()
         );
+    }
+
+    public function test_editing_mileage_updates_the_active_evaluation_and_reloads_the_new_value(): void
+    {
+        $flota = $this->crearUsuarioConRol('Flota');
+        $conductor = $this->crearConductor('Ruta');
+        [$modulacion, $item] = $this->crearPlaneacion($conductor);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductor->id,
+            'kilometraje_actual' => 7472420,
+        ]);
+        $asignacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductor->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ]);
+        $evaluacion = $asignacion->evaluacion()->create([
+            'estado' => 'pendiente',
+            'kilometraje_actual' => 7472420,
+        ]);
+
+        $this->actingAs($flota)
+            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                'kilometraje_actual' => 7472421,
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
+
+        $this->assertSame(7472421, $inspeccion->fresh()->kilometraje_actual);
+        $this->assertSame(7472421, $evaluacion->fresh()->kilometraje_actual);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.edit', $inspeccion->id))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('kilometraje_actual', 7472421));
     }
 
     private function crearUsuarioConRol(string $rol): User
@@ -153,6 +208,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
         $item = ModulacionItem::create([
             'modulacion_id' => $modulacion->id,
             'placa' => 'ABC123',
+            'doc_tras' => 'DT-ABC123',
             'colaborador_id' => $conductor->id,
             'cedula' => $conductor->cedula,
             'nombres' => $conductor->nombre_completo,

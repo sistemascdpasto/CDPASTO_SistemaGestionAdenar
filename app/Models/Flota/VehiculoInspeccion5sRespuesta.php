@@ -12,6 +12,7 @@ class VehiculoInspeccion5sRespuesta extends Model
 
     protected $fillable = [
         'inspeccion_id',
+        'evaluacion_id',
         'criterio_id',
         'criterio',
         'responsable_id',
@@ -35,6 +36,11 @@ class VehiculoInspeccion5sRespuesta extends Model
     public function criterio(): BelongsTo
     {
         return $this->belongsTo(VehiculoInspeccion5sCriterio::class, 'criterio_id');
+    }
+
+    public function evaluacion(): BelongsTo
+    {
+        return $this->belongsTo(VehiculoInspeccion5sEvaluacion::class, 'evaluacion_id');
     }
 
     public function setCriterioAttribute(?string $criterio): void

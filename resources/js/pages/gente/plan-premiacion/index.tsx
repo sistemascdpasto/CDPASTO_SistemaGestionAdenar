@@ -90,18 +90,28 @@ interface ColaboradorItem {
     porcentaje_checklist_pre: number | null;
     porcentaje_checklist_pre_label: string;
     promedio_checklist_pre: number | null;
+    dias_checklist_pre_evaluables: number | null;
+    dias_checklist_pre_cumplidos: number | null;
+    puntos_checklist_pre: number | null;
     porcentaje_checklist_post: number | null;
     porcentaje_checklist_post_label: string;
     promedio_checklist_post: number | null;
+    dias_checklist_post_evaluables: number | null;
+    dias_checklist_post_cumplidos: number | null;
+    puntos_checklist_post: number | null;
+    porcentaje_novedades: number | null;
+    peso_novedades: number | null;
     porcentaje_inspeccion_5s: number | null;
     porcentaje_inspeccion_5s_label: string;
     dias_5s_evaluables: number;
     dias_5s_cumplidos: number;
     dias_5s_incumplidos: number;
     dias_5s_excluidos: number;
+    puntos_inspeccion_5s: number | null;
+    puntos_novedades: number | null;
     resultado_reparto: number;
     resultado_reparto_label: string;
-    resultado_flota: number;
+    resultado_flota: number | null;
     resultado_flota_label: string;
     calificacion_total: number;
     calificacion_total_label: string;
@@ -109,6 +119,55 @@ interface ColaboradorItem {
     faltantes: number;
     cumple: boolean;
     estado: 'meta_alcanzada' | 'en_progreso' | 'sin_participacion';
+}
+
+function ChecklistScoreCell({
+    porcentaje,
+    label,
+    diasEvaluables,
+    diasCumplidos,
+    puntos,
+    pesoMaximo,
+}: {
+    porcentaje: number | null;
+    label: string;
+    diasEvaluables: number | null;
+    diasCumplidos: number | null;
+    puntos: number | null;
+    pesoMaximo: number;
+}) {
+    const tieneDias = (diasEvaluables ?? 0) > 0;
+    const tienePuntos = puntos !== null;
+    const puntosLabel = (puntos ?? 0).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+    const colorClass = porcentaje === null
+        ? 'text-muted-foreground'
+        : porcentaje >= 100
+          ? 'text-emerald-600 dark:text-emerald-400'
+          : porcentaje >= 70
+            ? 'text-amber-600 dark:text-amber-400'
+            : 'text-red-600 dark:text-red-400';
+
+    return (
+        <TableCell className="px-2 py-1 text-right text-xs">
+            <span
+                title={
+                    tieneDias
+                        ? `${diasCumplidos}/${diasEvaluables} días evaluables · ${puntosLabel}/${pesoMaximo.toLocaleString('es-CO')} puntos`
+                        : tienePuntos
+                          ? `Sin días evaluables · 0/${pesoMaximo.toLocaleString('es-CO')} puntos`
+                          : 'No aplica para este cargo'
+                }
+                className={`cursor-help tabular-nums ${colorClass}`}
+            >
+                {label}
+                {tienePuntos ? (
+                    <span className="ml-1 text-[10px] text-muted-foreground">
+                        ({tieneDias ? `${diasCumplidos}/${diasEvaluables} · ` : ''}{puntosLabel}/{pesoMaximo.toLocaleString('es-CO')} pts)
+                    </span>
+                ) : null}
+            </span>
+        </TableCell>
+    );
 }
 
 interface Resumen {
@@ -137,8 +196,8 @@ interface Props {
     peores2?: ColaboradorItem[];
     cargos?: string[];
     filters: Filters;
+    peso_componente_flota: number;
     puede_editar?: boolean;
-    umbral_checklist?: number;
 }
 
 function CentroSelector({
@@ -175,7 +234,7 @@ const parseCargosFilter = (filterStr?: string): string[] => {
 };
 
 
-export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores2: _peores2 = [], cargos = [], filters, puede_editar = false }: Props) {
+export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores2: _peores2 = [], cargos = [], filters, peso_componente_flota, puede_editar = false }: Props) {
     const [mes, setMes] = useState<number>(filters.mes || new Date().getMonth() + 1);
     const [anio, setAnio] = useState<number>(filters.anio || new Date().getFullYear());
     const [search, setSearch] = useState<string>(filters.search || '');
@@ -199,7 +258,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     type ColKey = 'aci' | 'owd' | 'calificaciones' | 'pausas_activas' | 'epp' | 'res_seguridad'
                 | 'dpo' | 'ausentismo' | 'llegadas_tarde' | 'marcaciones' | 'res_gente'
                 | 'rechazos' | 'sac' | 'adherencia_tiempo' | 'rmd' | 'res_reparto'
-                | 'cl_pre' | 'cl_post' | 'inspeccion_5s' | 'res_flota'
+                | 'cl_pre' | 'cl_post' | 'inspeccion_5s' | 'novedades' | 'res_flota'
                 | 'total';
 
     const columnasSeguridad: { key: ColKey; label: string; pilar: string }[] = centro === 'UD'
@@ -236,24 +295,25 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         { key: 'adherencia_tiempo', label: '% Adherencia Tiempo (8%)',   pilar: 'REPARTO' },
         { key: 'rmd',               label: 'RMD (8%)',                   pilar: 'REPARTO' },
         { key: 'res_reparto',       label: 'Resultado Reparto',          pilar: 'REPARTO' },
-        { key: 'cl_pre',            label: 'CL Pre (7.5%)',              pilar: 'FLOTA' },
-        { key: 'cl_post',           label: 'CL Post (7.5%)',             pilar: 'FLOTA' },
-        { key: 'inspeccion_5s',     label: 'Inspección 5S (7.5%)',       pilar: 'FLOTA' },
-        { key: 'res_flota',         label: 'Resultado Flota',            pilar: 'FLOTA' },
+        { key: 'cl_pre',            label: `CL Pre (${peso_componente_flota} pts)`,           pilar: 'FLOTA' },
+        { key: 'cl_post',           label: `CL Post (${peso_componente_flota} pts)`,          pilar: 'FLOTA' },
+        { key: 'inspeccion_5s',     label: `Inspección 5S (${peso_componente_flota} pts)`,    pilar: 'FLOTA' },
+        { key: 'novedades',         label: `Novedades (${peso_componente_flota} pts conductor / 15 pts manual no conductor)`, pilar: 'FLOTA' },
+        { key: 'res_flota',         label: 'Resultado Flota (máx. 15 pts)', pilar: 'FLOTA' },
         { key: 'total',             label: 'TOTAL',                      pilar: 'TOTAL' },
     ];
 
-    const columnStorageKey = (centroDestino: 'UC' | 'UD') => `plan-premiacion:cols-visibles:${centroDestino}:v4`;
+    const columnStorageKey = (centroDestino: 'UC' | 'UD') => `plan-premiacion:cols-visibles:${centroDestino}:v6`;
     const STORAGE_KEY = centro ? columnStorageKey(centro) : null;
     const allKeys = COLUMNAS_DEF.map(c => c.key);
 
     const readVisibleColumns = (centroDestino: 'UC' | 'UD'): Set<ColKey> => {
         const validKeys: ColKey[] = centroDestino === 'UD'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'res_flota', 'total']
-            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'novedades', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'rechazos', 'sac', 'adherencia_tiempo', 'rmd', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'novedades', 'res_flota', 'total'];
         const defaultKeys: ColKey[] = centroDestino === 'UD'
-            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'cl_pre', 'inspeccion_5s', 'res_flota', 'total']
-            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'res_reparto', 'cl_pre', 'inspeccion_5s', 'res_flota', 'total'];
+            ? ['pausas_activas', 'epp', 'res_seguridad', 'ausentismo', 'llegadas_tarde', 'res_gente', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'novedades', 'res_flota', 'total']
+            : ['aci', 'owd', 'calificaciones', 'res_seguridad', 'dpo', 'ausentismo', 'marcaciones', 'res_gente', 'res_reparto', 'cl_pre', 'cl_post', 'inspeccion_5s', 'novedades', 'res_flota', 'total'];
 
         try {
             const stored = localStorage.getItem(columnStorageKey(centroDestino));
@@ -301,7 +361,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         ? [cv('ausentismo'), cv('llegadas_tarde'), cv('res_gente')].filter(Boolean).length
         : [cv('dpo'), cv('ausentismo'), cv('marcaciones'), cv('res_gente')].filter(Boolean).length;
     const colSpanReparto   = [cv('rechazos'), cv('sac'), cv('adherencia_tiempo'), cv('rmd'), cv('res_reparto')].filter(Boolean).length;
-    const colSpanFlota     = [cv('cl_pre'), cv('cl_post'), cv('inspeccion_5s'), cv('res_flota')].filter(Boolean).length;
+    const colSpanFlota     = [cv('cl_pre'), cv('cl_post'), cv('inspeccion_5s'), cv('novedades'), cv('res_flota')].filter(Boolean).length;
 
     const totalPages = Math.max(1, Math.ceil(colaboradores.length / pageSize));
     const safePage = Math.min(currentPage, totalPages);
@@ -379,18 +439,12 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         handleFilter(mes, anio, '', estado, [], newCentro);
     };
 
-    const handleToggleChecklist = (colaboradorId: number, tipo: 'pre' | 'post', e: React.MouseEvent) => {
+    const handleToggleNovedades = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
         if (!puede_editar) return;
         router.post(
-            '/modules/gente/plan-premiacion/toggle-checklist',
-            {
-                colaborador_id: colaboradorId,
-                mes,
-                anio,
-                tipo,
-                centro,
-            },
+            '/modules/gente/plan-premiacion/toggle-novedades',
+            { colaborador_id: colaboradorId, mes, anio, centro },
             { preserveScroll: true }
         );
     };
@@ -626,8 +680,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         <CheckCircle2 className="h-3 w-3" /> Flota — 15 pts (solo conductores)
                                     </td>
                                 </tr>
-                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Checklist Pre</td><td className="px-3 py-1.5 text-center text-foreground">7.5%</td><td className="px-4 py-1.5 text-foreground">Default Aprobado (100%)</td></tr>
-                                <tr className="hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Checklist Post</td><td className="px-3 py-1.5 text-center text-foreground">7.5%</td><td className="px-4 py-1.5 text-foreground">Default Aprobado (100%)</td></tr>
+                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Checklist Pre</td><td className="px-3 py-1.5 text-center text-foreground">{peso_componente_flota} pts</td><td className="px-4 py-1.5 text-foreground">Cada día asignado: realizado = 100; omitido o sin registro = 0. Días sin asignación no cuentan; promedio mensual × {peso_componente_flota}.</td></tr>
+                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Checklist Post</td><td className="px-3 py-1.5 text-center text-foreground">{peso_componente_flota} pts</td><td className="px-4 py-1.5 text-foreground">Mismo cálculo diario que Pre; se suma junto con Pre, Novedades y 5S.</td></tr>
+                                <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Novedades (Pérdidas o daños)</td><td className="px-3 py-1.5 text-center text-foreground">{peso_componente_flota} pts / 15 pts</td><td className="px-4 py-1.5 text-foreground">Manual: conductores aportan hasta {peso_componente_flota} puntos; si se asigna a un no conductor, aporta los 15 puntos de Flota. Sin asignación manual para no conductor = N/A y se excluye.</td></tr>
+                                <tr className="hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-blue-700 dark:text-blue-400">Inspección 5S</td><td className="px-3 py-1.5 text-center text-foreground">{peso_componente_flota} pts</td><td className="px-4 py-1.5 text-foreground">Porcentaje 5S × {peso_componente_flota}; sin días evaluables = 0 puntos, sin redistribución.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -921,10 +977,11 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                         {cv('rmd')                && <TableHead className="w-16 px-2 text-right bg-rose-50/40 dark:bg-rose-950/20 whitespace-nowrap">RMD <span className="text-rose-600 font-bold">(8%)</span></TableHead>}
                                         {cv('res_reparto')        && <TableHead className="w-20 px-2 text-right font-bold text-rose-700 dark:text-rose-400 bg-rose-100/50 dark:bg-rose-900/30 whitespace-nowrap">Resultado</TableHead>}
 
-                                        {cv('cl_pre')    && <TableHead className="w-20 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Pre <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
-                                        {cv('cl_post')   && <TableHead className="w-20 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Post <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
-                                        {cv('inspeccion_5s') && <TableHead className="w-24 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">Insp. 5S <span className="text-blue-600 font-bold">(7.5%)</span></TableHead>}
-                                        {cv('res_flota') && <TableHead className="w-20 px-2 text-right font-bold text-blue-700 dark:text-blue-400 bg-blue-100/50 dark:bg-blue-900/30 whitespace-nowrap">Resultado</TableHead>}
+                                        {cv('cl_pre')    && <TableHead className="w-28 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Pre <span className="text-blue-600 font-bold">({peso_componente_flota} pts)</span></TableHead>}
+                                        {cv('cl_post')   && <TableHead className="w-28 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">CL Post <span className="text-blue-600 font-bold">({peso_componente_flota} pts)</span></TableHead>}
+                                        {cv('inspeccion_5s') && <TableHead className="w-28 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-nowrap">Insp. 5S <span className="text-blue-600 font-bold">({peso_componente_flota} pts)</span></TableHead>}
+                                        {cv('novedades') && <TableHead className="w-48 px-2 text-right bg-blue-50/40 dark:bg-blue-950/20 whitespace-normal">Novedades (Pérdidas o daños) <span className="text-blue-600 font-bold">({peso_componente_flota} pts conductor / 15 pts manual)</span></TableHead>}
+                                        {cv('res_flota') && <TableHead className="w-28 px-2 text-right font-bold text-blue-700 dark:text-blue-400 bg-blue-100/50 dark:bg-blue-900/30 whitespace-nowrap">Resultado <span className="text-blue-600">(15 pts)</span></TableHead>}
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -1107,63 +1164,68 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 )}
                                                 {/* Checklist Pre */}
                                                 {cv('cl_pre') && (
-                                                <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
-                                                    {colab.porcentaje_checklist_pre !== null && colab.porcentaje_checklist_pre !== undefined ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled={!puede_editar}
-                                                            onClick={(e) => handleToggleChecklist(colab.id, 'pre', e)}
-                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_checklist_pre >= 100 ? 'No Aprobado' : 'Aprobado'}` : undefined}
-                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer hover:underline underline-offset-2' : 'cursor-default'}`}
-                                                        >
-                                                            {colab.porcentaje_checklist_pre_label}
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-foreground">N/A</span>
-                                                    )}
-                                                </TableCell>
+                                                    <ChecklistScoreCell
+                                                        porcentaje={colab.porcentaje_checklist_pre}
+                                                        label={colab.porcentaje_checklist_pre_label}
+                                                        diasEvaluables={colab.dias_checklist_pre_evaluables}
+                                                        diasCumplidos={colab.dias_checklist_pre_cumplidos}
+                                                        puntos={colab.puntos_checklist_pre}
+                                                        pesoMaximo={peso_componente_flota}
+                                                    />
                                                 )}
 
                                                 {/* Checklist Post */}
                                                 {cv('cl_post') && (
-                                                <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
-                                                    {colab.porcentaje_checklist_post !== null && colab.porcentaje_checklist_post !== undefined ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled={!puede_editar}
-                                                            onClick={(e) => handleToggleChecklist(colab.id, 'post', e)}
-                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_checklist_post >= 100 ? 'No Aprobado' : 'Aprobado'}` : undefined}
-                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer hover:underline underline-offset-2' : 'cursor-default'}`}
-                                                        >
-                                                            {colab.porcentaje_checklist_post_label}
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-foreground">N/A</span>
-                                                    )}
-                                                </TableCell>
+                                                    <ChecklistScoreCell
+                                                        porcentaje={colab.porcentaje_checklist_post}
+                                                        label={colab.porcentaje_checklist_post_label}
+                                                        diasEvaluables={colab.dias_checklist_post_evaluables}
+                                                        diasCumplidos={colab.dias_checklist_post_cumplidos}
+                                                        puntos={colab.puntos_checklist_post}
+                                                        pesoMaximo={peso_componente_flota}
+                                                    />
                                                 )}
 
                                                 {/* Inspección 5S */}
                                                 {cv('inspeccion_5s') && (
-                                                <TableCell className="px-2 py-1 text-right text-xs">
-                                                    {colab.porcentaje_inspeccion_5s !== null && colab.porcentaje_inspeccion_5s !== undefined ? (
-                                                        <span
-                                                            title={`Días evaluables: ${colab.dias_5s_evaluables} · Cumplidos: ${colab.dias_5s_cumplidos} · Incumplidos: ${colab.dias_5s_incumplidos} · Sin programación: ${colab.dias_5s_excluidos}`}
-                                                            className={`cursor-help tabular-nums ${
-                                                                colab.porcentaje_inspeccion_5s >= 100
-                                                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                                                    : colab.porcentaje_inspeccion_5s >= 70
-                                                                      ? 'text-amber-600 dark:text-amber-400'
-                                                                      : 'text-red-600 dark:text-red-400'
-                                                            }`}
+                                                    <ChecklistScoreCell
+                                                        porcentaje={colab.porcentaje_inspeccion_5s}
+                                                        label={colab.porcentaje_inspeccion_5s_label}
+                                                        diasEvaluables={colab.dias_5s_evaluables}
+                                                        diasCumplidos={colab.dias_5s_cumplidos}
+                                                        puntos={colab.puntos_inspeccion_5s}
+                                                        pesoMaximo={peso_componente_flota}
+                                                    />
+                                                )}
+
+                                                {cv('novedades') && (
+                                                <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
+                                                    {colab.porcentaje_novedades !== null && colab.porcentaje_novedades !== undefined ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={!puede_editar}
+                                                            onClick={(e) => handleToggleNovedades(colab.id, e)}
+                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_novedades >= 100 ? '0%' : '100%'}` : undefined}
+                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer hover:underline underline-offset-2' : 'cursor-default'}`}
                                                         >
-                                                            {colab.porcentaje_inspeccion_5s_label}
+                                                            {colab.porcentaje_novedades}%
                                                             <span className="ml-1 text-[10px] text-muted-foreground">
-                                                                ({colab.dias_5s_cumplidos}/{colab.dias_5s_evaluables})
+                                                                ({(colab.puntos_novedades ?? 0).toLocaleString('es-CO', { maximumFractionDigits: 2 })}/{(colab.peso_novedades ?? peso_componente_flota).toLocaleString('es-CO')} pts)
                                                             </span>
-                                                        </span>
+                                                        </button>
                                                     ) : (
-                                                        <span className="text-muted-foreground">N/A</span>
+                                                        puede_editar ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => handleToggleNovedades(colab.id, e)}
+                                                                title="Asignar manualmente Novedades: 100%"
+                                                                className="text-muted-foreground cursor-pointer hover:text-foreground hover:underline underline-offset-2"
+                                                            >
+                                                                Asignar 100%
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-foreground">N/A</span>
+                                                        )
                                                     )}
                                                 </TableCell>
                                                 )}
@@ -1171,11 +1233,13 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 {/* Resultado Flota */}
                                                 {cv('res_flota') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs bg-blue-50/30 dark:bg-blue-950/10">
-                                                    <span className={`font-black ${
-                                                        colab.resultado_flota >= 10.5 ? 'text-emerald-600 dark:text-emerald-400'
-                                                        : colab.resultado_flota >= 6   ? 'text-amber-600 dark:text-amber-400'
-                                                        : 'text-red-600 dark:text-red-400'
-                                                    }`}>{colab.resultado_flota_label}</span>
+                                                    {colab.resultado_flota !== null ? (
+                                                        <span className={`font-black ${
+                                                            colab.resultado_flota >= 10.5 ? 'text-emerald-600 dark:text-emerald-400'
+                                                            : colab.resultado_flota >= 6   ? 'text-amber-600 dark:text-amber-400'
+                                                            : 'text-red-600 dark:text-red-400'
+                                                        }`}>{colab.resultado_flota_label}</span>
+                                                    ) : <span className="text-muted-foreground">N/A</span>}
                                                 </TableCell>
                                                 )}
 

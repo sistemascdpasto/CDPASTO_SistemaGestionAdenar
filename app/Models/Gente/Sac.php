@@ -2,10 +2,8 @@
 
 namespace App\Models\Gente;
 
-use App\Models\Seguridad\Colaborador;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Sac extends Model
 {
@@ -28,8 +26,9 @@ class Sac extends Model
         'motivo_queja',
         'placa',
         'responsable',
-        'colaborador_id',
         'documento_transporte',
+        'modulacion_id',
+        'modulacion_item_id',
         'plan_accion',
         'tiempo_cierre_caso',
         'porcentaje_si_no',
@@ -44,10 +43,5 @@ class Sac extends Model
             'fecha'          => 'date:Y-m-d',
             'fecha_resuelto' => 'date:Y-m-d',
         ];
-    }
-
-    public function colaborador(): BelongsTo
-    {
-        return $this->belongsTo(Colaborador::class, 'colaborador_id');
     }
 }

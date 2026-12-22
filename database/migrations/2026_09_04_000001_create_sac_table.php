@@ -27,11 +27,12 @@ return new class extends Migration
             $table->string('motivo_queja')->nullable();
             $table->string('placa')->nullable();
             $table->string('responsable')->nullable();
-            $table->foreignId('colaborador_id')
-                ->nullable()
-                ->constrained('colaboradores')
-                ->nullOnDelete();
             $table->string('documento_transporte')->nullable();
+            $table->foreignId('modulacion_id')->constrained('modulaciones')->restrictOnDelete();
+            $table->foreignId('modulacion_item_id')
+                ->nullable()
+                ->constrained('modulacion_items')
+                ->nullOnDelete();
             $table->text('plan_accion')->nullable();
             $table->string('tiempo_cierre_caso')->nullable();
             $table->string('porcentaje_si_no')->nullable();
@@ -45,7 +46,8 @@ return new class extends Migration
             $table->index('mes');
             $table->index('fecha');
             $table->index('responsable');
-            $table->index('colaborador_id');
+            $table->index('documento_transporte');
+            $table->index(['modulacion_id', 'documento_transporte']);
         });
     }
 

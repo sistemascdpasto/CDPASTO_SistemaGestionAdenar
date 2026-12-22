@@ -4,6 +4,8 @@ namespace Tests\Feature\Gente;
 
 use App\Models\Gente\ColaboradorCalificacion;
 use App\Models\Gente\CorreccionMarcacion;
+use App\Models\Flota\Vehiculo;
+use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\EventosTripulacion;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
@@ -399,21 +401,47 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Registrar registros en eventos_tripulacion con rechazos 3.5 y 4.5 -> Promedio 4.0%
+        // Same-day values are summed; the divisor is the two dates with data.
         \App\Models\Reparto\EventosTripulacion::create([
             'fecha' => '2026-09-05',
             'placa' => 'ABC123',
+            'centro' => 'UD',
             'documento' => '55443322',
             'nombre' => 'Mario Bros',
             'rechazos' => 3.5,
+        ]);
+        \App\Models\Reparto\EventosTripulacion::create([
+            'fecha' => '2026-09-05',
+            'placa' => 'ABC124',
+            'centro' => 'UD',
+            'documento' => '55443322',
+            'nombre' => 'Mario Bros',
+            'rechazos' => 1,
         ]);
 
         \App\Models\Reparto\EventosTripulacion::create([
             'fecha' => '2026-09-10',
             'placa' => 'ABC123',
+            'centro' => 'UD',
             'documento' => '55443322',
             'nombre' => 'Mario Bros',
             'rechazos' => 4.5,
+        ]);
+        \App\Models\Reparto\EventosTripulacion::create([
+            'fecha' => '2026-09-15',
+            'placa' => 'ABC123',
+            'centro' => 'UD',
+            'documento' => '55443322',
+            'nombre' => 'Mario Bros',
+            'rechazos' => null,
+        ]);
+        \App\Models\Reparto\EventosTripulacion::create([
+            'fecha' => '2026-09-05',
+            'placa' => 'UC-ABC123',
+            'centro' => 'UC',
+            'documento' => '55443322',
+            'nombre' => 'Mario Bros',
+            'rechazos' => 100,
         ]);
 
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
@@ -428,14 +456,15 @@ class PlanPremiacionTest extends TestCase
             ->where('colaboradores', function ($colabs) use ($colabConRechazos, $colabSinRechazos) {
                 $c = collect($colabs)->keyBy('id');
 
-                return (float) $c[$colabConRechazos->id]['porcentaje_rechazos'] === 4.0
-                    && $c[$colabConRechazos->id]['porcentaje_rechazos_label'] === '4%'
+                return (float) $c[$colabConRechazos->id]['porcentaje_rechazos'] === 4.5
+                    && $c[$colabConRechazos->id]['porcentaje_rechazos_label'] === '4.5%'
+                    && $c[$colabConRechazos->id]['dias_rechazos'] === 2
                     && $c[$colabSinRechazos->id]['porcentaje_rechazos'] === null
                     && $c[$colabSinRechazos->id]['porcentaje_rechazos_label'] === 'N/A';
             }));
     }
 
-    public function test_plan_premiacion_calcula_metricas_eventos_tripulacion_y_checklist_default_100(): void
+    public function test_plan_premiacion_calcula_checklists_importados_para_el_dia_asignado(): void
     {
         $user = $this->genteUser();
 
@@ -449,11 +478,26 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-09-12',
+            'centro' => 'UD',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'XYZ987',
+            'colaborador_id' => $colab->id,
+            'cedula' => $colab->cedula,
+            'nombres' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+        ]);
+
         \App\Models\Reparto\EventosTripulacion::create([
             'fecha' => '2026-09-12',
             'placa' => 'XYZ987',
+            'centro' => 'UD',
             'documento' => '66778899',
             'nombre' => 'Yoshi Dino',
+            'cargo' => 'CONDUCTOR',
             'adherencia_tiempo' => 92.5,
             'rmd' => '4.2',
             'adherencia_checklist_pre' => 88.0,
@@ -477,53 +521,495 @@ class PlanPremiacionTest extends TestCase
                     && (float) $c[$colab->id]['promedio_rmd'] === 4.2
                     && $c[$colab->id]['promedio_rmd_label'] === '4.2'
                     && (float) $c[$colab->id]['porcentaje_checklist_pre'] === 100.0
-                    && $c[$colab->id]['porcentaje_checklist_pre_label'] === 'Aprobado'
+                    && $c[$colab->id]['porcentaje_checklist_pre_label'] === '100%'
+                    && $c[$colab->id]['dias_checklist_pre_evaluables'] === 1
+                    && $c[$colab->id]['dias_checklist_pre_cumplidos'] === 1
+                    && (float) $c[$colab->id]['puntos_checklist_pre'] === 3.75
                     && (float) $c[$colab->id]['porcentaje_checklist_post'] === 100.0
-                    && $c[$colab->id]['porcentaje_checklist_post_label'] === 'Aprobado';
+                    && $c[$colab->id]['porcentaje_checklist_post_label'] === '100%'
+                    && (float) $c[$colab->id]['puntos_checklist_post'] === 3.75
+                    && (float) $c[$colab->id]['puntos_novedades'] === 3.75
+                    && (float) $c[$colab->id]['puntos_inspeccion_5s'] === 0.0
+                    && (float) $c[$colab->id]['resultado_flota'] === 11.25;
             }));
     }
 
-    public function test_plan_premiacion_toggle_manual_checklist(): void
+    public function test_plan_premiacion_calcula_el_promedio_mensual_por_dias_asignados_y_pesos(): void
     {
         $user = $this->genteUser();
-
         $colab = Colaborador::create([
-            'cedula' => '88888888',
-            'nombres' => 'Mario',
-            'apellidos' => 'Speedy',
-            'cargo' => 'Conductor',
+            'cedula' => '77665544',
+            'nombres' => 'Laura',
+            'apellidos' => 'Diaz',
+            'cargo' => 'CONDUCTOR',
             'area' => 'Operativa',
             'centro' => 'UD',
             'is_active' => true,
         ]);
 
-        $response = $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-checklist'), [
-            'colaborador_id' => $colab->id,
+        $preRealizados = [1, 2, 4, 6, 7, 8, 9];
+        $postRealizados = [1, 3, 4, 5, 7];
+
+        for ($dia = 1; $dia <= 10; $dia++) {
+            $fecha = Carbon::create(2026, 9, $dia)->toDateString();
+            $modulacion = Modulacion::create([
+                'fecha' => $fecha,
+                'centro' => 'UD',
+            ]);
+            ModulacionItem::create([
+                'modulacion_id' => $modulacion->id,
+                'placa' => "UD-{$dia}",
+                'colaborador_id' => $colab->id,
+                'cedula' => $colab->cedula,
+                'nombres' => $colab->nombre_completo,
+                'cargo' => 'CONDUCTOR',
+            ]);
+
+            if ($dia === 10) {
+                continue;
+            }
+
+            EventosTripulacion::create([
+                'fecha' => $fecha,
+                'placa' => "UD-{$dia}",
+                'centro' => 'UD',
+                'documento' => $colab->cedula,
+                'nombre' => $colab->nombre_completo,
+                'cargo' => 'CONDUCTOR',
+                'adherencia_checklist_pre' => in_array($dia, $preRealizados, true) ? 88 : 0,
+                'adherencia_checklist_post' => in_array($dia, $postRealizados, true) ? 96 : 0,
+            ]);
+        }
+
+        EventosTripulacion::create([
+            'fecha' => '2026-09-10',
+            'placa' => 'UD-OTRO-VEHICULO',
+            'centro' => 'UD',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+            'adherencia_checklist_pre' => 100,
+            'adherencia_checklist_post' => 100,
+        ]);
+        EventosTripulacion::create([
+            'fecha' => '2026-09-11',
+            'placa' => 'UD-NO-ASIGNADO',
+            'centro' => 'UD',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+            'adherencia_checklist_pre' => 100,
+            'adherencia_checklist_post' => 100,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
+            'meses_checklist' => 9,
             'anio' => 2026,
-            'tipo' => 'pre',
+            'centro' => 'UD',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('colaboradores', function ($colaboradores) use ($colab) {
+                $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                return (float) $fila['porcentaje_checklist_pre'] === 77.78
+                    && $fila['dias_checklist_pre_evaluables'] === 9
+                    && $fila['dias_checklist_pre_cumplidos'] === 7
+                    && (float) $fila['puntos_checklist_pre'] === 2.92
+                    && (float) $fila['porcentaje_checklist_post'] === 55.56
+                    && $fila['dias_checklist_post_evaluables'] === 9
+                    && $fila['dias_checklist_post_cumplidos'] === 5
+                    && (float) $fila['puntos_checklist_post'] === 2.08
+                    && (float) $fila['puntos_novedades'] === 3.75
+                    && (float) $fila['resultado_flota'] === 8.75;
+            }));
+    }
+
+    public function test_checklist_post_and_5s_each_keep_their_own_component_weight(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '77665545',
+            'nombres' => 'Pedro',
+            'apellidos' => 'Rojas',
+            'cargo' => 'CONDUCTOR',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-09-12',
             'centro' => 'UD',
         ]);
-
-        $response->assertRedirect();
-        $this->assertDatabaseHas('checklist_plan_premiacion', [
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UD-5S',
+            'doc_tras' => 'DT-123',
             'colaborador_id' => $colab->id,
-            'mes' => 9,
-            'anio' => 2026,
-            'cl_pre' => false,
-            'cl_post' => true,
+            'cedula' => $colab->cedula,
+            'nombres' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+        ]);
+        $vehiculo = Vehiculo::create(['placa' => 'UD-5S', 'is_active' => true]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => '2026-09-12',
+            'centro' => 'UD',
+            'colaborador_id' => $colab->id,
+        ]);
+        $asignacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $colab->id,
+            'tipo' => 'original',
+            'asignado_en' => '2026-09-12 08:00:00',
+        ]);
+        $evaluacion = $asignacion->evaluacion()->create([
+            'estado' => 'realizada',
+            'fecha_realizacion' => '2026-09-12 09:00:00',
+        ]);
+        $evaluacion->evidencias()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'archivo_path' => 'flota/inspecciones-5s/prueba.jpg',
+            'nombre_original' => 'prueba.jpg',
+        ]);
+        EventosTripulacion::create([
+            'fecha' => '2026-09-12',
+            'placa' => 'UD-5S',
+            'centro' => 'UD',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+            'adherencia_checklist_pre' => 88,
+            'adherencia_checklist_post' => 100,
         ]);
 
-        // Verificar que con 1 checklist No Aprobado, resultado_flota es 0%
-        $responseIndex = $this->actingAs($user)->get(route('gente.plan-premiacion.index', ['mes' => 9, 'anio' => 2026, 'centro' => 'UD']));
-        $responseIndex->assertOk();
-        $responseIndex->assertInertia(fn ($page) => $page
-            ->component('gente/plan-premiacion/index')
-            ->where('colaboradores', function ($colabs) use ($colab) {
-                $c = collect($colabs)->keyBy('id');
-                return (float)$c[$colab->id]['resultado_flota'] === 0.0;
-            })
-        );
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_checklist_pre'] === 100.0
+                        && (float) $fila['porcentaje_checklist_post'] === 100.0
+                        && $fila['dias_5s_evaluables'] === 1
+                        && (float) $fila['porcentaje_inspeccion_5s'] === 100.0
+                        && (float) $fila['puntos_checklist_pre'] === 3.75
+                        && (float) $fila['puntos_checklist_post'] === 3.75
+                        && (float) $fila['puntos_inspeccion_5s'] === 3.75
+                        && (float) $fila['puntos_novedades'] === 3.75
+                        && (float) $fila['resultado_flota'] === 15.0;
+                }));
+    }
+
+    public function test_inspeccion_5s_sin_evento_diario_no_agrega_dias_a_checklists_pre_ni_post(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '77665546',
+            'nombres' => 'Ana',
+            'apellidos' => 'Rojas',
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-09-12',
+            'centro' => 'UD',
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UD-5S-SIN-EVENTO',
+            'doc_tras' => 'DT-124',
+            'colaborador_id' => $colab->id,
+            'cedula' => $colab->cedula,
+            'nombres' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+        ]);
+        $vehiculo = Vehiculo::create(['placa' => 'UD-5S-SIN-EVENTO', 'is_active' => true]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => '2026-09-12',
+            'centro' => 'UD',
+            'colaborador_id' => $colab->id,
+        ]);
+        $asignacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $colab->id,
+            'tipo' => 'original',
+            'asignado_en' => '2026-09-12 08:00:00',
+        ]);
+        $evaluacion = $asignacion->evaluacion()->create([
+            'estado' => 'realizada',
+            'fecha_realizacion' => '2026-09-12 09:00:00',
+        ]);
+        $evaluacion->evidencias()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'archivo_path' => 'flota/inspecciones-5s/sin-evento.jpg',
+            'nombre_original' => 'sin-evento.jpg',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return $fila['dias_checklist_pre_evaluables'] === 0
+                        && $fila['dias_checklist_post_evaluables'] === 0
+                        && $fila['dias_5s_evaluables'] === 1
+                        && (float) $fila['porcentaje_inspeccion_5s'] === 100.0
+                        && (float) $fila['resultado_flota'] === 7.5;
+                }));
+    }
+
+    public function test_plan_premiacion_novedades_defaults_to_100_and_toggles_to_zero_changing_flota_score(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '88888889',
+            'nombres' => 'Novedades',
+            'apellidos' => 'Prueba',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $periodo = now()->subMonth();
+        $fechaAsignada = $periodo->copy()->startOfMonth()->toDateString();
+        $modulacion = Modulacion::create([
+            'fecha' => $fechaAsignada,
+            'centro' => 'UD',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UD-NOVEDADES',
+            'colaborador_id' => $colab->id,
+            'cedula' => $colab->cedula,
+            'nombres' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+        ]);
+        EventosTripulacion::create([
+            'fecha' => $fechaAsignada,
+            'placa' => 'UD-NOVEDADES',
+            'centro' => 'UD',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'cargo' => 'CONDUCTOR',
+            'adherencia_checklist_pre' => 100,
+            'adherencia_checklist_post' => 100,
+        ]);
+        $filtros = [
+            'mes' => $periodo->month,
+            'anio' => $periodo->year,
+            'centro' => 'UD',
+        ];
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_novedades'] === 100.0
+                        && (float) $fila['puntos_novedades'] === 3.75
+                        && (float) $fila['resultado_flota'] === 11.25;
+                }));
+
+        $this->actingAs($user)
+            ->post(route('gente.plan-premiacion.toggle-novedades'), [
+                'colaborador_id' => $colab->id,
+                ...$filtros,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colab->id,
+            'mes' => $periodo->month,
+            'anio' => $periodo->year,
+            'novedades_ok' => false,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_novedades'] === 0.0
+                        && (float) $fila['puntos_novedades'] === 0.0
+                        && (float) $fila['resultado_flota'] === 7.5;
+                }));
+    }
+
+    public function test_novedades_is_na_for_non_drivers_until_manually_assigned_and_then_uses_all_flota_weight(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '88888890',
+            'nombres' => 'Andrea',
+            'apellidos' => 'Administradora',
+            'cargo' => 'Administradora',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $conductorSinEvento = Colaborador::create([
+            'cedula' => '88888892',
+            'nombres' => 'Carlos',
+            'apellidos' => 'Sin Evento',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+        $filtros = [
+            'mes' => now()->subMonth()->month,
+            'anio' => now()->subMonth()->year,
+            'centro' => 'UD',
+        ];
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab, $conductorSinEvento): bool {
+                    $filas = collect($colaboradores)->keyBy('id');
+                    $filaNoConductor = $filas->get($colab->id);
+                    $filaSinEvento = $filas->get($conductorSinEvento->id);
+
+                    return $filaNoConductor['porcentaje_novedades'] === null
+                        && $filaNoConductor['puntos_novedades'] === null
+                        && $filaNoConductor['resultado_flota'] === null
+                        && $filaSinEvento['porcentaje_novedades'] === null
+                        && $filaSinEvento['puntos_novedades'] === null
+                        && $filaSinEvento['resultado_flota'] === null;
+                }));
+
+        $this->actingAs($user)
+            ->post(route('gente.plan-premiacion.toggle-novedades'), [
+                'colaborador_id' => $colab->id,
+                ...$filtros,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_novedades'] === 100.0
+                        && (float) $fila['peso_novedades'] === 15.0
+                        && (float) $fila['puntos_novedades'] === 15.0
+                        && (float) $fila['resultado_flota'] === 15.0
+                        && abs(
+                            $fila['calificacion_total']
+                            - ($fila['resultado'] + $fila['resultado_asistencia'] + $fila['resultado_reparto'] + 15)
+                        ) < 0.01;
+                }));
+
+        $this->actingAs($user)
+            ->post(route('gente.plan-premiacion.toggle-novedades'), [
+                'colaborador_id' => $colab->id,
+                ...$filtros,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_novedades'] === 0.0
+                        && (float) $fila['puntos_novedades'] === 0.0
+                        && (float) $fila['resultado_flota'] === 0.0
+                        && abs(
+                            $fila['calificacion_total']
+                            - ($fila['resultado'] + $fila['resultado_asistencia'] + $fila['resultado_reparto'])
+                        ) < 0.01;
+                }));
+    }
+
+    public function test_flota_checklist_uses_event_cargo_for_each_assigned_date(): void
+    {
+        $user = $this->genteUser();
+        $colab = Colaborador::create([
+            'cedula' => '88888891',
+            'nombres' => 'Camilo',
+            'apellidos' => 'Diaz',
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            ['fecha' => '2026-09-12', 'cargo' => 'Conductor', 'placa' => 'UD-CARGO-1'],
+            ['fecha' => '2026-09-13', 'cargo' => 'Auxiliar', 'placa' => 'UD-CARGO-2'],
+            ['fecha' => '2026-09-14', 'cargo' => null, 'placa' => 'UD-CARGO-3'],
+        ] as $dia) {
+            $modulacion = Modulacion::create([
+                'fecha' => $dia['fecha'],
+                'centro' => 'UD',
+            ]);
+            ModulacionItem::create([
+                'modulacion_id' => $modulacion->id,
+                'placa' => $dia['placa'],
+                'colaborador_id' => $colab->id,
+                'cedula' => $colab->cedula,
+                'nombres' => $colab->nombre_completo,
+                'cargo' => 'Conductor',
+            ]);
+            if ($dia['cargo'] !== null) {
+                EventosTripulacion::create([
+                    'fecha' => $dia['fecha'],
+                    'placa' => $dia['placa'],
+                    'centro' => 'UD',
+                    'documento' => $colab->cedula,
+                    'nombre' => $colab->nombre_completo,
+                    'cargo' => $dia['cargo'],
+                    'adherencia_checklist_pre' => 100,
+                    'adherencia_checklist_post' => 0,
+                ]);
+            }
+        }
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => 9,
+                'anio' => 2026,
+                'centro' => 'UD',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($colab): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($colab->id);
+
+                    return (float) $fila['porcentaje_checklist_pre'] === 100.0
+                        && $fila['dias_checklist_pre_evaluables'] === 1
+                        && $fila['dias_checklist_pre_cumplidos'] === 1
+                        && (float) $fila['porcentaje_novedades'] === 100.0
+                        && (float) $fila['resultado_flota'] === 7.5;
+                }));
     }
 
     public function test_plan_premiacion_no_incluye_operativos_sin_centro_confirmado_ni_otras_areas(): void
@@ -597,44 +1083,41 @@ class PlanPremiacionTest extends TestCase
             );
     }
 
-    public function test_plan_premiacion_no_guarda_checklist_para_no_operativos_o_sin_centro(): void
+    public function test_checklists_solo_aplican_a_conductores(): void
     {
         $user = $this->genteUser();
-        $noOperativo = Colaborador::create([
+        $noConductor = Colaborador::create([
             'cedula' => '88000011',
             'nombres' => 'Administrativo',
             'apellidos' => 'UC',
-            'cargo' => 'Auxiliar',
-            'area' => 'Administrativa',
+            'cargo' => 'Auxiliar de reparto',
+            'area' => 'Operativa',
             'centro' => 'UC',
             'is_active' => true,
         ]);
-        $sinCentro = Colaborador::create([
-            'cedula' => '88000012',
-            'nombres' => 'Operativo',
-            'apellidos' => 'Sin Centro',
-            'cargo' => 'Conductor',
-            'area' => 'Operativa',
-            'is_active' => true,
-        ]);
 
-        foreach ([$noOperativo, $sinCentro] as $colaborador) {
-            $this->actingAs($user)
-                ->post(route('gente.plan-premiacion.toggle-checklist'), [
-                    'colaborador_id' => $colaborador->id,
-                    'mes' => 9,
-                    'anio' => 2026,
-                    'tipo' => 'pre',
-                    'centro' => 'UC',
-                ])
-                ->assertForbidden();
-
-            $this->assertDatabaseMissing('checklist_plan_premiacion', [
-                'colaborador_id' => $colaborador->id,
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
                 'mes' => 9,
                 'anio' => 2026,
-            ]);
-        }
+                'centro' => 'UC',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colaboradores) use ($noConductor): bool {
+                    $fila = collect($colaboradores)->keyBy('id')->get($noConductor->id);
+
+                    return $fila['porcentaje_checklist_pre'] === null
+                        && $fila['porcentaje_checklist_pre_label'] === 'N/A'
+                        && $fila['porcentaje_checklist_post'] === null
+                        && $fila['porcentaje_checklist_post_label'] === 'N/A';
+                }));
+
+        $this->assertDatabaseMissing('checklist_plan_premiacion', [
+            'colaborador_id' => $noConductor->id,
+            'mes' => 9,
+            'anio' => 2026,
+        ]);
     }
 
     public function test_plan_premiacion_calcula_resultado_promedio_aci_ows_calificaciones(): void
@@ -814,7 +1297,10 @@ class PlanPremiacionTest extends TestCase
             $this->assertSame('Llegadas Tarde (7,5%)', $sheet->getCell('G3')->getValue());
             $this->assertSame('Resultado Gente', $sheet->getCell('H3')->getValue());
             $this->assertSame('% Rechazos (11%)', $sheet->getCell('I3')->getValue());
-            $this->assertSame('TOTAL 100%', $sheet->getCell('Q3')->getValue());
+            $this->assertSame('Inspección 5S (3,75 pts)', $sheet->getCell('P3')->getValue());
+            $this->assertSame('Novedades (3,75 pts conductor / 15 pts manual no conductor)', $sheet->getCell('Q3')->getValue());
+            $this->assertSame('Resultado Flota (15 pts)', $sheet->getCell('R3')->getValue());
+            $this->assertSame('TOTAL 100%', $sheet->getCell('S3')->getValue());
             $this->assertSame('100%', $sheet->getCell('F4')->getValue());
             $this->assertSame('100%', $sheet->getCell('G4')->getValue());
             $this->assertSame('15%', $sheet->getCell('H4')->getValue());
@@ -859,7 +1345,10 @@ class PlanPremiacionTest extends TestCase
             $this->assertSame('% Marc. (5%)', $sheet->getCell('I3')->getValue());
             $this->assertSame('Resultado Gente', $sheet->getCell('J3')->getValue());
             $this->assertSame('% Rechazos (11%)', $sheet->getCell('K3')->getValue());
-            $this->assertSame('TOTAL 100%', $sheet->getCell('S3')->getValue());
+            $this->assertSame('Inspección 5S (3,75 pts)', $sheet->getCell('R3')->getValue());
+            $this->assertSame('Novedades (3,75 pts conductor / 15 pts manual no conductor)', $sheet->getCell('S3')->getValue());
+            $this->assertSame('Resultado Flota (15 pts)', $sheet->getCell('T3')->getValue());
+            $this->assertSame('TOTAL 100%', $sheet->getCell('U3')->getValue());
             $this->assertSame('100%', $sheet->getCell('G4')->getValue());
             $this->assertSame('100%', $sheet->getCell('H4')->getValue());
             $this->assertSame('100%', $sheet->getCell('I4')->getValue());
@@ -1245,7 +1734,7 @@ class PlanPremiacionTest extends TestCase
         ]);
     }
 
-    public function test_plan_premiacion_excluye_datos_diarios_posteriores_a_hoy(): void
+    public function test_plan_premiacion_usa_el_mes_completo_para_reparto_y_limita_otros_indicadores_a_hoy(): void
     {
         $this->travelTo(Carbon::parse('2026-11-29 12:00:00'));
         $user = $this->genteUser();
@@ -1292,6 +1781,7 @@ class PlanPremiacionTest extends TestCase
         EventosTripulacion::create([
             'fecha' => '2026-11-29',
             'placa' => 'UD123',
+            'centro' => 'UC',
             'documento' => $colab->cedula,
             'nombre' => $colab->nombre_completo,
             'rechazos' => 1.5,
@@ -1300,10 +1790,20 @@ class PlanPremiacionTest extends TestCase
         EventosTripulacion::create([
             'fecha' => '2026-11-30',
             'placa' => 'UD123',
+            'centro' => 'UC',
             'documento' => $colab->cedula,
             'nombre' => $colab->nombre_completo,
             'rechazos' => 8,
             'adherencia_tiempo' => 10,
+        ]);
+        EventosTripulacion::create([
+            'fecha' => '2026-12-01',
+            'placa' => 'UD123',
+            'centro' => 'UC',
+            'documento' => $colab->cedula,
+            'nombre' => $colab->nombre_completo,
+            'rechazos' => 100,
+            'adherencia_tiempo' => 0,
         ]);
 
         CorreccionMarcacion::create([
@@ -1311,9 +1811,24 @@ class PlanPremiacionTest extends TestCase
             'fecha' => '2026-11-30',
             'nombre_completo' => $colab->nombre_completo,
         ]);
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-11-29',
+            'centro' => 'UC',
+        ]);
+        $modulacionItem = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UD123',
+            'doc_tras' => 'OTM-SAC-FUTURO',
+            'colaborador_id' => $colab->id,
+            'cedula' => $colab->cedula,
+        ]);
         DB::table('sac')->insert([
             'fecha' => '2026-11-30',
-            'colaborador_id' => $colab->id,
+            'anio' => '2026',
+            'mes' => '11',
+            'documento_transporte' => 'OTM-SAC-FUTURO',
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $modulacionItem->id,
             'responsable' => $colab->nombre_completo,
         ]);
 
@@ -1328,13 +1843,108 @@ class PlanPremiacionTest extends TestCase
                 ->where('resumen.total_acis_mes', 1)
                 ->where('colaboradores.0.aci_realizadas', 1)
                 ->where('colaboradores.0.porcentaje_owd_ruta', 100)
-                ->where('colaboradores.0.porcentaje_rechazos', 1.5)
-                ->where('colaboradores.0.dias_rechazos', 1)
-                ->where('colaboradores.0.porcentaje_adherencia_tiempo', 90)
+                ->where('colaboradores.0.porcentaje_rechazos', 4.75)
+                ->where('colaboradores.0.dias_rechazos', 2)
+                ->where('colaboradores.0.porcentaje_adherencia_tiempo', 50)
                 ->where('colaboradores.0.porcentaje_malas_marcaciones', 100)
                 ->where('colaboradores.0.porcentaje_sac', 100)
             );
 
+    }
+
+    public function test_sac_califica_a_toda_la_tripulacion_del_documento_en_el_mes_y_anio_de_modulacion(): void
+    {
+        $user = $this->genteUser();
+        $conductor = Colaborador::create([
+            'cedula' => '31000001',
+            'nombres' => 'Ana',
+            'apellidos' => 'Conductora',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $auxiliar = Colaborador::create([
+            'cedula' => '31000002',
+            'nombres' => 'Luis',
+            'apellidos' => 'Auxiliar',
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $otroEquipo = Colaborador::create([
+            'cedula' => '31000003',
+            'nombres' => 'Mario',
+            'apellidos' => 'OtroEquipo',
+            'cargo' => 'Conductor',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        $modulacionNoviembre = Modulacion::create([
+            'fecha' => '2026-11-18',
+            'centro' => 'UC',
+        ]);
+        $modulacionItemNoviembre = ModulacionItem::create([
+            'modulacion_id' => $modulacionNoviembre->id,
+            'placa' => 'UC-SAC1',
+            'doc_tras' => 'OTM-SAC-310',
+            'colaborador_id' => $conductor->id,
+            'cedula' => $conductor->cedula,
+            'tripulacion' => [
+                [
+                    'colaborador_id' => $conductor->id,
+                    'cedula' => $conductor->cedula,
+                    'nombres' => $conductor->nombre_completo,
+                ],
+                [
+                    'colaborador_id' => $auxiliar->id,
+                    'cedula' => $auxiliar->cedula,
+                    'nombres' => $auxiliar->nombre_completo,
+                ],
+            ],
+        ]);
+
+        $modulacionOctubre = Modulacion::create([
+            'fecha' => '2026-10-18',
+            'centro' => 'UC',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacionOctubre->id,
+            'placa' => 'UC-SAC2',
+            'doc_tras' => 'OTM-SAC-310',
+            'colaborador_id' => $otroEquipo->id,
+            'cedula' => $otroEquipo->cedula,
+        ]);
+
+        DB::table('sac')->insert([
+            'fecha' => '2026-11-18',
+            'anio' => '2026',
+            'mes' => '11',
+            'documento_transporte' => 'OTM-SAC-310',
+            'modulacion_id' => $modulacionNoviembre->id,
+            'modulacion_item_id' => $modulacionItemNoviembre->id,
+            'responsable' => $otroEquipo->nombre_completo,
+            'cumplimiento_cierre' => 'NO CUMPLE',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+            'mes' => 11,
+            'anio' => 2026,
+            'centro' => 'UC',
+        ]));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('colaboradores', function ($colabs) use ($conductor, $auxiliar, $otroEquipo) {
+                $porId = collect($colabs)->keyBy('id');
+
+                return (float) $porId[$conductor->id]['porcentaje_sac'] === 0.0
+                    && (float) $porId[$auxiliar->id]['porcentaje_sac'] === 0.0
+                    && (float) $porId[$otroEquipo->id]['porcentaje_sac'] === 100.0;
+            }));
     }
 
     public function test_periodos_futuros_se_llevan_al_mes_actual_y_no_permiten_toggles(): void

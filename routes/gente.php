@@ -150,9 +150,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::post('colaboradores/{colaborador}/entrenamientos', [ColaboradorEntrenamientoController::class, 'store'])
             ->name('colaboradores.entrenamientos.store');
 
-        // Plan Premiación — toggle manual de checklist
-        Route::post('plan-premiacion/toggle-checklist', [PlanPremiacionController::class, 'toggleChecklist'])
-            ->name('plan-premiacion.toggle-checklist');
+        Route::post('plan-premiacion/toggle-novedades', [PlanPremiacionController::class, 'toggleNovedades'])
+            ->name('plan-premiacion.toggle-novedades');
 
         // Plan Premiación — toggle manual de ausentismo
         Route::post('plan-premiacion/toggle-ausentismo', [PlanPremiacionController::class, 'toggleAusentismo'])

@@ -1,5 +1,5 @@
-import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
 import { CameraCaptureDialog } from '@/components/camera-capture-dialog';
+import { FirmaPad, type FirmaPadHandle } from '@/components/firma-pad';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     AlertCircle,
     CalendarDays,
@@ -27,6 +27,7 @@ import {
     ClipboardCheck,
     FileSpreadsheet,
     LoaderCircle,
+    Search,
     Sparkles,
     Trash2,
     Upload,
@@ -37,9 +38,7 @@ import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState }
 
 // ─── Tipos y constantes ────────────────────────────────────────────────────
 
-const CRITERIO_KEYS = [
-    's1_c1', 's1_c2', 's2_c1', 's2_c2', 's3_c1', 's3_c2', 's3_c3', 's4_c1', 's4_c2', 's5_c1', 's5_c2',
-] as const;
+const CRITERIO_KEYS = ['s1_c1', 's1_c2', 's2_c1', 's2_c2', 's3_c1', 's3_c2', 's3_c3', 's4_c1', 's4_c2', 's5_c1', 's5_c2'] as const;
 
 type CriterioKey = (typeof CRITERIO_KEYS)[number];
 
@@ -65,6 +64,15 @@ interface EvidenciaExistente {
     url: string;
 }
 
+interface AsignacionHistorial {
+    colaborador: string;
+    tipo: 'original' | 'rescate';
+    estado: string;
+    tiene_evidencia: boolean;
+    asignado_en: string | null;
+    es_responsable_actual: boolean;
+}
+
 interface Props {
     inspeccion_id?: number;
     modulacion_id: number;
@@ -83,6 +91,7 @@ interface Props {
     conductor_rescate_id?: number | null;
     conductor_rescate_nombre?: string | null;
     conductores_rescate?: Array<{ id: number; nombres: string; cargo: string }>;
+    asignaciones_historial?: AsignacionHistorial[];
     kilometraje_actual?: number | null;
     kilometraje_anterior?: number | null;
     kilometros_recorridos_dia?: number | null;
@@ -148,21 +157,25 @@ function useInspeccionForm(props: Props) {
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
-        ...(props.conductores_rescate !== undefined
-            ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') }
-            : {}),
+        ...(props.conductores_rescate !== undefined ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') } : {}),
         evidencias: [],
         evidencias_eliminar: [],
         firma_conductor: null,
         firma_flota: null,
     });
-    const { data, setData, post, transform, errors, clearErrors } = form;
+    const { data, setData, post, transform, errors, clearErrors, setDefaults } = form;
 
     // Al montar, Inertia puede inyectar errores de sesión de un submit anterior.
     useEffect(() => {
         clearErrors();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    useEffect(() => {
+        const kilometraje = String(props.kilometraje_actual ?? '');
+        setData('kilometraje_actual', kilometraje);
+        setDefaults('kilometraje_actual', kilometraje);
+    }, [inspeccion_id, props.kilometraje_actual, setData, setDefaults]);
 
     const actualizarCriterio = (key: CriterioKey, cambios: Partial<CriterioData>) => {
         setData('criterios', { ...data.criterios, [key]: { ...data.criterios[key], ...cambios } });
@@ -173,8 +186,7 @@ function useInspeccionForm(props: Props) {
     const cambiarResultado = (key: CriterioKey, resultado: boolean) =>
         actualizarCriterio(key, resultado ? { resultado, accion_correctiva: '' } : { resultado });
 
-    const errorAccionCorrectiva = (key: CriterioKey) =>
-        (errors as Record<string, string | undefined>)[`criterios.${key}.accion_correctiva`];
+    const errorAccionCorrectiva = (key: CriterioKey) => (errors as Record<string, string | undefined>)[`criterios.${key}.accion_correctiva`];
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -189,10 +201,9 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
-            ...(formData.conductor_rescate_id !== undefined
+            ...(!inspeccion_id && formData.conductor_rescate_id !== undefined
                 ? {
-                      conductor_rescate_id:
-                          formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
+                      conductor_rescate_id: formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
                   }
                 : {}),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
@@ -249,7 +260,10 @@ function useEvidencias({ data, setData }: InspeccionForm, existentes: EvidenciaE
     const quitarGuardada = (path: string) => setData('evidencias_eliminar', [...data.evidencias_eliminar, path]);
 
     const quitarNueva = (index: number) => {
-        setData('evidencias', data.evidencias.filter((_, i) => i !== index));
+        setData(
+            'evidencias',
+            data.evidencias.filter((_, i) => i !== index),
+        );
         setPreviews((prev) => prev.filter((_, i) => i !== index));
     };
 
@@ -318,8 +332,8 @@ function Encabezado({ titulo, props }: { titulo: string; props: Props }) {
                         <ClipboardCheck className="h-7 w-7 text-white" />
                     </div>
                     <div className="min-w-0">
-                        <h1 className="text-foreground break-words text-xl leading-tight font-bold tracking-tight sm:text-3xl">{titulo}</h1>
-                        <p className="text-muted-foreground mt-0.5 break-words text-sm">
+                        <h1 className="text-foreground text-xl leading-tight font-bold tracking-tight break-words sm:text-3xl">{titulo}</h1>
+                        <p className="text-muted-foreground mt-0.5 text-sm break-words">
                             {formatVehiculo(placa, placa_adicional)} · {centro} · {formatFecha(fecha)}
                         </p>
                     </div>
@@ -401,12 +415,7 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
-    const {
-        kilometraje_requerido = true,
-        solo_lectura = false,
-        kilometraje_anterior = null,
-        kilometros_recorridos_dia = null,
-    } = props;
+    const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
 
     const total = CRITERIO_KEYS.length;
@@ -431,28 +440,89 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                             <p className="text-muted-foreground text-xs">Tripulación</p>
                             <div className="mt-1 grid gap-1">
                                 <Tripulacion tripulantes={tripulantesAdicionales} />
+                            </div>
                         </div>
-                    </div>
                     )}
                 </div>
                 {props.conductores_rescate !== undefined && (
                     <div className="grid gap-1.5">
-                        <Label htmlFor="conductor_rescate_id">Conductor de tripulación adicional (opcional)</Label>
-                        <select
-                            id="conductor_rescate_id"
-                            value={data.conductor_rescate_id ?? ''}
-                            onChange={(event) => setData('conductor_rescate_id', event.currentTarget.value)}
-                            disabled={solo_lectura}
-                            className="border-input bg-background text-foreground h-9 rounded-md border px-3 text-sm"
-                        >
-                            <option value="">Sin conductor adicional</option>
-                            {props.conductores_rescate.map((conductor) => (
-                                <option key={conductor.id} value={conductor.id}>
-                                    {conductor.nombres} · {conductor.cargo}
-                                </option>
-                            ))}
-                        </select>
+                       <Label htmlFor="conductor_rescate_id">Conductor de rescate</Label>
+                        <div className="relative">
+                            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+                            <Input
+                                id="conductor_rescate_id"
+                                list="conductores_rescate_sugerencias"
+                                value={busquedaConductor}
+                                onChange={(event) => {
+                                    const texto = event.currentTarget.value;
+                                    setBusquedaConductor(texto);
+
+                                    if (texto === '') {
+                                        setData('conductor_rescate_id', '');
+                                        return;
+                                    }
+
+                                    const coincidencia = props.conductores_rescate?.find(
+                                        (conductor) => `${conductor.nombres} · ${conductor.cargo}`.toLocaleLowerCase() === texto.toLocaleLowerCase(),
+                                    );
+
+                                    setData('conductor_rescate_id', coincidencia ? String(coincidencia.id) : '');
+                                }}
+                                placeholder="Buscar por nombre del conductor..."
+                                disabled={solo_lectura}
+                                autoComplete="off"
+                                className="pl-9"
+                            />
+                            <datalist id="conductores_rescate_sugerencias">
+                                {props.conductores_rescate.map((conductor) => (
+                                    <option key={conductor.id} value={`${conductor.nombres} · ${conductor.cargo}`} />
+                                ))}
+                            </datalist>
+                        </div>
                         <MensajeError mensaje={errors.conductor_rescate_id} />
+                        {props.inspeccion_id && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={!form.data.conductor_rescate_id || form.processing}
+                                onClick={() => {
+                                    if (!form.data.conductor_rescate_id) return;
+                                    router.post(
+                                        route('flota.inspecciones-5s.rescates.store', props.inspeccion_id),
+                                        { conductor_rescate_id: Number(form.data.conductor_rescate_id) },
+                                        {
+                                            preserveScroll: true,
+                                            onSuccess: () => {
+                                                form.setData('conductor_rescate_id', '');
+                                                setBusquedaConductor('');
+                                            },
+                                        },
+                                    );
+                                }}
+                            >
+                                Registrar rescate
+                            </Button>
+                        )}
+                        {props.asignaciones_historial && props.asignaciones_historial.length > 0 && (
+                            <div className="rounded-md border p-3 text-sm">
+                                <p className="mb-2 font-semibold">Conductores de esta inspección</p>
+                                <ul className="space-y-1">
+                                    {props.asignaciones_historial.map((asignacion, index) => (
+                                        <li key={`${asignacion.tipo}-${index}`} className="flex flex-wrap justify-between gap-2">
+                                            <span>
+                                                {asignacion.colaborador} · {asignacion.tipo === 'original' ? 'Original' : 'Rescate'}
+                                                {asignacion.es_responsable_actual ? ' · Responsable actual' : ''}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                                {asignacion.estado === 'realizada' ? 'Realizada' : asignacion.estado === 'no_aplica' ? 'No aplica' : 'Pendiente'}
+                                                {' · '}
+                                                {asignacion.tiene_evidencia ? 'Con evidencia' : 'Sin evidencia'}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </div>
                 )}
                 <div className="grid grid-cols-2 gap-3 text-sm">
@@ -473,42 +543,42 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                     </div>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
-                        <div className="grid gap-1.5">
-                            <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
-                            <Input
-                                id="kilometraje_actual"
-                                type="number"
-                                min={kilometraje_anterior ?? 0}
-                                step={1}
-                                required={kilometraje_requerido && !solo_lectura}
-                                disabled={solo_lectura}
-                                placeholder={kilometraje_requerido ? undefined : 'Opcional'}
-                                value={data.kilometraje_actual}
-                                onChange={(e) => {
-                                    setData('kilometraje_actual', e.currentTarget.value);
-                                    clearErrors('kilometraje_actual');
-                                }}
-                                aria-invalid={Boolean(errors.kilometraje_actual)}
-                            />
-                            <MensajeError mensaje={errors.kilometraje_actual} />
-                            {kilometraje_anterior !== null && (
-                                <p className="text-xs text-slate-500">
-                                    Kilometraje anterior: {kilometraje_anterior.toLocaleString('es-CO')} km
-                                </p>
-                            )}
-                        </div>
-                        <div className="grid gap-1.5">
-                            <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
-                            <Input
-                                id="kilometros_recorridos_dia"
-                                type="text"
-                                readOnly
-                                value={kilometros_recorridos_dia === null
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="kilometraje_actual">Kilometraje actual (km)</Label>
+                        <Input
+                            id="kilometraje_actual"
+                            type="number"
+                            min={kilometraje_anterior ?? 0}
+                            step={1}
+                            required={kilometraje_requerido && !solo_lectura}
+                            disabled={solo_lectura}
+                            placeholder={kilometraje_requerido ? undefined : 'Opcional'}
+                            value={data.kilometraje_actual}
+                            onChange={(e) => {
+                                setData('kilometraje_actual', e.currentTarget.value);
+                                clearErrors('kilometraje_actual');
+                            }}
+                            aria-invalid={Boolean(errors.kilometraje_actual)}
+                        />
+                        <MensajeError mensaje={errors.kilometraje_actual} />
+                        {kilometraje_anterior !== null && (
+                            <p className="text-xs text-slate-500">Kilometraje anterior: {kilometraje_anterior.toLocaleString('es-CO')} km</p>
+                        )}
+                    </div>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
+                        <Input
+                            id="kilometros_recorridos_dia"
+                            type="text"
+                            readOnly
+                            value={
+                                kilometros_recorridos_dia === null
                                     ? 'Sin datos registrados'
-                                    : `${kilometros_recorridos_dia.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} km`}
-                                className="bg-muted"
-                            />
-                        </div>
+                                    : `${kilometros_recorridos_dia.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} km`
+                            }
+                            className="bg-muted"
+                        />
+                    </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t pt-3">
                     <div>
@@ -547,15 +617,7 @@ const OPCIONES = [
     },
 ];
 
-function CriteriosTable({
-    catalogo,
-    form,
-    soloLectura,
-}: {
-    catalogo: CriterioDefinicion[];
-    form: InspeccionForm;
-    soloLectura: boolean;
-}) {
+function CriteriosTable({ catalogo, form, soloLectura }: { catalogo: CriterioDefinicion[]; form: InspeccionForm; soloLectura: boolean }) {
     return (
         <Seccion
             titulo="Criterios 5S de la tripulación"
@@ -636,9 +698,7 @@ function Miniatura({ foto, onAmpliar, onEliminar }: { foto: Foto; onAmpliar: () 
             <button type="button" aria-label={`Ampliar ${foto.alt}`} onClick={onAmpliar} className="h-full w-full">
                 <img src={foto.url} alt={foto.alt} className="h-full w-full object-cover" />
             </button>
-            {foto.guardada && (
-                <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">Guardada</span>
-            )}
+            {foto.guardada && <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">Guardada</span>}
             {onEliminar && (
                 <button
                     type="button"
@@ -653,15 +713,7 @@ function Miniatura({ foto, onAmpliar, onEliminar }: { foto: Foto; onAmpliar: () 
     );
 }
 
-function Evidencias({
-    form,
-    existentes,
-    soloLectura,
-}: {
-    form: InspeccionForm;
-    existentes: EvidenciaExistente[];
-    soloLectura: boolean;
-}) {
+function Evidencias({ form, existentes, soloLectura }: { form: InspeccionForm; existentes: EvidenciaExistente[]; soloLectura: boolean }) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [porEliminar, setPorEliminar] = useState<Foto | null>(null);
     const [ampliada, setAmpliada] = useState<string | null>(null);
@@ -836,11 +888,7 @@ function CampoFirma(props: CampoFirmaProps) {
 
 function Firmas({ props, form }: { props: Props; form: InspeccionForm }) {
     const { puede_firmar_conductor = false, puede_firmar_flota = false } = props;
-    const descripcion = props.es_colaborador
-        ? undefined
-        : puede_firmar_flota
-          ? 'La revisión quedará registrada con la firma de Flota.'
-          : undefined;
+    const descripcion = props.es_colaborador ? undefined : puede_firmar_flota ? 'La revisión quedará registrada con la firma de Flota.' : undefined;
 
     return (
         <Seccion titulo="Firmas" descripcion={descripcion}>
@@ -927,10 +975,14 @@ export default function Inspeccion5sCreate(props: Props) {
     const { solo_lectura = false, inspeccion_pendiente = false, evidencias_existentes = [] } = props;
     const form = useInspeccionForm(props);
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
+    const conductorRescateSeleccionado = props.conductores_rescate?.find(
+        (conductor) => String(conductor.id) === (form.data.conductor_rescate_id ?? ''),
+    );
+    const [busquedaConductor, setBusquedaConductor] = useState(
+        conductorRescateSeleccionado ? `${conductorRescateSeleccionado.nombres} · ${conductorRescateSeleccionado.cargo}` : '',
+    );
     const textos = TEXTOS[modoDe(props)];
-    const titulo = solo_lectura && inspeccion_pendiente
-          ? 'Jornada pendiente de inspección 5S'
-          : textos.titulo;
+    const titulo = solo_lectura && inspeccion_pendiente ? 'Jornada pendiente de inspección 5S' : textos.titulo;
 
     useEffect(() => {
         if (props.flash?.success) setExitoAbierto(true);
@@ -956,27 +1008,23 @@ export default function Inspeccion5sCreate(props: Props) {
                     <form onSubmit={form.handleSubmit} className="space-y-5">
                         <div className="grid gap-5 lg:grid-cols-3">
                             <ResumenInspeccion props={props} form={form} />
-                            <CriteriosTable
-                                catalogo={props.catalogo_criterios}
-                                form={form}
-                                soloLectura={solo_lectura}
-                            />
+                            <CriteriosTable catalogo={props.catalogo_criterios} form={form} soloLectura={solo_lectura} />
                         </div>
 
                         <Evidencias form={form} existentes={evidencias_existentes} soloLectura={solo_lectura} />
 
                         <Seccion titulo="Observaciones generales">
-                                <div className="p-5">
-                                    <Textarea
-                                        placeholder="Observaciones adicionales sobre el estado del vehículo, novedades de la jornada, etc."
-                                        value={form.data.observaciones_generales}
-                                        onChange={(e) => form.setData('observaciones_generales', e.target.value)}
-                                        disabled={solo_lectura}
-                                        className="min-h-[96px] resize-none text-sm"
-                                        maxLength={2000}
-                                    />
-                                    <MensajeError mensaje={form.errors.observaciones_generales} />
-                                </div>
+                            <div className="p-5">
+                                <Textarea
+                                    placeholder="Observaciones adicionales sobre el estado del vehículo, novedades de la jornada, etc."
+                                    value={form.data.observaciones_generales}
+                                    onChange={(e) => form.setData('observaciones_generales', e.target.value)}
+                                    disabled={solo_lectura}
+                                    className="min-h-[96px] resize-none text-sm"
+                                    maxLength={2000}
+                                />
+                                <MensajeError mensaje={form.errors.observaciones_generales} />
+                            </div>
                         </Seccion>
 
                         <Firmas props={props} form={form} />

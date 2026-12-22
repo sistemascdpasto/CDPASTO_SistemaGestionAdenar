@@ -211,6 +211,7 @@ class Inspeccion5sCriteriosTest extends TestCase
                 'fecha' => $modulacion->fecha,
                 'kilometraje_actual' => 98500,
                 'firma_conductor' => UploadedFile::fake()->image('firma-conductor.png'),
+                'evidencias' => [UploadedFile::fake()->image('evidencia-completada.jpg')],
                 'criterios' => $this->criteriosFormulario(),
             ])
             ->assertRedirect();
@@ -242,6 +243,7 @@ class Inspeccion5sCriteriosTest extends TestCase
         $itemPendiente = ModulacionItem::create([
             'modulacion_id' => $modulacionPendiente->id,
             'placa' => 'XYZ789',
+            'doc_tras' => 'DT-XYZ789',
             'tripulacion' => [[
                 'colaborador_id' => $colaborador->id,
                 'cedula' => $colaborador->cedula,
@@ -256,6 +258,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
+        ]);
+        $inspeccion->evidenciasRelativas()->create([
+            'archivo_path' => 'flota/inspecciones-5s/completada.jpg',
+            'nombre_original' => 'completada.jpg',
         ]);
 
         $this->actingAs($user)
@@ -309,6 +315,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             'fecha' => $ayer,
             'centro' => 'UC',
             'colaborador_id' => $colaborador->id,
+        ]);
+        $inspeccionAyer->evidenciasRelativas()->create([
+            'archivo_path' => 'flota/inspecciones-5s/prueba.jpg',
+            'nombre_original' => 'prueba.jpg',
         ]);
         [, $itemHoy] = $this->crearPlaneacion($hoy, $colaborador);
 
@@ -1015,8 +1025,9 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertSame($conductor->id, $inspeccion->colaborador_id);
         $this->assertSame($conductor->nombre_completo, $inspeccion->colaborador_nombres);
         $this->assertNull($inspeccion->firma_conductor_path);
-        $this->assertSame($flota->id, $inspeccion->firma_flota_user_id);
-        Storage::disk('public')->assertExists($inspeccion->firma_flota_path);
+        $evaluacion = $inspeccion->asignaciones()->firstOrFail()->evaluacion;
+        $this->assertSame($flota->id, $evaluacion->usuario_flota_id);
+        Storage::disk('public')->assertExists($evaluacion->firma_flota);
 
         $this->actingAs($driverUser)
             ->get(route('flota.inspecciones-5s.pendiente.show', [
@@ -1147,6 +1158,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $driver->colaborador->id,
+        ]);
+        $inspeccion->evidenciasRelativas()->create([
+            'archivo_path' => 'flota/inspecciones-5s/prueba.jpg',
+            'nombre_original' => 'prueba.jpg',
         ]);
         $inspeccion->criterios()->create([
             'criterio' => 's1_c1',
@@ -1304,6 +1319,7 @@ class Inspeccion5sCriteriosTest extends TestCase
         $item = ModulacionItem::create([
             'modulacion_id' => $modulacion->id,
             'placa' => 'ABC123',
+            'doc_tras' => 'DT-ABC123',
             'colaborador_id' => $conductor->id,
             'cedula' => $conductor->cedula,
             'nombres' => $conductor->nombre_completo,
@@ -1325,6 +1341,10 @@ class Inspeccion5sCriteriosTest extends TestCase
             'fecha' => $fecha,
             'centro' => 'UC',
             'colaborador_id' => $conductor->id,
+        ]);
+        $inspeccion->evidenciasRelativas()->create([
+            'archivo_path' => 'flota/inspecciones-5s/prueba.jpg',
+            'nombre_original' => 'prueba.jpg',
         ]);
         $inspeccion->criterios()->create([
             'criterio' => self::CRITERIOS[0],

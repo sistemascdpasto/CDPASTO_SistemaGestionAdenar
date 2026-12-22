@@ -29,6 +29,17 @@ interface InspeccionResumen {
     centro: string;
     colaborador_nombres: string;
     diligenciada_por: string | null;
+    conductor_realizo: string | null;
+    conductor_pendiente: string[];
+    conductores?: Array<{
+        nombre: string;
+        tipo: 'original' | 'rescate';
+        estado: string;
+        tiene_evidencia: boolean;
+        puntaje: number | null;
+        porcentaje: number | null;
+        responsable_actual: boolean;
+    }>;
     puntaje: number | null;
     porcentaje: number | null;
     estado: 'realizada' | 'pendiente';
@@ -181,10 +192,10 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                 <ClipboardCheck className="h-7 w-7 text-white" />
                             </div>
                             <div className="min-w-0">
-                                <h1 className="text-foreground break-words text-xl leading-tight font-bold tracking-tight sm:text-3xl">
+                                <h1 className="text-foreground text-xl leading-tight font-bold tracking-tight break-words sm:text-3xl">
                                     Historial de Inspecciones 5S
                                 </h1>
-                                <p className="text-muted-foreground mt-0.5 break-words text-sm">
+                                <p className="text-muted-foreground mt-0.5 text-sm break-words">
                                     {resumen.realizadas} inspecciones realizadas · {resumen.faltantes} faltantes
                                 </p>
                             </div>
@@ -314,7 +325,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                 </div>
                             </div>
                         ) : (
-                            <div className="min-w-0 max-w-full overflow-x-auto">
+                            <div className="max-w-full min-w-0 overflow-x-auto">
                                 <Table className="min-w-[760px]">
                                     <TableHeader>
                                         <TableRow className="bg-muted">
@@ -322,6 +333,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                             <TableHead className="text-xs">Vehículo</TableHead>
                                             <TableHead className="text-xs">Colaborador</TableHead>
                                             <TableHead className="text-xs">Diligenciada por</TableHead>
+                                            <TableHead className="text-xs">Conductor pendiente</TableHead>
                                             <TableHead className="text-center text-xs">Estado</TableHead>
                                             <TableHead className="text-center text-xs">Puntaje</TableHead>
                                             <TableHead className="w-28 text-center text-xs">Acciones</TableHead>
@@ -335,7 +347,29 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                 <TableCell>
                                                     <div>{insp.colaborador_nombres}</div>
                                                 </TableCell>
-                                                <TableCell>{insp.diligenciada_por ?? '—'}</TableCell>
+                                                <TableCell>
+                                                    {insp.conductores?.length ? (
+                                                        <div className="space-y-1.5">
+                                                            {insp.conductores.map((conductor, index) => (
+                                                                <div key={`${conductor.tipo}-${index}`} className="text-xs">
+                                                                    <div className="font-medium">
+                                                                        {conductor.nombre} · {conductor.tipo === 'original' ? 'Original' : 'Rescate'}
+                                                                        {conductor.responsable_actual ? ' · Responsable actual' : ''}
+                                                                    </div>
+                                                                    <div className="text-muted-foreground">
+                                                                        {conductor.estado === 'realizada' ? 'Realizada' : conductor.estado === 'no_aplica' ? 'No aplica' : 'Pendiente'}
+                                                                        {' · '}
+                                                                        {conductor.tiene_evidencia ? 'Con evidencia' : 'Sin evidencia'}
+                                                                        {conductor.puntaje !== null && ` · ${conductor.puntaje}/11 (${conductor.porcentaje}%)`}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        insp.conductor_realizo ?? insp.diligenciada_por ?? '—'
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>{insp.conductor_pendiente?.length ? insp.conductor_pendiente.join(', ') : '—'}</TableCell>
                                                 <TableCell className="text-center">
                                                     <Badge
                                                         variant="outline"
@@ -353,7 +387,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center justify-center gap-1">
-                                                        {insp.estado === 'realizada' && insp.id !== null ? (
+                                                        {insp.id !== null ? (
                                                             <>
                                                                 <Link
                                                                     href={route('flota.inspecciones-5s.show', insp.id)}

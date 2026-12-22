@@ -4,11 +4,17 @@ namespace App\Http\Controllers\Gente;
 
 use App\Http\Controllers\Controller;
 use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
+use App\Models\Reparto\Sac;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
+use App\Services\Gente\ChecklistPremiacionService;
 use App\Services\Flota\Inspeccion5sCumplimientoService;
+use App\Support\PlanPremiacionSupport;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,9 +24,6 @@ class PlanPremiacionController extends Controller
 {
     public const META_BASE    = 32; // Meta anual total de ACIs
     public const META_MENSUAL = 4;  // Meta mensual para calificación (÷ 4 × 100)
-
-    /** Umbral de adherencia (%) para aprobar cada checklist (Pre y Post). */
-    public const UMBRAL_CHECKLIST = 90;
 
     private function centroSeleccionado(Request $request): ?string
     {
@@ -35,15 +38,6 @@ class PlanPremiacionController extends Controller
         abort_if($centro === null, 404, 'Selecciona el centro UC o UD para consultar Plan Premiación.');
 
         return $centro;
-    }
-
-    private function monthExpression(): \Closure
-    {
-        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-
-        return fn (string $column) => $isSqlite
-            ? DB::raw("cast(strftime('%m', {$column}) as integer)")
-            : DB::raw("MONTH({$column})");
     }
 
     private function periodoHastaHoy(int $mes, int $anio): array
@@ -95,12 +89,147 @@ class PlanPremiacionController extends Controller
         return $meses ?: [$mes];
     }
 
+    /**
+     * SAC se asigna a toda la tripulación de la modulación del período que
+     * comparte el documento de transporte del caso.
+     *
+     * @return array<int, array<float>>
+     */
+    private function valoresSacPorTripulacion(Collection $colaboradores, int $mes, int $anio, string $centro): array
+    {
+        $sacQuery = Sac::query()
+            ->where('mes', (string) $mes)
+            ->where('anio', (string) $anio)
+            ->whereNotNull('documento_transporte')
+            ->whereRaw("TRIM(documento_transporte) <> ''");
+        $hoy = Carbon::today();
+        if ($anio === $hoy->year && $mes === $hoy->month) {
+            $sacQuery->where(function ($query) use ($hoy) {
+                $query->whereNull('fecha')
+                    ->orWhereDate('fecha', '<=', $hoy->toDateString());
+            });
+        }
+
+        $casos = $sacQuery->get([
+            'documento_transporte',
+            'cumplimiento_cierre',
+            'modulacion_id',
+            'modulacion_item_id',
+        ]);
+        if ($casos->isEmpty()) {
+            return [];
+        }
+
+        $modulacionIds = $casos->pluck('modulacion_id')->filter()->unique()->values();
+        $modulacionesQuery = Modulacion::query()
+            ->whereIn('id', $modulacionIds)
+            ->where('centro', $centro)
+            ->whereIn(PlanPremiacionSupport::monthExpression()('fecha'), [$mes])
+            ->whereYear('fecha', $anio);
+        $this->limitarFechasHastaHoy($modulacionesQuery, 'fecha', $anio, [$mes]);
+        $modulacionIds = $modulacionesQuery->pluck('id')->map(fn ($id) => (int) $id);
+
+        if ($modulacionIds->isEmpty()) {
+            return [];
+        }
+        $modulacionesPermitidas = array_fill_keys($modulacionIds->all(), true);
+
+        $colaboradoresPorId = $colaboradores->keyBy('id');
+        $colaboradorIdPorCedula = [];
+        foreach ($colaboradores as $colaborador) {
+            $cedula = PlanPremiacionSupport::normalizeKey($colaborador->cedula ?? '');
+            if ($cedula !== '') {
+                $colaboradorIdPorCedula[$cedula] = (int) $colaborador->id;
+            }
+        }
+
+        $itemsPorId = [];
+        $itemsPorModuloDocumento = [];
+        $items = ModulacionItem::query()
+            ->whereIn('modulacion_id', $modulacionIds)
+            ->get(['id', 'modulacion_id', 'doc_tras', 'colaborador_id', 'cedula', 'tripulacion']);
+
+        foreach ($items as $item) {
+            $documento = PlanPremiacionSupport::normalizeKey($item->doc_tras ?? '');
+            $itemsPorId[(int) $item->id] = $item;
+            if ($documento !== '') {
+                $itemsPorModuloDocumento[(int) $item->modulacion_id][$documento][] = $item;
+            }
+        }
+
+        $valoresPorColaborador = [];
+        foreach ($casos as $caso) {
+            $modulacionId = (int) $caso->modulacion_id;
+            if (! isset($modulacionesPermitidas[$modulacionId])) {
+                continue;
+            }
+
+            $documento = PlanPremiacionSupport::normalizeKey($caso->documento_transporte ?? '');
+            if ($documento === '') {
+                continue;
+            }
+
+            $itemsDelCaso = [];
+            if ($caso->modulacion_item_id !== null) {
+                $item = $itemsPorId[(int) $caso->modulacion_item_id] ?? null;
+                if (
+                    $item
+                    && (int) $item->modulacion_id === $modulacionId
+                    && PlanPremiacionSupport::normalizeKey($item->doc_tras ?? '') === $documento
+                ) {
+                    $itemsDelCaso[] = $item;
+                }
+            } else {
+                $itemsDelCaso = $itemsPorModuloDocumento[$modulacionId][$documento] ?? [];
+            }
+
+            $miembrosDelCaso = [];
+            $agregarMiembro = function ($colaboradorId, $cedula) use (
+                &$miembrosDelCaso,
+                $colaboradoresPorId,
+                $colaboradorIdPorCedula
+            ): void {
+                if ($colaboradorId !== null && isset($colaboradoresPorId[$colaboradorId])) {
+                    $miembrosDelCaso[(int) $colaboradorId] = true;
+                    return;
+                }
+
+                $cedulaKey = PlanPremiacionSupport::normalizeKey($cedula ?? '');
+                if ($cedulaKey !== '' && isset($colaboradorIdPorCedula[$cedulaKey])) {
+                    $miembrosDelCaso[$colaboradorIdPorCedula[$cedulaKey]] = true;
+                }
+            };
+
+            foreach ($itemsDelCaso as $item) {
+                $agregarMiembro($item->colaborador_id, $item->cedula);
+                foreach (is_array($item->tripulacion) ? $item->tripulacion : [] as $miembro) {
+                    if (is_array($miembro)) {
+                        $agregarMiembro($miembro['colaborador_id'] ?? null, $miembro['cedula'] ?? null);
+                    }
+                }
+            }
+
+            $cumplimiento = mb_strtoupper(trim((string) $caso->cumplimiento_cierre), 'UTF-8');
+            $valor = (
+                str_contains($cumplimiento, 'TIEMPO')
+                || str_contains($cumplimiento, 'SI')
+                || str_contains($cumplimiento, '100')
+            ) ? 100.0 : 0.0;
+
+            foreach (array_keys($miembrosDelCaso) as $colaboradorId) {
+                $valoresPorColaborador[$colaboradorId][] = $valor;
+            }
+        }
+
+        return $valoresPorColaborador;
+    }
+
     private function colaboradoresDelCentroReparto(int $mes, int $anio, string $centro): array
     {
         [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $ids = [];
         $cedulas = [];
-        $monthExpr = $this->monthExpression();
+        $monthExpr = PlanPremiacionSupport::monthExpression();
 
         if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
             $modulacionesQuery = DB::table('modulaciones')
@@ -120,7 +249,7 @@ class PlanPremiacionController extends Controller
                         $ids[(int) $item->colaborador_id] = true;
                     }
                     if (! empty($item->cedula)) {
-                        $cedulas[$this->normalizarDocumento($item->cedula)] = true;
+                        $cedulas[PlanPremiacionSupport::normalizeKey($item->cedula)] = true;
                     }
 
                     $tripulacion = json_decode((string) $item->tripulacion, true);
@@ -133,7 +262,7 @@ class PlanPremiacionController extends Controller
                                 $ids[(int) $miembro['colaborador_id']] = true;
                             }
                             if (! empty($miembro['cedula'])) {
-                                $cedulas[$this->normalizarDocumento($miembro['cedula'])] = true;
+                                $cedulas[PlanPremiacionSupport::normalizeKey($miembro['cedula'])] = true;
                             }
                         }
                     }
@@ -152,7 +281,7 @@ class PlanPremiacionController extends Controller
 
             foreach ($eventos as $evento) {
                 if (! empty($evento->documento)) {
-                    $cedulas[$this->normalizarDocumento($evento->documento)] = true;
+                    $cedulas[PlanPremiacionSupport::normalizeKey($evento->documento)] = true;
                 }
             }
         }
@@ -161,11 +290,6 @@ class PlanPremiacionController extends Controller
             'ids' => array_keys($ids),
             'cedulas' => array_keys($cedulas),
         ];
-    }
-
-    private function normalizarDocumento($documento): string
-    {
-        return preg_replace('/[^A-Za-z0-9]/', '', mb_strtoupper(trim((string) $documento), 'UTF-8')) ?? '';
     }
 
     public function index(Request $request): Response
@@ -256,7 +380,7 @@ class PlanPremiacionController extends Controller
             'top3'    => $top3,
             'peores2' => $peores2,
             'cargos'  => $cargosDisponibles,
-            'umbral_checklist' => self::UMBRAL_CHECKLIST,
+            'peso_componente_flota' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA,
             'puede_editar' => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
             'filters' => [
                 'mes'             => $mes,
@@ -346,7 +470,7 @@ class PlanPremiacionController extends Controller
             return $enEsteCentro && ! $enOtroCentro;
         })->values();
 
-        $monthExpr = $this->monthExpression();
+        $monthExpr = PlanPremiacionSupport::monthExpression();
 
         // 2. Conteo de ACIs
         $conteosQuery = Aci::whereIn($monthExpr('fecha_incidente'), $mesesSeleccionados)
@@ -397,11 +521,7 @@ class PlanPremiacionController extends Controller
             ->pluck('promedio_nota', 'identificacion');
 
         // 5. DPO Academy — solo datos del período
-        $normStr = function ($txt) {
-            $str = mb_strtoupper(trim((string) $txt), 'UTF-8');
-            $str = str_replace(['Á','É','Í','Ó','Ú','Ü','Ñ'], ['A','E','I','O','U','U','N'], $str);
-            return preg_replace('/[^A-Z0-9]/', '', $str) ?? $str;
-        };
+        $normStr = fn ($txt) => PlanPremiacionSupport::normalizeKey($txt);
 
         $registrosDpo = DB::table('dpo_academy')
             ->whereIn('mes', $mesesSeleccionados)
@@ -444,91 +564,54 @@ class PlanPremiacionController extends Controller
             if (!empty($r->nombre_completo)) $malasMarcacionesNombresSet[$normStr($r->nombre_completo)]          = true;
         }
 
-        // 8. Eventos Tripulación — solo datos del período
-        $hayPlaneacionesCentro = false;
-        if (\Illuminate\Support\Facades\Schema::hasTable('modulaciones')) {
-            $planeacionesQuery = DB::table('modulaciones')
-                ->where('centro', $centro)
-                ->whereIn($monthExpr('fecha'), $mesesChecklist)
-                ->whereYear('fecha', $anio);
-            $this->limitarFechasHastaHoy($planeacionesQuery, 'fecha', $anio, $mesesChecklist);
-            $hayPlaneacionesCentro = $planeacionesQuery->exists();
-        }
-
+        // Use the entire selected calendar month and only values actually imported for the center.
         $eventosTripulacionQuery = DB::table('eventos_tripulacion')
             ->whereIn($monthExpr('fecha'), $mesesChecklist)
             ->whereYear('fecha', $anio)
-            ->when(
-                $hayPlaneacionesCentro,
-                fn ($q) => $q->whereExists(function ($sub) use ($centro) {
-                    $sub->select(DB::raw(1))
-                        ->from('modulaciones')
-                        ->whereColumn('modulaciones.fecha', 'eventos_tripulacion.fecha')
-                        ->where('modulaciones.centro', $centro);
-                })
-            );
-        $this->limitarFechasHastaHoy($eventosTripulacionQuery, 'eventos_tripulacion.fecha', $anio, $mesesChecklist);
+            ->where('centro', $centro);
         $eventosTripulacionRaw = $eventosTripulacionQuery
-            ->get(['documento','nombre','rechazos','adherencia_tiempo','rmd','adherencia_checklist_pre','adherencia_checklist_post']);
+            ->get(['fecha', 'documento', 'nombre', 'cargo', 'rechazos', 'adherencia_tiempo', 'rmd']);
 
         $rechazosPorDocumento = []; $rechazosPorNombre = [];
         $adherenciaTiempoPorDocumento = []; $adherenciaTiempoPorNombre = [];
         $rmdPorDocumento = []; $rmdPorNombre = [];
-        $checklistPrePorDocumento = []; $checklistPrePorNombre = [];
-        $checklistPostPorDocumento = []; $checklistPostPorNombre = [];
+        $conductorPorDocumento = []; $conductorPorNombre = [];
 
         foreach ($eventosTripulacionRaw as $row) {
             $docKey = !empty($row->documento) ? $normStr($row->documento) : null;
             $nomKey = !empty($row->nombre)    ? $normStr($row->nombre)    : null;
+            $cargoEvento = $normStr($row->cargo ?? '');
+            $fechaEvento = Carbon::parse($row->fecha)->toDateString();
+            if ($cargoEvento !== '' && $fechaEvento <= Carbon::today()->toDateString()) {
+                if ($docKey) {
+                    $conductorPorDocumento[$docKey] = ($conductorPorDocumento[$docKey] ?? false)
+                        || PlanPremiacionSupport::isConductor($row->cargo ?? '');
+                }
+                if ($nomKey) {
+                    $conductorPorNombre[$nomKey] = ($conductorPorNombre[$nomKey] ?? false)
+                        || PlanPremiacionSupport::isConductor($row->cargo ?? '');
+                }
+            }
 
             if ($row->rechazos !== null) {
                 $val = (float) $row->rechazos;
-                if ($docKey) $rechazosPorDocumento[$docKey][] = $val;
-                if ($nomKey) $rechazosPorNombre[$nomKey][]    = $val;
+                if ($docKey) $rechazosPorDocumento[$docKey][$fechaEvento][] = $val;
+                if ($nomKey) $rechazosPorNombre[$nomKey][$fechaEvento][]    = $val;
             }
             if ($row->adherencia_tiempo !== null) {
                 $val = (float) $row->adherencia_tiempo;
-                if ($docKey) $adherenciaTiempoPorDocumento[$docKey][] = $val;
-                if ($nomKey) $adherenciaTiempoPorNombre[$nomKey][]    = $val;
+                if ($docKey) $adherenciaTiempoPorDocumento[$docKey][$fechaEvento][] = $val;
+                if ($nomKey) $adherenciaTiempoPorNombre[$nomKey][$fechaEvento][]    = $val;
             }
             if ($row->rmd !== null && is_numeric($row->rmd)) {
                 $val = (float) $row->rmd;
-                if ($docKey) $rmdPorDocumento[$docKey][] = $val;
-                if ($nomKey) $rmdPorNombre[$nomKey][]    = $val;
-            }
-            if ($row->adherencia_checklist_pre !== null) {
-                $val = (float) $row->adherencia_checklist_pre;
-                if ($docKey) $checklistPrePorDocumento[$docKey][] = $val;
-                if ($nomKey) $checklistPrePorNombre[$nomKey][]    = $val;
-            }
-            if ($row->adherencia_checklist_post !== null) {
-                $val = (float) $row->adherencia_checklist_post;
-                if ($docKey) $checklistPostPorDocumento[$docKey][] = $val;
-                if ($nomKey) $checklistPostPorNombre[$nomKey][]    = $val;
+                if ($docKey) $rmdPorDocumento[$docKey][$fechaEvento][] = $val;
+                if ($nomKey) $rmdPorNombre[$nomKey][$fechaEvento][]    = $val;
             }
         }
 
-        // 9. SAC — solo datos del período
-        $sacQuery = DB::table('sac')
-            ->whereIn($monthExpr('fecha'), $mesesSeleccionados)
-            ->whereYear('fecha', $anio);
-        $this->limitarFechasHastaHoy($sacQuery, 'fecha', $anio, $mesesSeleccionados);
-        $sacRaw = $sacQuery->get(['colaborador_id', 'responsable', 'cumplimiento_cierre', 'aplica']);
-
-        $sacPorColaboradorId = [];
-        $sacPorResponsable   = [];
-        foreach ($sacRaw as $row) {
-            $cumplio = false;
-            if (!empty($row->cumplimiento_cierre)) {
-                $c = mb_strtoupper(trim($row->cumplimiento_cierre), 'UTF-8');
-                if (str_contains($c, 'TIEMPO') || str_contains($c, 'SI') || str_contains($c, '100')) {
-                    $cumplio = true;
-                }
-            }
-            $val = $cumplio ? 100.0 : 0.0;
-            if (!empty($row->colaborador_id)) $sacPorColaboradorId[$row->colaborador_id][] = $val;
-            if (!empty($row->responsable))    $sacPorResponsable[$normStr($row->responsable)][] = $val;
-        }
+        // 9. SAC — el documento se vincula con la tripulación de Modulación.
+        $sacPorColaboradorId = $this->valoresSacPorTripulacion($colaboradores, $mes, $anio, $centro);
 
         $totalAcisQuery = Aci::whereMonth('fecha_incidente', $mes)
             ->whereYear('fecha_incidente', $anio);
@@ -544,10 +627,24 @@ class PlanPremiacionController extends Controller
             ->get()
             ->keyBy('colaborador_id');
 
+        $listadoChecklists = $colaboradores->map(fn ($colaborador) => [
+            'id' => $colaborador->id,
+            'cedula' => $colaborador->cedula,
+            'nombre_completo' => $colaborador->nombre_completo,
+            'cargo' => $colaborador->cargo,
+        ])->all();
+        $calificacionesChecklist = (new ChecklistPremiacionService())->calcularPorPeriodo(
+            $listadoChecklists,
+            $mesesChecklist,
+            $anio,
+            $centro
+        );
+
         // 10b. Cumplimiento Inspección 5S por colaborador (un único query batch)
         $listadoParaServicio = $colaboradores->map(fn ($c) => [
             'id'     => $c->id,
             'cedula' => $c->cedula,
+            'cargo' => $c->cargo,
         ])->all();
         $cumplimiento5s = (new Inspeccion5sCumplimientoService())->calcularPorPeriodo(
             $listadoParaServicio,
@@ -564,10 +661,9 @@ class PlanPremiacionController extends Controller
             $rechazosPorDocumento, $rechazosPorNombre,
             $adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre,
             $rmdPorDocumento, $rmdPorNombre,
-            $checklistPrePorDocumento, $checklistPrePorNombre,
-            $checklistPostPorDocumento, $checklistPostPorNombre,
-            $sacPorColaboradorId, $sacPorResponsable,
-            $checklistsManuales, $normStr, $centro, $cumplimiento5s
+            $sacPorColaboradorId,
+            $checklistsManuales, $calificacionesChecklist, $normStr, $centro, $cumplimiento5s,
+            $conductorPorDocumento, $conductorPorNombre
         ) {
             $aciRealizadas = (int) ($conteosPorColaborador[$colaborador->id] ?? 0);
             $porcentaje    = min(100.0, round(($aciRealizadas / self::META_BASE) * 100, 1));
@@ -627,21 +723,43 @@ class PlanPremiacionController extends Controller
             $porcentajeMalasMarcacionesLabel = $estaEnMalasMarcaciones ? '0%' : '100%';
 
             // Helper de coincidencia
-            $getMetricVals = function ($docMap, $nomMap) use ($colaborador, $normStr) {
-                $vals = !empty($colaborador->cedula) ? ($docMap[$normStr($colaborador->cedula)] ?? null) : null;
-                if ($vals === null && !empty($colaborador->codigo_qr_skap)) $vals = $docMap[$normStr($colaborador->codigo_qr_skap)] ?? null;
-                if ($vals === null && !empty($colaborador->nombre_completo)) $vals = $nomMap[$normStr($colaborador->nombre_completo)] ?? null;
-                return $vals;
+            $getDailyMetricStats = function ($docMap, $nomMap) use ($colaborador, $normStr): array {
+                $dailyValues = !empty($colaborador->cedula) ? ($docMap[$normStr($colaborador->cedula)] ?? null) : null;
+                if ($dailyValues === null && !empty($colaborador->codigo_qr_skap)) {
+                    $dailyValues = $docMap[$normStr($colaborador->codigo_qr_skap)] ?? null;
+                }
+                if ($dailyValues === null && !empty($colaborador->nombre_completo)) {
+                    $dailyValues = $nomMap[$normStr($colaborador->nombre_completo)] ?? null;
+                }
+
+                if ($dailyValues === null) {
+                    return ['promedio' => null, 'dias' => 0];
+                }
+
+                $suma = 0.0;
+                $diasConDatos = 0;
+                foreach ($dailyValues as $valoresDia) {
+                    if ($valoresDia === []) {
+                        continue;
+                    }
+
+                    $suma += array_sum($valoresDia);
+                    $diasConDatos++;
+                }
+
+                return [
+                    'promedio' => $diasConDatos > 0 ? $suma / $diasConDatos : null,
+                    'dias' => $diasConDatos,
+                ];
             };
 
             // Rechazos
-            // Promedio aritmético de los % diarios (misma fórmula que
-            // compensacion-variable-diaria): Σ rechazo_diario_i / N días.
+            // Divide la suma de valores cargados entre las fechas distintas con datos.
             // Se compara SIN redondear contra la meta 2.4% para no voltear
             // casos límite (ej: 2.44 no debe redondearse a 2.4).
-            $valsRechazos = $getMetricVals($rechazosPorDocumento, $rechazosPorNombre);
-            if (!empty($valsRechazos)) {
-                $promedioRechazosRaw   = array_sum($valsRechazos) / count($valsRechazos);
+            $statsRechazos = $getDailyMetricStats($rechazosPorDocumento, $rechazosPorNombre);
+            if ($statsRechazos['promedio'] !== null) {
+                $promedioRechazosRaw   = $statsRechazos['promedio'];
                 $porcentajeRechazos    = round($promedioRechazosRaw, 2);
                 $porcentajeRechazosRaw = $promedioRechazosRaw;
                 $porcentajeRechazosLabel = "{$porcentajeRechazos}%";
@@ -652,9 +770,9 @@ class PlanPremiacionController extends Controller
             }
 
             // Adherencia Tiempo
-            $valsAdherenciaTiempo = $getMetricVals($adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre);
-            if (!empty($valsAdherenciaTiempo)) {
-                $porcentajeAdherenciaTiempo      = round(array_sum($valsAdherenciaTiempo) / count($valsAdherenciaTiempo), 1);
+            $statsAdherenciaTiempo = $getDailyMetricStats($adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre);
+            if ($statsAdherenciaTiempo['promedio'] !== null) {
+                $porcentajeAdherenciaTiempo      = round($statsAdherenciaTiempo['promedio'], 1);
                 $porcentajeAdherenciaTiempoLabel = "{$porcentajeAdherenciaTiempo}%";
             } else {
                 $porcentajeAdherenciaTiempo      = null;
@@ -662,25 +780,45 @@ class PlanPremiacionController extends Controller
             }
 
             // RMD
-            $valsRmd = $getMetricVals($rmdPorDocumento, $rmdPorNombre);
-            if (!empty($valsRmd)) {
-                $promedioRmd      = round(array_sum($valsRmd) / count($valsRmd), 1);
+            $statsRmd = $getDailyMetricStats($rmdPorDocumento, $rmdPorNombre);
+            if ($statsRmd['promedio'] !== null) {
+                $promedioRmd      = round($statsRmd['promedio'], 1);
                 $promedioRmdLabel = "{$promedioRmd}";
             } else {
                 $promedioRmd      = null;
                 $promedioRmdLabel = 'N/A';
             }
 
-            // Checklist Pre/Post — solo Conductores
-            $esConductor = str_contains(strtoupper((string) ($colaborador->cargo ?? '')), 'CONDUCTOR');
+            // Flota eligibility comes from the cargo imported for the evaluation period.
+            $cargoDocKey = $normStr($colaborador->cedula ?? '');
+            $cargoNombreKey = $normStr($colaborador->nombre_completo ?? '');
+            $esConductorEvento = ($cargoDocKey !== '' && ($conductorPorDocumento[$cargoDocKey] ?? false))
+                || ($cargoNombreKey !== '' && ($conductorPorNombre[$cargoNombreKey] ?? false));
+
             $manualCheck = $checklistsManuales->get($colaborador->id);
+            $checklistPre = $calificacionesChecklist[$colaborador->id]['pre'] ?? null;
+            $checklistPost = $calificacionesChecklist[$colaborador->id]['post'] ?? null;
+            $datos5s = $cumplimiento5s[$colaborador->id] ?? null;
+            $esConductor = $esConductorEvento
+                || ($checklistPre['dias_evaluables'] ?? 0) > 0
+                || ($checklistPost['dias_evaluables'] ?? 0) > 0
+                || ($datos5s['dias_evaluables'] ?? 0) > 0;
+            $porcentajeNovedades = $esConductor
+                ? (($manualCheck?->novedades_ok ?? true) ? 100.0 : 0.0)
+                : ($manualCheck?->novedades_ok === null
+                    ? null
+                    : ($manualCheck->novedades_ok ? 100.0 : 0.0));
+            $pesoNovedades = $esConductor
+                ? PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA
+                : ($porcentajeNovedades !== null ? 15.0 : null);
+            $puntosNovedades = $porcentajeNovedades !== null
+                ? round(($porcentajeNovedades / 100) * $pesoNovedades, 2)
+                : null;
             if ($esConductor) {
-                $clPreAprobado    = $manualCheck ? (bool) $manualCheck->cl_pre  : true;
-                $clPostAprobado   = $manualCheck ? (bool) $manualCheck->cl_post : true;
-                $porcentajeChecklistPre      = $clPreAprobado  ? 100.0 : 0.0;
-                $porcentajeChecklistPreLabel = $clPreAprobado  ? 'Aprobado' : 'No Aprobado';
-                $porcentajeChecklistPost      = $clPostAprobado ? 100.0 : 0.0;
-                $porcentajeChecklistPostLabel = $clPostAprobado ? 'Aprobado' : 'No Aprobado';
+                $porcentajeChecklistPre = $checklistPre['porcentaje'] ?? null;
+                $porcentajeChecklistPreLabel = $checklistPre['porcentaje_label'] ?? 'Sin días';
+                $porcentajeChecklistPost = $checklistPost['porcentaje'] ?? null;
+                $porcentajeChecklistPostLabel = $checklistPost['porcentaje_label'] ?? 'Sin días';
                 $promedioClPre  = null;
                 $promedioClPost = null;
             } else {
@@ -720,7 +858,7 @@ class PlanPremiacionController extends Controller
             $resultadoAsistenciaLabel = $resultadoAsistenciaVal === round($resultadoAsistenciaVal) ? (int)$resultadoAsistenciaVal.'%' : "{$resultadoAsistenciaVal}%";
 
             // SAC
-            $valsSac       = $getMetricVals($sacPorColaboradorId, $sacPorResponsable);
+            $valsSac       = $sacPorColaboradorId[$colaborador->id] ?? [];
             $tieneCasosSac = !empty($valsSac);
             if ($tieneCasosSac) {
                 $porcentajeSac      = round(array_sum($valsSac) / count($valsSac), 1);
@@ -751,46 +889,39 @@ class PlanPremiacionController extends Controller
             $resultadoRepartoVal   = round($puntosRechazos + ($calSac * 8) + ($calAdherenciaTiempo * 8) + ($calRmd * 8), 1);
             $resultadoRepartoLabel = "{$resultadoRepartoVal}%";
 
-            // Resultado Flota (15 pts — solo Conductores)
-            // Estructura: CL Pre (7.5%) + Inspección 5S (7.5%).
-            // La 5S reemplaza al CL Post: si el colaborador estuvo programado
-            // en algún vehículo del período, su cumplimiento proviene del
-            // servicio Inspeccion5sCumplimientoService; si no tuvo planeación,
-            // se mantiene el CL Post manual como antes.
+            // Resultado Flota: Novedades, CL Pre, CL Post y 5S suman 15 pts.
             if ($esConductor) {
-                $clPreOk  = $porcentajeChecklistPre !== null && $porcentajeChecklistPre >= 100;
+                $puntosChecklistPre = (float) ($checklistPre['puntos_ponderados'] ?? 0.0);
+                $puntosChecklistPost = (float) ($checklistPost['puntos_ponderados'] ?? 0.0);
 
-                // Leer datos 5S del colaborador (calculados en batch antes del loop)
-                $datos5s         = $cumplimiento5s[$colaborador->id] ?? null;
                 $tiene5s         = $datos5s !== null && $datos5s['dias_evaluables'] > 0;
                 $porcentaje5sVal = $tiene5s ? (float) $datos5s['porcentaje'] : null;
 
                 if ($tiene5s) {
-                    // Columna Inspección 5S viene del servicio
                     $porcentajeInspeccion5s      = $porcentaje5sVal;
                     $porcentajeInspeccion5sLabel = $datos5s['porcentaje_label'];
                     $dias5sEvaluables            = $datos5s['dias_evaluables'];
                     $dias5sCumplidos             = $datos5s['dias_cumplidos'];
                     $dias5sIncumplidos           = $datos5s['dias_incumplidos'];
                     $dias5sExcluidos             = $datos5s['dias_excluidos'];
-                    // Resultado Flota: CL Pre (7.5) + proporcional 5S (7.5)
-                    $resultadoFlotaVal = round(
-                        ($clPreOk ? 7.5 : 0.0) + (($porcentaje5sVal / 100) * 7.5),
+                    $puntosInspeccion5s = round(
+                        ($porcentaje5sVal / 100) * PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA,
                         2
                     );
                 } else {
-                    // Sin planeación en el período: mantiene comportamiento original
-                    // con CL Post manual como segundo componente del 15%.
-                    $clPostOk = $porcentajeChecklistPost !== null && $porcentajeChecklistPost >= 100;
                     $porcentajeInspeccion5s      = null;
                     $porcentajeInspeccion5sLabel = 'N/A';
                     $dias5sEvaluables            = 0;
                     $dias5sCumplidos             = 0;
                     $dias5sIncumplidos           = 0;
                     $dias5sExcluidos             = $datos5s['dias_excluidos'] ?? 0;
-                    $resultadoFlotaVal = ($clPreOk && $clPostOk) ? 15.0 : 0.0;
+                    $puntosInspeccion5s = 0.0;
                 }
 
+                $resultadoFlotaVal = round(
+                    $puntosNovedades + $puntosChecklistPre + $puntosChecklistPost + $puntosInspeccion5s,
+                    2
+                );
                 $resultadoFlotaLabel = number_format($resultadoFlotaVal, $resultadoFlotaVal == round($resultadoFlotaVal) ? 0 : 2, ',', '.').'%';
             } else {
                 $porcentajeInspeccion5s      = null;
@@ -799,12 +930,17 @@ class PlanPremiacionController extends Controller
                 $dias5sCumplidos             = 0;
                 $dias5sIncumplidos           = 0;
                 $dias5sExcluidos             = 0;
-                $resultadoFlotaVal   = null;
-                $resultadoFlotaLabel = 'N/A';
+                $puntosInspeccion5s = null;
+                $resultadoFlotaVal = $puntosNovedades;
+                $resultadoFlotaLabel = $resultadoFlotaVal === null
+                    ? 'N/A'
+                    : number_format($resultadoFlotaVal, $resultadoFlotaVal == round($resultadoFlotaVal) ? 0 : 2, ',', '.').'%';
             }
 
             // Total
             if ($esConductor) {
+                $calificacionTotalVal = round($resultadoVal + $resultadoAsistenciaVal + $resultadoRepartoVal + $resultadoFlotaVal, 1);
+            } elseif ($resultadoFlotaVal !== null) {
                 $calificacionTotalVal = round($resultadoVal + $resultadoAsistenciaVal + $resultadoRepartoVal + $resultadoFlotaVal, 1);
             } else {
                 $calificacionTotalVal = round((($resultadoVal + $resultadoAsistenciaVal + $resultadoRepartoVal) / 85) * 100, 1);
@@ -847,7 +983,7 @@ class PlanPremiacionController extends Controller
                 'resultado_asistencia_label'   => $resultadoAsistenciaLabel,
                 'porcentaje_rechazos'          => $porcentajeRechazos,
                 'porcentaje_rechazos_label'    => $porcentajeRechazosLabel,
-                'dias_rechazos'                => !empty($valsRechazos) ? count($valsRechazos) : null,
+                'dias_rechazos'                => $statsRechazos['dias'] > 0 ? $statsRechazos['dias'] : null,
                 'porcentaje_sac'               => $porcentajeSac,
                 'porcentaje_sac_label'         => $porcentajeSacLabel,
                 'porcentaje_adherencia_tiempo' => $porcentajeAdherenciaTiempo,
@@ -857,11 +993,21 @@ class PlanPremiacionController extends Controller
                 'porcentaje_checklist_pre'     => $porcentajeChecklistPre,
                 'porcentaje_checklist_pre_label' => $porcentajeChecklistPreLabel,
                 'promedio_checklist_pre'       => $promedioClPre,
+                'dias_checklist_pre_evaluables' => $esConductor ? ($checklistPre['dias_evaluables'] ?? 0) : null,
+                'dias_checklist_pre_cumplidos' => $esConductor ? ($checklistPre['dias_cumplidos'] ?? 0) : null,
+                'puntos_checklist_pre' => $esConductor ? ($checklistPre['puntos_ponderados'] ?? 0.0) : null,
                 'porcentaje_checklist_post'    => $porcentajeChecklistPost,
                 'porcentaje_checklist_post_label' => $porcentajeChecklistPostLabel,
                 'promedio_checklist_post'      => $promedioClPost,
+                'dias_checklist_post_evaluables' => $esConductor ? ($checklistPost['dias_evaluables'] ?? 0) : null,
+                'dias_checklist_post_cumplidos' => $esConductor ? ($checklistPost['dias_cumplidos'] ?? 0) : null,
+                'puntos_checklist_post' => $esConductor ? ($checklistPost['puntos_ponderados'] ?? 0.0) : null,
+                'porcentaje_novedades'         => $porcentajeNovedades,
+                'puntos_novedades' => $puntosNovedades,
+                'peso_novedades' => $pesoNovedades,
                 'porcentaje_inspeccion_5s'          => $porcentajeInspeccion5s,
                 'porcentaje_inspeccion_5s_label'    => $porcentajeInspeccion5sLabel,
+                'puntos_inspeccion_5s' => $puntosInspeccion5s,
                 'dias_5s_evaluables'                => $dias5sEvaluables,
                 'dias_5s_cumplidos'                 => $dias5sCumplidos,
                 'dias_5s_incumplidos'               => $dias5sIncumplidos,
@@ -919,7 +1065,7 @@ class PlanPremiacionController extends Controller
 
         $mN = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
         $sheet->setCellValue('A1', "Plan Premiación — {$mN[$mes]} {$anio}");
-        $sheet->mergeCells('A1:S1');
+        $sheet->mergeCells('A1:T1');
         $sheet->getStyle('A1')->applyFromArray([
             'font'      => ['bold'=>true,'size'=>13,'color'=>['rgb'=>'FFFFFF']],
             'fill'      => ['fillType'=>'solid','startColor'=>['rgb'=>$colores['header']]],
@@ -930,14 +1076,14 @@ class PlanPremiacionController extends Controller
         // Fila 2: grupos de pilares
         $pilarCols = [
             'C'=>['C','D','E','F'], 'G'=>['G','H','I','J'],
-            'K'=>['K','L','M','N','O'], 'P'=>['P','Q','R'], 'S'=>['S'],
+            'K'=>['K','L','M','N','O'], 'P'=>['P','Q','R','S','T'], 'U'=>['U'],
         ];
         $grupos = [
             ['col'=>'C','label'=>'SEGURIDAD  35%','color'=>'059669'],
             ['col'=>'G','label'=>'GENTE  15%',    'color'=>'D97706'],
             ['col'=>'K','label'=>'REPARTO  35%',  'color'=>'E11D48'],
             ['col'=>'P','label'=>'FLOTA  15%',    'color'=>'2563EB'],
-            ['col'=>'S','label'=>'TOTAL  100%',   'color'=>'7C3AED'],
+            ['col'=>'U','label'=>'TOTAL  100%',   'color'=>'7C3AED'],
         ];
         foreach ($grupos as $g) {
             $cols   = $pilarCols[$g['col']];
@@ -959,15 +1105,16 @@ class PlanPremiacionController extends Controller
             'C'=>'% ACI (10%)', 'D'=>'% OWD Ruta (15%)', 'E'=>'% Calificaciones (10%)', 'F'=>'Resultado Seg.',
             'G'=>'% DPO (5%)', 'H'=>'% Aus. (5%)', 'I'=>'% Marc. (5%)', 'J'=>'Resultado Gente',
             'K'=>'% Rechazos (11%)', 'L'=>'% SAC (8%)', 'M'=>'% Ad. Tiempo (8%)', 'N'=>'RMD (8%)', 'O'=>'Resultado Rep.',
-            'P'=>'% CL Pre (7.5%)', 'Q'=>'% CL Post (7.5%)', 'R'=>'Resultado Flota',
-            'S'=>'TOTAL 100%',
+            'P'=>'% CL Pre (3,75 pts)', 'Q'=>'% CL Post (3,75 pts)', 'R'=>'Inspección 5S (3,75 pts)',
+            'S'=>'Novedades (3,75 pts conductor / 15 pts manual no conductor)', 'T'=>'Resultado Flota (15 pts)',
+            'U'=>'TOTAL 100%',
         ];
         $pilarBg = [
             'C'=>$colores['seguridad'],'D'=>$colores['seguridad'],'E'=>$colores['seguridad'],'F'=>$colores['seguridad'],
             'G'=>$colores['gente'],    'H'=>$colores['gente'],    'I'=>$colores['gente'],    'J'=>$colores['gente'],
             'K'=>$colores['reparto'],  'L'=>$colores['reparto'],  'M'=>$colores['reparto'],  'N'=>$colores['reparto'],  'O'=>$colores['reparto'],
-            'P'=>$colores['flota'],    'Q'=>$colores['flota'],    'R'=>$colores['flota'],
-            'S'=>$colores['total'],
+            'P'=>$colores['flota'],    'Q'=>$colores['flota'],    'R'=>$colores['flota'],    'S'=>$colores['flota'], 'T'=>$colores['flota'],
+            'U'=>$colores['total'],
         ];
         foreach ($subHeaders as $col => $label) {
             $sheet->setCellValue($col.'3', $label);
@@ -981,7 +1128,7 @@ class PlanPremiacionController extends Controller
         }
         $sheet->getRowDimension(3)->setRowHeight(30);
 
-        $anchos = ['A'=>14,'B'=>30,'C'=>12,'D'=>13,'E'=>14,'F'=>12,'G'=>12,'H'=>12,'I'=>12,'J'=>14,'K'=>12,'L'=>10,'M'=>15,'N'=>10,'O'=>12,'P'=>13,'Q'=>13,'R'=>13,'S'=>12];
+        $anchos = ['A'=>14,'B'=>30,'C'=>12,'D'=>13,'E'=>14,'F'=>12,'G'=>12,'H'=>12,'I'=>12,'J'=>14,'K'=>12,'L'=>10,'M'=>15,'N'=>10,'O'=>12,'P'=>13,'Q'=>13,'R'=>15,'S'=>35,'T'=>13,'U'=>12];
         foreach ($anchos as $col => $ancho) {
             $sheet->getColumnDimension($col)->setWidth($ancho);
         }
@@ -1015,8 +1162,10 @@ class PlanPremiacionController extends Controller
                 'O' => $c['resultado_reparto'].'%',
                 'P' => $na($c['porcentaje_checklist_pre']),
                 'Q' => $na($c['porcentaje_checklist_post']),
-                'R' => $c['resultado_flota'] !== null ? $c['resultado_flota'].'%' : 'N/A',
-                'S' => $c['calificacion_total'].'%',
+                'R' => $na($c['porcentaje_inspeccion_5s']),
+                'S' => $na($c['porcentaje_novedades']),
+                'T' => $c['resultado_flota'] !== null ? $c['resultado_flota'].'%' : 'N/A',
+                'U' => $c['calificacion_total'].'%',
             ];
 
             foreach ($datos as $col => $val) {
@@ -1036,14 +1185,14 @@ class PlanPremiacionController extends Controller
                 'En Progreso'    => 'D97706',
                 default          => 'E11D48',
             };
-            $sheet->getStyle('S'.$fila)->getFont()->getColor()->setRGB($colorEstado);
-            $sheet->getStyle('S'.$fila)->getFont()->setBold(true);
+            $sheet->getStyle('U'.$fila)->getFont()->getColor()->setRGB($colorEstado);
+            $sheet->getStyle('U'.$fila)->getFont()->setBold(true);
             $sheet->getRowDimension($fila)->setRowHeight(16);
             $fila++;
         }
 
         $sheet->freezePane('C4');
-        $sheet->setAutoFilter('A3:S3');
+        $sheet->setAutoFilter('A3:U3');
 
         $filename = "plan_premiacion_{$anio}_{$mes}.xlsx";
 
@@ -1081,15 +1230,16 @@ class PlanPremiacionController extends Controller
             'Pausas Activas (17,5%)', 'EPP (17,5%)', 'Resultado Seg.',
             'Ausentismo (7,5%)', 'Llegadas Tarde (7,5%)', 'Resultado Gente',
             '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
-            '% CL Pre (7.5%)', '% CL Post (7.5%)', 'Resultado Flota',
+            '% CL Pre (3,75 pts)', '% CL Post (3,75 pts)', 'Inspección 5S (3,75 pts)',
+            'Novedades (3,75 pts conductor / 15 pts manual no conductor)', 'Resultado Flota (15 pts)',
             'TOTAL 100%',
         ];
         $groupStyles = [
             ['start' => 3, 'end' => 5, 'label' => 'SEGURIDAD  35%', 'color' => '059669', 'fill' => $colores['seguridad']],
             ['start' => 6, 'end' => 8, 'label' => 'GENTE  15%', 'color' => 'D97706', 'fill' => $colores['gente']],
             ['start' => 9, 'end' => 13, 'label' => 'REPARTO  35%', 'color' => 'E11D48', 'fill' => $colores['reparto']],
-            ['start' => 14, 'end' => 16, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
-            ['start' => 17, 'end' => 17, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
+            ['start' => 14, 'end' => 18, 'label' => 'FLOTA  15%', 'color' => '2563EB', 'fill' => $colores['flota']],
+            ['start' => 19, 'end' => 19, 'label' => 'TOTAL  100%', 'color' => '7C3AED', 'fill' => $colores['total']],
         ];
 
         $columnName = fn (int $index): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
@@ -1123,13 +1273,13 @@ class PlanPremiacionController extends Controller
         ]);
         $sheet->getRowDimension(2)->setRowHeight(18);
 
-        $widths = [14, 30, 20, 14, 14, 16, 18, 14, 12, 10, 15, 10, 12, 13, 13, 13, 12];
+        $widths = [14, 30, 20, 14, 14, 16, 18, 14, 12, 10, 15, 10, 12, 13, 13, 15, 35, 13, 12];
         $pillarFills = array_merge(
             array_fill(0, 2, 'E2E8F0'),
             array_fill(2, 3, $colores['seguridad']),
             array_fill(5, 3, $colores['gente']),
             array_fill(8, 5, $colores['reparto']),
-            array_fill(13, 3, $colores['flota']),
+            array_fill(13, 5, $colores['flota']),
             [$colores['total']]
         );
         foreach ($headers as $index => $label) {
@@ -1165,6 +1315,8 @@ class PlanPremiacionController extends Controller
                 $colaborador['resultado_reparto'].'%',
                 $na($colaborador['porcentaje_checklist_pre']),
                 $na($colaborador['porcentaje_checklist_post']),
+                $na($colaborador['porcentaje_inspeccion_5s']),
+                $na($colaborador['porcentaje_novedades']),
                 $colaborador['resultado_flota'] !== null ? $colaborador['resultado_flota'].'%' : 'N/A',
                 $colaborador['calificacion_total'].'%',
             ];
@@ -1240,11 +1392,6 @@ class PlanPremiacionController extends Controller
         $request->merge(['mes' => $mes, 'anio' => $anio, 'centro' => $centro]);
         $datos = $this->datosColaborador($request, $colaborador);
 
-        $esConductor = str_contains(mb_strtoupper((string) $colaborador->cargo, 'UTF-8'), 'CONDUCTOR');
-        foreach (['cl_pre', 'cl_post'] as $checklist) {
-            $datos['metricas'][$checklist]['aplica'] = $esConductor;
-        }
-
         foreach (['aci', 'dpo', 'ausentismo', 'llegadas_tarde', 'marcaciones', 'sac'] as $metrica) {
             if (isset($datos['metricas'][$metrica])) {
                 $datos['metricas'][$metrica]['meta_desc'] = '';
@@ -1269,7 +1416,7 @@ class PlanPremiacionController extends Controller
         $anio = $request->integer('anio') ?: (int) now()->year;
         [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $centro = $this->centroRequerido($request);
-        $monthExpr = $this->monthExpression();
+        $monthExpr = PlanPremiacionSupport::monthExpression();
 
         if (! $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, $centro)) {
             abort(404);
@@ -1304,11 +1451,7 @@ class PlanPremiacionController extends Controller
         }
 
         // ── OWD Ruta del mes ──────────────────────────────────────────────
-        $normStr = function ($txt): string {
-            $str = mb_strtoupper(trim((string) $txt), 'UTF-8');
-            $str = str_replace(['Á','É','Í','Ó','Ú','Ü','Ñ'], ['A','E','I','O','U','U','N'], $str);
-            return preg_replace('/[^A-Z0-9]/', '', $str) ?? $str;
-        };
+        $normStr = fn ($txt) => PlanPremiacionSupport::normalizeKey($txt);
 
         $preguntasRutaQuery = DB::table('evaluacion_owd_preguntas')
             ->join('evaluaciones_owd', 'evaluacion_owd_preguntas.evaluacion_owd_id', '=', 'evaluaciones_owd.id')
@@ -1395,7 +1538,7 @@ class PlanPremiacionController extends Controller
             );
         $this->limitarFechasHastaHoy($eventosColaboradorQuery, 'fecha', $anio, [$mes]);
         $eventosColaborador = $eventosColaboradorQuery
-            ->get(['documento', 'nombre', 'rechazos', 'adherencia_tiempo', 'rmd', 'adherencia_checklist_pre', 'adherencia_checklist_post'])
+            ->get(['documento', 'nombre', 'rechazos', 'adherencia_tiempo', 'rmd'])
             ->filter(function ($r) use ($colaborador, $normStr) {
                 if (!empty($r->documento) && !empty($colaborador->cedula) && $normStr($r->documento) === $normStr($colaborador->cedula)) return true;
                 if (!empty($r->nombre) && !empty($colaborador->nombre_completo) && $normStr($r->nombre) === $normStr($colaborador->nombre_completo)) return true;
@@ -1406,15 +1549,53 @@ class PlanPremiacionController extends Controller
         $evento = $eventosColaborador->first();
 
         // Solo aplica para conductores
-        $esConductor = str_contains(strtoupper((string)($colaborador->cargo ?? '')), 'CONDUCTOR');
+        $esConductorEvento = $this->esConductorEnPeriodo($colaborador, $mes, $anio, $centro);
 
         $manualCheck = ChecklistPlanPremiacion::where('colaborador_id', $colaborador->id)
             ->where('mes', $mes)
             ->where('anio', $anio)
             ->first();
 
-        $clPreAprobado  = $manualCheck ? (bool)$manualCheck->cl_pre : true;
-        $clPostAprobado = $manualCheck ? (bool)$manualCheck->cl_post : true;
+        $checklistCalculado = (new ChecklistPremiacionService())->calcularPorPeriodo(
+            [[
+                'id' => $colaborador->id,
+                'cedula' => $colaborador->cedula,
+                'nombre_completo' => $colaborador->nombre_completo,
+                'cargo' => $colaborador->cargo,
+            ]],
+            [$mes],
+            $anio,
+            $centro
+        )[$colaborador->id] ?? null;
+        $checklistPre = $checklistCalculado['pre'] ?? null;
+        $checklistPost = $checklistCalculado['post'] ?? null;
+        $datos5s = (new Inspeccion5sCumplimientoService())->calcularPorPeriodo(
+            [['id' => $colaborador->id, 'cedula' => $colaborador->cedula, 'cargo' => $colaborador->cargo]],
+            $mes,
+            $anio,
+            $centro
+        )[$colaborador->id] ?? null;
+        $esConductor = $esConductorEvento
+            || ($checklistPre['dias_evaluables'] ?? 0) > 0
+            || ($checklistPost['dias_evaluables'] ?? 0) > 0
+            || ($datos5s['dias_evaluables'] ?? 0) > 0;
+        $porcentaje5s = $datos5s !== null && $datos5s['dias_evaluables'] > 0
+            ? (float) $datos5s['porcentaje']
+            : null;
+        $puntos5s = $porcentaje5s !== null
+            ? round(($porcentaje5s / 100) * PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA, 2)
+            : 0.0;
+        $porcentajeNovedades = $esConductor
+            ? (($manualCheck?->novedades_ok ?? true) ? 100.0 : 0.0)
+            : ($manualCheck?->novedades_ok === null
+                ? null
+                : ($manualCheck->novedades_ok ? 100.0 : 0.0));
+        $pesoNovedades = $esConductor
+            ? PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA
+            : ($porcentajeNovedades !== null ? 15.0 : null);
+        $puntosNovedades = $porcentajeNovedades !== null
+            ? round(($porcentajeNovedades / 100) * $pesoNovedades, 2)
+            : null;
 
         // ── Ausentismo manual, con estado independiente por centro ────────
         $ausentismoAprobado = $centro === 'UD'
@@ -1443,14 +1624,9 @@ class PlanPremiacionController extends Controller
                 return false;
             });
 
-        // ── SAC ───────────────────────────────────────────────────────────
-        $casosSacQuery = DB::table('sac')
-            ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio);
-        $this->limitarFechasHastaHoy($casosSacQuery, 'fecha', $anio, [$mes]);
-        $casosSac = $casosSacQuery
-            ->where('colaborador_id', $colaborador->id)
-            ->count();
+        // ── SAC — documento de transporte compartido por toda la tripulación ──
+        $valoresSac = $this->valoresSacPorTripulacion(collect([$colaborador]), $mes, $anio, $centro);
+        $casosSac = count($valoresSac[$colaborador->id] ?? []);
 
         // ── Armar métricas por pilar ──────────────────────────────────────
         $metricasSeguridad = $centro === 'UD'
@@ -1499,18 +1675,50 @@ class PlanPremiacionController extends Controller
             'rmd'            => ['valor' => $evento?->rmd !== null ? ((float)$evento->rmd >= 4 ? 100.0 : 0.0) : null, 'label' => $evento?->rmd !== null ? ((float)$evento->rmd >= 4 ? '100%' : '0%') : 'N/A', 'pilar' => 'Reparto', 'peso' => 8, 'emoji' => '🏆', 'titulo' => 'RMD', 'meta_desc' => 'Promedio ≥ 4 = 100%'],
             // FLOTA — solo aplica para Conductores de Reparto
             'cl_pre'         => [
-                'valor'    => $esConductor ? ($clPreAprobado ? 100.0 : 0.0) : null,
-                'label'    => $esConductor ? ($clPreAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
-                'pilar'    => 'Flota', 'peso' => 7.5, 'emoji' => '🔍', 'titulo' => 'Checklist Pre',
-                'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
+                'valor'    => $esConductor ? ($checklistPre['porcentaje'] ?? null) : null,
+                'label'    => $esConductor ? ($checklistPre['porcentaje_label'] ?? 'Sin días') : 'N/A',
+                'pilar'    => 'Flota', 'peso' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA, 'emoji' => '🔍', 'titulo' => 'Checklist Pre',
+                'meta_desc' => 'Promedio mensual: días con CHECK realizado / días de vehículo asignados × 100.',
+                'dias_evaluables' => $esConductor ? ($checklistPre['dias_evaluables'] ?? 0) : null,
+                'dias_cumplidos' => $esConductor ? ($checklistPre['dias_cumplidos'] ?? 0) : null,
+                'puntos_ponderados' => $esConductor ? ($checklistPre['puntos_ponderados'] ?? 0.0) : null,
             ],
             'cl_post'        => [
-                'valor'    => $esConductor ? ($clPostAprobado ? 100.0 : 0.0) : null,
-                'label'    => $esConductor ? ($clPostAprobado ? 'Aprobado' : 'No Aprobado') : 'N/A',
-                'pilar'    => 'Flota', 'peso' => 7.5, 'emoji' => '🏁', 'titulo' => 'Checklist Post',
-                'meta_desc' => 'Solo conductores · Default Aprobado (100%)',
+                'valor'    => $esConductor ? ($checklistPost['porcentaje'] ?? null) : null,
+                'label'    => $esConductor ? ($checklistPost['porcentaje_label'] ?? 'Sin días') : 'N/A',
+                'pilar'    => 'Flota', 'peso' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA, 'emoji' => '🏁', 'titulo' => 'Checklist Post',
+                'meta_desc' => 'Promedio mensual: días con CHECK realizado / días de vehículo asignados × 100.',
+                'dias_evaluables' => $esConductor ? ($checklistPost['dias_evaluables'] ?? 0) : null,
+                'dias_cumplidos' => $esConductor ? ($checklistPost['dias_cumplidos'] ?? 0) : null,
+                'puntos_ponderados' => $esConductor ? ($checklistPost['puntos_ponderados'] ?? 0.0) : null,
+            ],
+            'novedades' => [
+                'valor' => $porcentajeNovedades,
+                'label' => $porcentajeNovedades === null ? 'N/A' : "{$porcentajeNovedades}%",
+                'pilar' => 'Flota', 'peso' => $pesoNovedades,
+                'emoji' => '🛠️', 'titulo' => 'Novedades (Pérdidas o daños)',
+                'meta_desc' => $esConductor
+                    ? 'Manual · 3,75 puntos para conductores.'
+                    : 'Manual · Si se asigna a un no conductor, aporta los 15 puntos de Flota.',
+                'puntos_ponderados' => $puntosNovedades,
+            ],
+            'inspeccion_5s' => [
+                'valor' => $porcentaje5s,
+                'label' => ! $esConductor
+                    ? 'N/A'
+                    : ($porcentaje5s === null ? 'Sin días' : $datos5s['porcentaje_label']),
+                'pilar' => 'Flota', 'peso' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA,
+                'emoji' => '✅', 'titulo' => 'Inspección 5S',
+                'meta_desc' => 'Días cumplidos / días evaluables × 100; sin días evaluables aporta 0 puntos.',
+                'dias_evaluables' => $esConductor ? ($datos5s['dias_evaluables'] ?? 0) : null,
+                'dias_cumplidos' => $esConductor ? ($datos5s['dias_cumplidos'] ?? 0) : null,
+                'puntos_ponderados' => $esConductor ? $puntos5s : null,
             ],
         ]);
+        foreach (['cl_pre', 'cl_post', 'inspeccion_5s'] as $metricaFlota) {
+            $metricas[$metricaFlota]['aplica'] = $esConductor;
+        }
+        $metricas['novedades']['aplica'] = $porcentajeNovedades !== null;
 
         // Meses disponibles para el selector
         $mesesDisponibles = [];
@@ -1538,23 +1746,19 @@ class PlanPremiacionController extends Controller
             'mes'                => $mes,
             'anio'               => $anio,
             'meses_disponibles'  => $mesesDisponibles,
-            'umbral_checklist'   => self::UMBRAL_CHECKLIST,
             'centro'             => $centro,
             'puede_editar'       => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
         ];
     }
 
-    /**
-     * Alterna manualmente el estado del checklist (Pre o Post) para un conductor en un mes/año.
-     * POST /modules/gente/plan-premiacion/toggle-checklist
-     */
-    public function toggleChecklist(Request $request): \Illuminate\Http\RedirectResponse
+    public function toggleNovedades(Request $request): \Illuminate\Http\RedirectResponse
     {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
         $validated = $request->validate([
             'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
-            'tipo'           => ['required', 'string', 'in:pre,post'],
             'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
         if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
@@ -1562,8 +1766,12 @@ class PlanPremiacionController extends Controller
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $centroSolicitado = $validated['centro'];
-        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], $centroSolicitado);
+        $this->asegurarColaboradorDelCentro(
+            $colaborador,
+            $validated['mes'],
+            $validated['anio'],
+            $validated['centro']
+        );
 
         $record = ChecklistPlanPremiacion::firstOrCreate(
             [
@@ -1572,18 +1780,19 @@ class PlanPremiacionController extends Controller
                 'anio'           => $validated['anio'],
             ],
             [
-                'cl_pre'         => true,
-                'cl_post'        => true,
-                'updated_by'     => $request->user()?->id,
+                'cl_pre'      => true,
+                'cl_post'     => true,
+                'updated_by'  => $request->user()?->id,
             ]
         );
-
-        if ($validated['tipo'] === 'pre') {
-            $record->cl_pre = !$record->cl_pre;
-        } else {
-            $record->cl_post = !$record->cl_post;
-        }
-
+        $record->novedades_ok = $record->novedades_ok === null
+            ? ! $this->esConductorEnPeriodo(
+                $colaborador,
+                $validated['mes'],
+                $validated['anio'],
+                $validated['centro']
+            )
+            : ! $record->novedades_ok;
         $record->updated_by = $request->user()?->id;
         $record->save();
 
@@ -1717,6 +1926,75 @@ class PlanPremiacionController extends Controller
         return back();
     }
 
+    private function esConductorEnPeriodo(Colaborador $colaborador, int $mes, int $anio, string $centro): bool
+    {
+        if (empty($colaborador->cedula) && empty($colaborador->nombre_completo)) {
+            return false;
+        }
+
+        $eventos = DB::table('eventos_tripulacion')
+            ->whereMonth('fecha', $mes)
+            ->whereYear('fecha', $anio)
+            ->whereDate('fecha', '<=', Carbon::today()->toDateString())
+            ->where(function ($query) use ($centro): void {
+                $query->where('centro', strtoupper($centro))
+                    ->orWhereNull('centro');
+            })
+            ->whereNotNull('cargo')
+            ->whereRaw("TRIM(cargo) <> ''")
+            ->get(['cargo', 'documento', 'nombre'])
+            ->filter(function ($evento) use ($colaborador): bool {
+                $documentoEvento = PlanPremiacionSupport::normalizeKey($evento->documento ?? '');
+                $documentoColaborador = PlanPremiacionSupport::normalizeKey($colaborador->cedula ?? '');
+                $nombreEvento = PlanPremiacionSupport::normalizeKey($evento->nombre ?? '');
+                $nombreColaborador = PlanPremiacionSupport::normalizeKey($colaborador->nombre_completo ?? '');
+
+                return ($documentoColaborador !== '' && $documentoEvento === $documentoColaborador)
+                    || ($nombreColaborador !== '' && $nombreEvento === $nombreColaborador);
+            });
+
+        $cedula = PlanPremiacionSupport::normalizeKey($colaborador->cedula ?? '');
+        $nombre = PlanPremiacionSupport::normalizeKey($colaborador->nombre_completo ?? '');
+        if ($eventos->contains(function ($evento) use ($cedula, $nombre): bool {
+            $coincideCedula = $cedula !== ''
+                && PlanPremiacionSupport::normalizeKey($evento->documento ?? '') === $cedula;
+            $coincideNombre = $nombre !== ''
+                && PlanPremiacionSupport::normalizeKey($evento->nombre ?? '') === $nombre;
+
+            return ($coincideCedula || $coincideNombre)
+                && PlanPremiacionSupport::isConductor($evento->cargo ?? '');
+        })) {
+            return true;
+        }
+
+        $checklists = (new ChecklistPremiacionService())->calcularPorPeriodo(
+            [[
+                'id' => $colaborador->id,
+                'cedula' => $colaborador->cedula,
+                'nombre_completo' => $colaborador->nombre_completo,
+                'cargo' => $colaborador->cargo,
+            ]],
+            [$mes],
+            $anio,
+            $centro
+        )[$colaborador->id] ?? [];
+        if (($checklists['pre']['dias_evaluables'] ?? 0) > 0) {
+            return true;
+        }
+
+        $inspecciones5s = (new Inspeccion5sCumplimientoService())->calcularPorPeriodo(
+            [['id' => $colaborador->id, 'cedula' => $colaborador->cedula, 'cargo' => $colaborador->cargo]],
+            $mes,
+            $anio,
+            $centro
+        )[$colaborador->id] ?? null;
+        if (($inspecciones5s['dias_evaluables'] ?? 0) > 0) {
+            return true;
+        }
+
+        return false;
+    }
+
     private function asegurarColaboradorDelCentro(Colaborador $colaborador, int $mes, int $anio, string $centro): void
     {
         if (! $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, $centro)) {
@@ -1758,7 +2036,7 @@ class PlanPremiacionController extends Controller
 
     private function evidenciaIncluyeColaborador(Colaborador $colaborador, array $ids, array $cedulas): bool
     {
-        $cedula = $this->normalizarDocumento($colaborador->cedula);
+        $cedula = PlanPremiacionSupport::normalizeKey($colaborador->cedula);
 
         return isset($ids[$colaborador->id]) || ($cedula !== '' && isset($cedulas[$cedula]));
     }

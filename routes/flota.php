@@ -157,6 +157,9 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
         Route::put('inspecciones-5s/{id}', [Inspeccion5sController::class, 'update'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.update');
+        Route::post('inspecciones-5s/{id}/rescates', [Inspeccion5sController::class, 'registrarRescate'])
+            ->where('id', '[0-9]+')
+            ->name('inspecciones-5s.rescates.store');
         Route::delete('inspecciones-5s/{id}', [Inspeccion5sController::class, 'destroy'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.destroy');
