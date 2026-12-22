@@ -58,6 +58,7 @@ return new class extends Migration
 
         $this->ensureEvaluationColumn('vehiculo_inspeccion_5s_respuestas');
         $this->ensureEvaluationColumn('vehiculo_inspeccion_5s_evidencias');
+        $this->ensureRespuestaInspectionIndex();
 
         if (Schema::hasIndex('vehiculo_inspeccion_5s_respuestas', '5s_respuesta_inspec_criterio_unique', 'unique')) {
             Schema::table('vehiculo_inspeccion_5s_respuestas', function (Blueprint $table): void {
@@ -86,6 +87,19 @@ return new class extends Migration
 
         Schema::dropIfExists('vehiculo_inspeccion_5s_evaluaciones');
         Schema::dropIfExists('vehiculo_inspeccion_5s_asignaciones');
+    }
+
+    private function ensureRespuestaInspectionIndex(): void
+    {
+        $hasAlternativeIndex = collect(Schema::getIndexes('vehiculo_inspeccion_5s_respuestas'))
+            ->contains(fn (array $index): bool => ($index['columns'][0] ?? null) === 'inspeccion_id'
+                && ! ($index['unique'] && $index['columns'] === ['inspeccion_id', 'criterio_id']));
+
+        if (! $hasAlternativeIndex) {
+            Schema::table('vehiculo_inspeccion_5s_respuestas', function (Blueprint $table): void {
+                $table->index('inspeccion_id', '5s_respuesta_inspeccion_fk_idx');
+            });
+        }
     }
 
     private function ensureEvaluationColumn(string $tableName): void

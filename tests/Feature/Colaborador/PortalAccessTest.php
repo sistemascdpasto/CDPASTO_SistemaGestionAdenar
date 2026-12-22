@@ -194,6 +194,8 @@ class PortalAccessTest extends TestCase
                 ->where('metricas.sac.meta_desc', '')
                 ->where('metricas.cl_pre.aplica', true)
                 ->where('metricas.cl_post.aplica', true)
+                ->where('metricas.cl_pre.valor', null)
+                ->where('metricas.cl_post.valor', null)
                 ->has('historial_aci')
             );
     }

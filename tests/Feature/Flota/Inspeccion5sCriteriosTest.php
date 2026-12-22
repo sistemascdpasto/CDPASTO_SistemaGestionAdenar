@@ -51,6 +51,15 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertTrue(Schema::hasColumn('vehiculo_inspeccion_5s_evidencias', 'evaluacion_id'));
         $this->assertTrue(Schema::hasIndex(
             'vehiculo_inspeccion_5s_respuestas',
+            '5s_respuesta_inspeccion_fk_idx'
+        ));
+        $this->assertFalse(Schema::hasIndex(
+            'vehiculo_inspeccion_5s_respuestas',
+            '5s_respuesta_inspec_criterio_unique',
+            'unique'
+        ));
+        $this->assertTrue(Schema::hasIndex(
+            'vehiculo_inspeccion_5s_respuestas',
             '5s_respuesta_evaluacion_criterio_unique',
             'unique'
         ));

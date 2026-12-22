@@ -1992,7 +1992,8 @@ class PlanPremiacionController extends Controller
             return true;
         }
 
-        return false;
+        return $eventos->isEmpty()
+            && PlanPremiacionSupport::isConductor($colaborador->cargo);
     }
 
     private function asegurarColaboradorDelCentro(Colaborador $colaborador, int $mes, int $anio, string $centro): void
