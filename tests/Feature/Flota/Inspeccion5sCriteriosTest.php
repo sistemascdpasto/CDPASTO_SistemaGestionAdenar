@@ -37,6 +37,25 @@ class Inspeccion5sCriteriosTest extends TestCase
 
     private const CRITERIOS_LEGACY = ['seiri', 'seiton', 'seiso', 'seiketsu', 'shitsuke'];
 
+    public function test_5s_schema_migration_can_be_reapplied_when_tables_already_exist(): void
+    {
+        $migration = require database_path(
+            'migrations/2026_12_21_143209_create_vehiculo_inspeccion_5s_asignaciones_and_evaluaciones_tables.php'
+        );
+
+        $migration->up();
+
+        $this->assertTrue(Schema::hasTable('vehiculo_inspeccion_5s_asignaciones'));
+        $this->assertTrue(Schema::hasTable('vehiculo_inspeccion_5s_evaluaciones'));
+        $this->assertTrue(Schema::hasColumn('vehiculo_inspeccion_5s_respuestas', 'evaluacion_id'));
+        $this->assertTrue(Schema::hasColumn('vehiculo_inspeccion_5s_evidencias', 'evaluacion_id'));
+        $this->assertTrue(Schema::hasIndex(
+            'vehiculo_inspeccion_5s_respuestas',
+            '5s_respuesta_evaluacion_criterio_unique',
+            'unique'
+        ));
+    }
+
     public function test_store_requires_corrective_action_for_no_and_sets_authenticated_responsible(): void
     {
         Storage::fake('public');

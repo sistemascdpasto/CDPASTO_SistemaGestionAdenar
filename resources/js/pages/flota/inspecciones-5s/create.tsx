@@ -411,7 +411,17 @@ function InspeccionPendiente({ fecha, centro, placa, placa_adicional, tripulante
 
 // ─── Resumen ───────────────────────────────────────────────────────────────
 
-function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm }) {
+function ResumenInspeccion({
+    props,
+    form,
+    busquedaConductor,
+    setBusquedaConductor,
+}: {
+    props: Props;
+    form: InspeccionForm;
+    busquedaConductor: string;
+    setBusquedaConductor: (value: string) => void;
+}) {
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
@@ -1007,7 +1017,12 @@ export default function Inspeccion5sCreate(props: Props) {
                 ) : (
                     <form onSubmit={form.handleSubmit} className="space-y-5">
                         <div className="grid gap-5 lg:grid-cols-3">
-                            <ResumenInspeccion props={props} form={form} />
+                            <ResumenInspeccion
+                                props={props}
+                                form={form}
+                                busquedaConductor={busquedaConductor}
+                                setBusquedaConductor={setBusquedaConductor}
+                            />
                             <CriteriosTable catalogo={props.catalogo_criterios} form={form} soloLectura={solo_lectura} />
                         </div>
 
