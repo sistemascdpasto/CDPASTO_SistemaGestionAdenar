@@ -94,9 +94,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
             if (filtroPlaca && !v.placa.toUpperCase().includes(filtroPlaca.toUpperCase())) return false;
             if (filtroColaborador) {
                 const q = filtroColaborador.toLowerCase();
-                const enTripulacion = v.tripulantes.some(
-                    (t) => t.nombres.toLowerCase().includes(q) || t.cedula.includes(q),
-                );
+                const enTripulacion = v.tripulantes.some((t) => t.nombres.toLowerCase().includes(q) || t.cedula.includes(q));
                 if (!enTripulacion) return false;
             }
             return true;
@@ -114,7 +112,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
             <Head title="Inspección 5S de Vehículos" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
+                <div className="border-border/70 bg-card shared-card page-title-card rounded-2xl border px-8 py-6 pt-6 pb-4 shadow-sm">
                     <div className="mb-4 flex items-center justify-between gap-4">
                         <div className="flex shrink-0 items-center gap-3">
                             <div
@@ -126,9 +124,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                             <div>
                                 <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Inspección 5S de Vehículos</h1>
                                 <p className="text-muted-foreground mt-0.5 text-sm">
-                                    {colaborador_nombre
-                                        ? `Hola, ${colaborador_nombre}.`
-                                        : 'Consulta las inspecciones asignadas a tu usuario.'}
+                                    {colaborador_nombre ? `Hola, ${colaborador_nombre}.` : 'Consulta las inspecciones asignadas a tu usuario.'}
                                 </p>
                             </div>
                         </div>
@@ -266,7 +262,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                     <TableCell className="text-foreground font-normal">{vehiculo.centro}</TableCell>
                                                     <TableCell className="text-foreground font-normal">{config.label}</TableCell>
                                                     <TableCell className="text-right">
-                                                        {vehiculo.inspeccion_id !== null ? (
+                                                        {vehiculo.inspeccion_id !== null && (
                                                             <div className="inline-flex items-center gap-1">
                                                                 <Link
                                                                     href={
