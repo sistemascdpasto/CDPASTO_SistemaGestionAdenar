@@ -81,7 +81,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
     const { props } = usePage<{ flash?: { error?: string; success?: string } }>();
     const flashError = props.flash?.error;
 
-    const [filtroColaborador, setFiltroColaborador] = useState('');
+    const [filtroConductor, setFiltroConductor] = useState('');
     const [filtroPlaca, setFiltroPlaca] = useState('');
 
     const completadas = vehiculos_asignados.filter((v) => estadoDeVehiculo(v) === 'completada');
@@ -92,10 +92,10 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
     const vehiculosFiltrados = [...vehiculos_asignados]
         .filter((v) => {
             if (filtroPlaca && !v.placa.toUpperCase().includes(filtroPlaca.toUpperCase())) return false;
-            if (filtroColaborador) {
-                const q = filtroColaborador.toLowerCase();
-                const enTripulacion = v.tripulantes.some((t) => t.nombres.toLowerCase().includes(q) || t.cedula.includes(q));
-                if (!enTripulacion) return false;
+            if (filtroConductor) {
+                const conductor = v.tripulantes[0];
+                const q = filtroConductor.toLowerCase();
+                if (!conductor || !(conductor.nombres.toLowerCase().includes(q) || conductor.cedula.includes(q))) return false;
             }
             return true;
         })
@@ -168,15 +168,15 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                             />
                         </div>
                         <div>
-                            <label htmlFor="filtro-colaborador" className="text-foreground mb-1 block text-[11px] font-medium">
-                                Colaborador
+                            <label htmlFor="filtro-conductor" className="text-foreground mb-1 block text-[11px] font-medium">
+                                Conductor
                             </label>
                             <Input
-                                id="filtro-colaborador"
+                                id="filtro-conductor"
                                 type="text"
-                                placeholder="Nombre o cédula…"
-                                value={filtroColaborador}
-                                onChange={(e) => setFiltroColaborador(e.target.value)}
+                                placeholder="Nombre o cédula del conductor…"
+                                value={filtroConductor}
+                                onChange={(e) => setFiltroConductor(e.target.value)}
                                 className="h-9 text-sm"
                             />
                         </div>
