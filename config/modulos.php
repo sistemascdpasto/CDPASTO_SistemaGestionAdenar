@@ -80,7 +80,6 @@ return [
         'plan-padrinos' => ['label' => 'Plan Padrinos', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota', 'Colaborador']],
         'plan-premiacion' => ['label' => 'Plan Premiación', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota']],
         'calificaciones' => ['label' => 'Calificaciones', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota']],
-        'dpo-academy' => ['label' => 'DPO Academy', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota']],
         'ausentismo' => ['label' => 'Ausentismo', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota']],
         'contratos' => ['label' => 'Contratos', 'roles' => ['Gente', 'Contratos']],
         'asistencia-geovictoria' => ['label' => 'Asistencia GeoVictoria', 'roles' => ['Gente', 'Reparto']],

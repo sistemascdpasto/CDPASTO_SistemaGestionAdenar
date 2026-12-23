@@ -15,6 +15,8 @@ class ChecklistPlanPremiacion extends Model
         'colaborador_id',
         'mes',
         'anio',
+        'dpo_ok',
+        'dpo_observacion',
         'cl_pre',
         'cl_post',
         'novedades_ok',
@@ -29,6 +31,7 @@ class ChecklistPlanPremiacion extends Model
     protected $casts = [
         'mes'           => 'integer',
         'anio'          => 'integer',
+        'dpo_ok'        => 'boolean',
         'cl_pre'        => 'boolean',
         'cl_post'       => 'boolean',
         'novedades_ok'  => 'boolean',

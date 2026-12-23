@@ -227,7 +227,6 @@ export const modules: ModuleDef[] = [
             },
             { title: 'Plan Premiación', slug: 'plan-premiacion', icon: Trophy },
             { title: 'Calificaciones', slug: 'calificaciones', icon: GraduationCap },
-            { title: 'DPO Academy', slug: 'dpo-academy', icon: BookOpen },
             { title: 'Ausentismo', slug: 'ausentismo', icon: CalendarDays },
             { title: 'Contratos', slug: 'contratos', icon: FileStack },
             { title: 'Asistencia GeoVictoria', slug: 'asistencia-geovictoria', icon: Clock },

@@ -48,7 +48,6 @@ class OpcionCatalogoController extends Controller
         ],
         'centro' => [
             ['colaboradores', 'centro', null],
-            ['dpo_academy', 'centro', null],
             ['checklist_vehiculos', 'centro', null],
             ['medicion_tiempos_inventario', 'centro', null],
             ['vehiculos', 'centro', null],

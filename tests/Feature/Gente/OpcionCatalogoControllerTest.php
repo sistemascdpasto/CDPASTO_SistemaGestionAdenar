@@ -31,7 +31,6 @@ class OpcionCatalogoControllerTest extends TestCase
 
     private function crearReferenciasCentro(string $centro): void
     {
-        DB::table('dpo_academy')->insert(['nombre' => 'Registro DPO', 'centro' => $centro]);
         DB::table('checklist_vehiculos')->insert(['id_form' => 'FORM-'.$centro, 'centro' => $centro]);
         DB::table('medicion_tiempos_inventario')->insert([
             'fecha_medicion' => '2026-01-01',
@@ -313,7 +312,6 @@ class OpcionCatalogoControllerTest extends TestCase
             ->assertSessionHas('status');
 
         $this->assertDatabaseHas('opciones_catalogo', ['id' => $centro->id, 'nombre' => 'BB']);
-        $this->assertDatabaseHas('dpo_academy', ['nombre' => 'Registro DPO', 'centro' => 'BB']);
         $this->assertDatabaseHas('checklist_vehiculos', ['id_form' => 'FORM-AA', 'centro' => 'BB']);
         $this->assertDatabaseHas('medicion_tiempos_inventario', ['placa_vehiculo' => 'AAA111', 'centro' => 'BB']);
         $this->assertDatabaseHas('vehiculos', ['placa' => 'AAA111', 'centro' => 'BB']);

@@ -520,29 +520,8 @@ class PlanPremiacionController extends Controller
             ->groupBy('identificacion')
             ->pluck('promedio_nota', 'identificacion');
 
-        // 5. DPO Academy — solo datos del período
+        // 5. Normalización para relacionar las fuentes del período.
         $normStr = fn ($txt) => PlanPremiacionSupport::normalizeKey($txt);
-
-        $registrosDpo = DB::table('dpo_academy')
-            ->whereIn('mes', $mesesSeleccionados)
-            ->where('anio', $anio)
-            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
-            ->where(function ($q) use ($centro) {
-                $q->whereRaw("UPPER(TRIM(centro)) = ?", [$centro]);
-                if ($centro === 'UD') {
-                    $q->orWhereNull('centro');
-                }
-            })
-            ->select(['colaborador_id', 'qr_safety', 'nombre'])
-            ->get();
-
-        $dpoColaboradorIds = $registrosDpo->pluck('colaborador_id')->filter()->unique()->flip()->toArray();
-        $dpoQrSafetySet = [];
-        $dpoNombresSet  = [];
-        foreach ($registrosDpo as $r) {
-            if ($r->qr_safety) $dpoQrSafetySet[$normStr($r->qr_safety)] = true;
-            if ($r->nombre)    $dpoNombresSet[$normStr($r->nombre)]      = true;
-        }
 
         // 6. Malas Marcaciones — solo datos del período
         $correccionesQuery = DB::table('correcciones_marcaciones')
@@ -656,7 +635,6 @@ class PlanPremiacionController extends Controller
         // 11. Procesar datos por colaborador
         $todosCalculados = $colaboradores->map(function ($colaborador) use (
             $conteosPorColaborador, $preguntasRutaPorColaborador, $promediosCalificaciones,
-            $dpoColaboradorIds, $dpoQrSafetySet, $dpoNombresSet,
             $malasMarcacionesIdentificacionesSet, $malasMarcacionesNombresSet,
             $rechazosPorDocumento, $rechazosPorNombre,
             $adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre,
@@ -695,16 +673,12 @@ class PlanPremiacionController extends Controller
                 $promedioCalificacionLabel = 'N/A';
             }
 
-            // DPO
-            $estaEnDpo = isset($dpoColaboradorIds[$colaborador->id]);
-            if (!$estaEnDpo && !empty($colaborador->codigo_qr_skap)) $estaEnDpo = isset($dpoQrSafetySet[$normStr($colaborador->codigo_qr_skap)]);
-            if (!$estaEnDpo && !empty($colaborador->cedula))          $estaEnDpo = isset($dpoQrSafetySet[$normStr($colaborador->cedula)]) || isset($dpoNombresSet[$normStr($colaborador->cedula)]);
-            if (!$estaEnDpo && !empty($colaborador->nombre_completo)) $estaEnDpo = isset($dpoNombresSet[$normStr($colaborador->nombre_completo)]);
-            $porcentajeDpo      = $estaEnDpo ? 0.0 : 100.0;
-            $porcentajeDpoLabel = $estaEnDpo ? '0%' : '100%';
-
-            // Ausentismo
-            $manualAusentismo       = $checklistsManuales->get($colaborador->id);
+            // Indicadores manuales de Gente
+            $manualCheck            = $checklistsManuales->get($colaborador->id);
+            $dpoOk                  = (bool) ($manualCheck?->dpo_ok ?? true);
+            $porcentajeDpo          = $dpoOk ? 100.0 : 0.0;
+            $porcentajeDpoLabel     = $dpoOk ? '100%' : '0%';
+            $manualAusentismo       = $manualCheck;
             $ausentismoAprobadoUc   = $manualAusentismo ? (bool) $manualAusentismo->ausentismo_ok : true;
             $ausentismoAprobadoUd   = (bool) ($manualAusentismo?->ausentismo_ud_ok ?? true);
             $llegadasTardeAprobado  = (bool) ($manualAusentismo?->llegadas_tarde_ok ?? true);
@@ -973,6 +947,7 @@ class PlanPremiacionController extends Controller
                 'porcentaje_epp_label'         => $eppOk ? '100%' : '0%',
                 'porcentaje_dpo'               => $porcentajeDpo,
                 'porcentaje_dpo_label'         => $porcentajeDpoLabel,
+                'dpo_observacion'               => $manualCheck?->dpo_observacion,
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
                 'porcentaje_ausentismo_label'  => $porcentajeAusentismoLabel,
                 'porcentaje_llegadas_tarde'    => $porcentajeLlegadasTarde,
@@ -1490,33 +1465,6 @@ class PlanPremiacionController extends Controller
             ->avg('nota_modulo');
         $promedioCalif = $promedioCalif !== null ? round((float) $promedioCalif, 1) : null;
 
-        // ── DPO Academy ───────────────────────────────────────────────────
-        $estaEnDpo = DB::table('dpo_academy')
-            ->where(function ($q) use ($mes, $anio, $monthExpr) {
-                $q->where(function ($q2) use ($mes, $anio) {
-                    $q2->where('mes', $mes)
-                       ->where('anio', $anio);
-                })->orWhere(function ($q2) use ($mes, $anio, $monthExpr) {
-                    $q2->whereNull('mes')
-                       ->whereIn($monthExpr('created_at'), [$mes])
-                       ->whereYear('created_at', $anio);
-                });
-            })
-            ->whereDate('created_at', '<=', Carbon::today()->toDateString())
-            ->where(function ($query) use ($centro) {
-                $query->whereRaw('UPPER(TRIM(centro)) = ?', [$centro]);
-                if ($centro === 'UD') {
-                    $query->orWhereNull('centro');
-                }
-            })
-            ->get(['colaborador_id', 'qr_safety', 'nombre'])
-            ->contains(function ($r) use ($colaborador, $normStr) {
-                if ($r->colaborador_id && $r->colaborador_id == $colaborador->id) return true;
-                if (!empty($r->qr_safety) && !empty($colaborador->codigo_qr_skap) && $normStr($r->qr_safety) === $normStr($colaborador->codigo_qr_skap)) return true;
-                if (!empty($r->nombre) && !empty($colaborador->nombre_completo) && $normStr($r->nombre) === $normStr($colaborador->nombre_completo)) return true;
-                return false;
-            });
-
         // ── Eventos Tripulación ───────────────────────────────────────────
         // Se traen TODOS los registros del mes para poder calcular el promedio
         $hayPlaneacionesCentro = DB::table('modulaciones')
@@ -1663,7 +1611,12 @@ class PlanPremiacionController extends Controller
                 ],
             ]
             : [
-                'dpo'            => ['valor' => $estaEnDpo ? 0.0 : 100.0, 'label' => $estaEnDpo ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO Academy', 'meta_desc' => 'Sin registro = 100% | En listado = 0%'],
+                'dpo'            => [
+                    'valor' => ($manualCheck?->dpo_ok ?? true) ? 100.0 : 0.0,
+                    'label' => ($manualCheck?->dpo_ok ?? true) ? '100%' : '0%',
+                    'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO',
+                    'meta_desc' => 'Manual · Default 100%',
+                ],
                 'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
                 'marcaciones'    => ['valor' => $tieneMalasMarcaciones ? 0.0 : 100.0, 'label' => $tieneMalasMarcaciones ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones', 'meta_desc' => 'Sin corrección = 100%'],
             ];
@@ -1838,6 +1791,52 @@ class PlanPremiacionController extends Controller
         $field = $centroSolicitado === 'UC' ? 'ausentismo_ok' : 'ausentismo_ud_ok';
         $record->{$field} = ! $record->{$field};
         $record->updated_by    = $request->user()?->id;
+        $record->save();
+
+        return back();
+    }
+
+    public function actualizarDpo(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'anio' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'centro' => ['required', 'string', 'in:UC'],
+            'dpo_ok' => ['required', 'boolean'],
+            'dpo_observacion' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $this->asegurarColaboradorDelCentro(
+            $colaborador,
+            $validated['mes'],
+            $validated['anio'],
+            'UC',
+        );
+
+        $record = ChecklistPlanPremiacion::firstOrCreate(
+            [
+                'colaborador_id' => $validated['colaborador_id'],
+                'mes' => $validated['mes'],
+                'anio' => $validated['anio'],
+            ],
+            [
+                'dpo_ok' => true,
+                'updated_by' => $request->user()?->id,
+            ],
+        );
+        $record->dpo_ok = $request->boolean('dpo_ok');
+        $record->dpo_observacion = filled($validated['dpo_observacion'] ?? null)
+            ? trim($validated['dpo_observacion'])
+            : null;
+        $record->updated_by = $request->user()?->id;
         $record->save();
 
         return back();

@@ -1,6 +1,14 @@
 import GraficoBarrasMes from '@/components/gente/GraficoBarrasMes';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
     DropdownMenu,
@@ -11,10 +19,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import InputError from '@/components/input-error';
 import AppLayout from '@/layouts/app-layout';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { CheckCircle2, ChevronDown, Download, Filter, Medal, Search, ShieldCheck, Trophy, UserRound, Users, X } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 
@@ -70,6 +80,7 @@ interface ColaboradorItem {
     porcentaje_epp_label: string;
     porcentaje_dpo: number;
     porcentaje_dpo_label: string;
+    dpo_observacion: string | null;
     porcentaje_ausentismo: number | null;
     porcentaje_ausentismo_label: string;
     porcentaje_llegadas_tarde: number;
@@ -248,6 +259,15 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [centro, setCentro] = useState<'UC' | 'UD' | null>(
         filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : null
     );
+    const [dpoEditando, setDpoEditando] = useState<ColaboradorItem | null>(null);
+    const dpoForm = useForm({
+        colaborador_id: 0,
+        mes,
+        anio,
+        centro: 'UC',
+        dpo_ok: true,
+        dpo_observacion: '',
+    });
 
     // Paginación
     const [currentPage, setCurrentPage] = useState<number>(1);
@@ -484,6 +504,30 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         );
     };
 
+    const abrirEdicionDpo = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!puede_editar || centro !== 'UC') return;
+
+        dpoForm.clearErrors();
+        dpoForm.setData({
+            colaborador_id: colaborador.id,
+            mes,
+            anio,
+            centro: 'UC',
+            dpo_ok: colaborador.porcentaje_dpo >= 100,
+            dpo_observacion: colaborador.dpo_observacion ?? '',
+        });
+        setDpoEditando(colaborador);
+    };
+
+    const guardarDpo = (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        dpoForm.post(route('gente.plan-premiacion.actualizar-dpo'), {
+            preserveScroll: true,
+            onSuccess: () => setDpoEditando(null),
+        });
+    };
+
     const getCargoLabel = () => {
         if (selectedCargos.length === 0) return 'Todos los Cargos';
         if (selectedCargos.length === 1) return selectedCargos[0];
@@ -505,6 +549,70 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Plan Premiación - Módulo Gente" />
+
+            <Dialog
+                open={dpoEditando !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setDpoEditando(null);
+                        dpoForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Editar DPO manual</DialogTitle>
+                        <DialogDescription>
+                            {dpoEditando?.nombre_completo} · {mes}/{anio} · Este indicador aporta 5% al resultado de Gente.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={guardarDpo} className="space-y-4">
+                        <InputError message={dpoForm.errors.mes} />
+                        <div className="grid gap-2">
+                            <label htmlFor="dpo-estado" className="text-sm font-medium">Resultado DPO</label>
+                            <Select
+                                value={dpoForm.data.dpo_ok ? '100' : '0'}
+                                onValueChange={(value) => dpoForm.setData('dpo_ok', value === '100')}
+                                disabled={dpoForm.processing}
+                            >
+                                <SelectTrigger id="dpo-estado">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="100">100% — Cumple</SelectItem>
+                                    <SelectItem value="0">0% — No cumple</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError message={dpoForm.errors.dpo_ok} />
+                        </div>
+                        <div className="grid gap-2">
+                            <label htmlFor="dpo-observacion" className="text-sm font-medium">Observación (opcional)</label>
+                            <Textarea
+                                id="dpo-observacion"
+                                value={dpoForm.data.dpo_observacion}
+                                onChange={(event) => dpoForm.setData('dpo_observacion', event.target.value)}
+                                maxLength={2000}
+                                rows={4}
+                                disabled={dpoForm.processing}
+                            />
+                            <InputError message={dpoForm.errors.dpo_observacion} />
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={dpoForm.processing}
+                                onClick={() => setDpoEditando(null)}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={dpoForm.processing}>
+                                {dpoForm.processing ? 'Guardando...' : 'Guardar DPO'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <div className="space-y-6 p-6">
                 {/* Header Banner */}
@@ -661,7 +769,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                     </>
                                 ) : (
                                     <>
-                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">DPO</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin registro = 100% | En listado = 0%</td></tr>
+                                        <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">DPO</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y se puede cambiar a 0%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Ausentismo</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Manual · inicia en 100% y cambia a 0%</td></tr>
                                         <tr className="border-b border-border/40 hover:bg-muted/30"><td className="px-4 py-1.5 font-semibold text-amber-600 dark:text-amber-400">Marcaciones</td><td className="px-3 py-1.5 text-center text-foreground">5%</td><td className="px-4 py-1.5 text-foreground">Sin corrección = 100% | Con corrección = 0%</td></tr>
                                     </>
@@ -1066,10 +1174,21 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 </TableCell>
                                                 )}
 
-                                                {/* % DPO Academy */}
+                                                {/* DPO manual */}
                                                 {cv('dpo') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs">
-                                                    <span className="text-foreground">{colab.porcentaje_dpo_label}</span>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!puede_editar}
+                                                        onClick={(event) => abrirEdicionDpo(colab, event)}
+                                                        title={colab.dpo_observacion || (puede_editar ? 'Editar DPO y observación' : undefined)}
+                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                    >
+                                                        {colab.porcentaje_dpo_label}
+                                                        {colab.dpo_observacion && (
+                                                            <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
+                                                        )}
+                                                    </button>
                                                 </TableCell>
                                                 )}
 

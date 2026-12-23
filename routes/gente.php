@@ -8,7 +8,6 @@ use App\Http\Controllers\Gente\ColaboradorEntrenamientoController;
 use App\Http\Controllers\Gente\ColaboradorImportController;
 use App\Http\Controllers\Gente\ContratosController;
 use App\Http\Controllers\Gente\CorreccionMarcacionController;
-use App\Http\Controllers\Gente\DpoAcademyController;
 use App\Http\Controllers\Gente\GeovictoriaAsistenciaController;
 use App\Http\Controllers\Gente\LlamadoAtencionController;
 use App\Http\Controllers\Gente\PlanPremiacionController;
@@ -156,6 +155,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         // Plan Premiación — toggle manual de ausentismo
         Route::post('plan-premiacion/toggle-ausentismo', [PlanPremiacionController::class, 'toggleAusentismo'])
             ->name('plan-premiacion.toggle-ausentismo');
+        Route::post('plan-premiacion/actualizar-dpo', [PlanPremiacionController::class, 'actualizarDpo'])
+            ->name('plan-premiacion.actualizar-dpo');
 
         // Plan Premiación UC — toggle manual de Pausas Activas y EPP
         Route::post('plan-premiacion/toggle-seguridad', [PlanPremiacionController::class, 'toggleSeguridad'])
@@ -196,12 +197,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('calificaciones.importar');
         Route::post('calificaciones/limpiar', [ColaboradorCalificacionController::class, 'limpiar'])
             ->name('calificaciones.limpiar');
-
-        // DPO Academy (Escritura: Importar / Limpiar)
-        Route::post('dpo-academy/importar', [DpoAcademyController::class, 'importar'])
-            ->name('dpo-academy.importar');
-        Route::post('dpo-academy/limpiar', [DpoAcademyController::class, 'limpiar'])
-            ->name('dpo-academy.limpiar');
 
         // Ausentismo (Escritura: Importar / Limpiar)
         Route::post('ausentismo/importar', [AusentismoController::class, 'importar'])
@@ -310,12 +305,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
             ->name('calificaciones.index');
         Route::get('calificaciones/exportar', [ColaboradorCalificacionController::class, 'exportar'])
             ->name('calificaciones.exportar');
-
-        // DPO Academy (Lectura & Exportar)
-        Route::get('dpo-academy', [DpoAcademyController::class, 'index'])
-            ->name('dpo-academy.index');
-        Route::get('dpo-academy/exportar', [DpoAcademyController::class, 'exportar'])
-            ->name('dpo-academy.exportar');
 
         // Ausentismo (Lectura & Exportar)
         Route::get('ausentismo', [AusentismoController::class, 'index'])

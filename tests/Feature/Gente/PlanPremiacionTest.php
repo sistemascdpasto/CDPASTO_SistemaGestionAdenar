@@ -218,11 +218,12 @@ class PlanPremiacionTest extends TestCase
             }));
     }
 
-    public function test_plan_premiacion_calcula_porcentaje_dpo_academy(): void
+    public function test_plan_premiacion_uses_manual_dpo_with_a_hundred_percent_default(): void
     {
         $user = $this->genteUser();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('dpo_academy'));
 
-        $colabEnDpo = Colaborador::create([
+        $colabManual = Colaborador::create([
             'cedula' => '555555',
             'nombres' => 'Sponge',
             'apellidos' => 'Bob',
@@ -233,7 +234,7 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        $colabFueraDpo = Colaborador::create([
+        $colabPredeterminado = Colaborador::create([
             'cedula' => '666666',
             'nombres' => 'Patrick',
             'apellidos' => 'Star',
@@ -244,35 +245,52 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Registrar $colabEnDpo en dpo_academy con el mes/año de la importación.
-        // En producción la importación siempre guarda mes y anio desde el
-        // selector de fecha del dialog — el test replica ese comportamiento.
-        \App\Models\Gente\DpoAcademy::create([
-            'colaborador_id' => $colabEnDpo->id,
-            'qr_safety'      => 'S0KGTNLE',
-            'nombre'         => 'Sponge Bob',
-            'centro'         => 'UC',
-            'mes'            => 9,
-            'anio'           => 2026,
-        ]);
-
-        $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+        $filtros = [
             'mes' => 9,
             'anio' => 2026,
             'centro' => 'UC',
-        ]));
+        ];
 
-        $response->assertOk();
-        $response->assertInertia(fn ($page) => $page
-            ->component('gente/plan-premiacion/index')
-            ->where('colaboradores', function ($colabs) use ($colabEnDpo, $colabFueraDpo) {
-                $c = collect($colabs)->keyBy('id');
+        $this->actingAs($user)->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colabs) use ($colabManual, $colabPredeterminado) {
+                    $c = collect($colabs)->keyBy('id');
 
-                return (float) $c[$colabEnDpo->id]['porcentaje_dpo'] === 0.0
-                    && $c[$colabEnDpo->id]['porcentaje_dpo_label'] === '0%'
-                    && (float) $c[$colabFueraDpo->id]['porcentaje_dpo'] === 100.0
-                    && $c[$colabFueraDpo->id]['porcentaje_dpo_label'] === '100%';
-            }));
+                    return (float) $c[$colabManual->id]['porcentaje_dpo'] === 100.0
+                        && $c[$colabManual->id]['porcentaje_dpo_label'] === '100%'
+                        && $c[$colabManual->id]['dpo_observacion'] === null
+                        && (float) $c[$colabPredeterminado->id]['porcentaje_dpo'] === 100.0
+                        && $c[$colabPredeterminado->id]['porcentaje_dpo_label'] === '100%';
+                }));
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.actualizar-dpo'), [
+            'colaborador_id' => $colabManual->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+            'dpo_ok' => '0',
+            'dpo_observacion' => 'No completó las actividades.',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colabManual->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'dpo_ok' => false,
+            'dpo_observacion' => 'No completó las actividades.',
+        ]);
+
+        $this->actingAs($user)->get(route('gente.plan-premiacion.index', $filtros))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($colabs) use ($colabManual) {
+                    $manual = collect($colabs)->keyBy('id')[$colabManual->id];
+
+                    return (float) $manual['porcentaje_dpo'] === 0.0
+                        && $manual['porcentaje_dpo_label'] === '0%'
+                        && $manual['dpo_observacion'] === 'No completó las actividades.';
+                }));
     }
 
     public function test_plan_premiacion_calcula_porcentaje_ausentismo(): void
