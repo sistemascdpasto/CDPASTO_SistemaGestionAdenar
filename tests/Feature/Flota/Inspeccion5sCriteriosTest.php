@@ -1133,7 +1133,9 @@ class Inspeccion5sCriteriosTest extends TestCase
     {
         $fecha = now('America/Bogota')->subDay()->toDateString();
         [$driver] = $this->crearInspeccionExistente($fecha);
-        [, $planeacionSinInspeccion] = $this->crearPlaneacion($fecha, $driver->colaborador);
+        [, $planeacionSinInspeccion] = $this->crearPlaneacion($fecha, $driver->colaborador, [
+            ['nombres' => 'Tripulante de prueba', 'cedula' => '1002003004', 'cargo' => 'Auxiliar'],
+        ]);
         $planeacionSinInspeccion->update(['placa' => 'XYZ789']);
 
         $flota = User::factory()->create();
@@ -1152,6 +1154,9 @@ class Inspeccion5sCriteriosTest extends TestCase
                     ->has('inspecciones.data', 2)
                     ->where('inspecciones.data.0.diligenciada_por', $driver->colaborador->nombre_completo)
                     ->where('inspecciones.data.1.diligenciada_por', null)
+                    ->where('inspecciones.data.1.conductor_pendiente', [$driver->colaborador->nombre_completo])
+                    ->has('inspecciones.data.1.conductores', 1)
+                    ->where('inspecciones.data.1.conductores.0.nombre', $driver->colaborador->nombre_completo)
                 );
     }
 

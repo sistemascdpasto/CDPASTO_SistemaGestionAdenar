@@ -960,6 +960,7 @@ class Inspeccion5sController extends Controller
                 $fechaFila = is_string($fechaModulacion)
                     ? substr($fechaModulacion, 0, 10)
                     : ($fechaModulacion?->format('Y-m-d') ?? $fechaDesde);
+                $nombreConductor = trim((string) ($item->nombres ?? ''));
 
                 return [
                     'id'                  => null,
@@ -967,29 +968,12 @@ class Inspeccion5sController extends Controller
                     'placa'               => strtoupper(trim($item->placa)),
                     'fecha'               => $fechaFila,
                     'centro'              => $item->modulacion?->centro ?? '',
-                    'colaborador_nombres' => trim((string) ($item->nombres ?? '')),
+                    'colaborador_nombres' => $nombreConductor,
                     'diligenciada_por'    => null,
                     'conductor_realizo'   => null,
-                    'conductor_pendiente' => collect([$item->nombres])
-                        ->concat(collect($item->tripulacion ?? [])
-                            ->filter(fn ($miembro) => is_array($miembro))
-                            ->map(fn ($miembro) => $miembro['nombres'] ?? null))
-                        ->filter()
-                        ->map(fn ($nombre) => trim((string) $nombre))
-                        ->filter()
-                        ->unique()
-                        ->values()
-                        ->all(),
-                    'conductores' => collect([$item->nombres])
-                        ->concat(collect($item->tripulacion ?? [])
-                            ->filter(fn ($miembro) => is_array($miembro))
-                            ->map(fn ($miembro) => $miembro['nombres'] ?? null))
-                        ->map(fn ($nombre) => trim((string) $nombre))
-                        ->filter()
-                        ->unique()
-                        ->values()
-                        ->map(fn (string $nombre) => [
-                            'nombre' => $nombre,
+                    'conductor_pendiente' => $nombreConductor !== '' ? [$nombreConductor] : [],
+                    'conductores' => $nombreConductor !== '' ? [[
+                            'nombre' => $nombreConductor,
                             'asignacion_id' => null,
                             'tiene_evaluacion' => false,
                             'diligenciada_por' => null,
@@ -999,8 +983,7 @@ class Inspeccion5sController extends Controller
                             'puntaje' => null,
                             'porcentaje' => null,
                             'responsable_actual' => true,
-                        ])
-                        ->all(),
+                        ]] : [],
                     'puntaje'             => null,
                     'porcentaje'          => null,
                     'estado'              => 'pendiente',

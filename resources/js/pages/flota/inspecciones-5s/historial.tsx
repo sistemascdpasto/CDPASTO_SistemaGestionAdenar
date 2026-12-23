@@ -353,8 +353,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                             <TableHead className="text-xs">Colaborador</TableHead>
                                             <TableHead className="text-xs">Diligenciada por</TableHead>
                                             <TableHead className="text-xs">Conductor pendiente</TableHead>
-                                            <TableHead className="text-xs">Estado por conductor</TableHead>
-                                            <TableHead className="text-xs">Puntaje por conductor</TableHead>
+                                            <TableHead className="text-xs">Estado del conductor</TableHead>
+                                            <TableHead className="text-xs">Puntaje del conductor</TableHead>
                                             <TableHead className="w-28 text-center text-xs">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -399,88 +399,59 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                     )}
                                                 </TableCell>
                                                 <TableCell>
-                                                    {insp.conductores?.length ? (
-                                                        <div className="space-y-1.5">
-                                                            {insp.conductores.map((conductor, index) => (
-                                                                <div
-                                                                    key={`${conductor.tipo}-${index}`}
-                                                                    className="flex items-center justify-between gap-2 text-xs"
-                                                                >
-                                                                    <span className="min-w-0">{conductor.nombre}</span>
-                                                                    <div className="flex shrink-0 items-center gap-1">
-                                                                        <EstadoConductorBadge estado={conductor.estado} />
-                                                                        {insp.id !== null &&
-                                                                            conductor.asignacion_id !== null &&
-                                                                            conductor.tiene_evaluacion && (
-                                                                                <>
-                                                                                    <Link
-                                                                                        href={route(
-                                                                                            'flota.inspecciones-5s.asignaciones.show',
-                                                                                            [insp.id, conductor.asignacion_id],
-                                                                                        )}
-                                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
-                                                                                        title={`Ver formulario de ${conductor.nombre}`}
-                                                                                        aria-label={`Ver formulario 5S de ${conductor.nombre} para ${insp.placa}`}
-                                                                                    >
-                                                                                        <Eye className="h-3.5 w-3.5" />
-                                                                                    </Link>
-                                                                                    <Link
-                                                                                        href={route(
-                                                                                            'flota.inspecciones-5s.asignaciones.edit',
-                                                                                            [insp.id, conductor.asignacion_id],
-                                                                                        )}
-                                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
-                                                                                        title={`Editar formulario de ${conductor.nombre}`}
-                                                                                        aria-label={`Editar formulario 5S de ${conductor.nombre} para ${insp.placa}`}
-                                                                                    >
-                                                                                        <Pencil className="h-3.5 w-3.5" />
-                                                                                    </Link>
-                                                                                </>
-                                                                            )}
-                                                                    </div>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ) : (
-                                                        <div className="text-center">
-                                                            <Badge
-                                                                variant="outline"
-                                                                className={
-                                                                    insp.estado === 'realizada'
-                                                                        ? 'border-green-200 bg-green-50 text-[10px] text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
-                                                                        : 'border-amber-200 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400'
-                                                                }
-                                                            >
-                                                                {insp.estado === 'realizada' ? 'Realizada' : 'Pendiente'}
-                                                            </Badge>
-                                                        </div>
-                                                    )}
+                                                    <div className="text-center">
+                                                        <EstadoConductorBadge estado={insp.estado} />
+                                                    </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    {insp.conductores?.some((conductor) => conductor.puntaje !== null) ? (
-                                                        <div className="space-y-1.5">
-                                                            {insp.conductores
-                                                                .filter((conductor) => conductor.puntaje !== null)
-                                                                .map((conductor, index) => (
-                                                                    <div
-                                                                        key={`${conductor.tipo}-${index}`}
-                                                                        className="flex items-center justify-between gap-2"
-                                                                    >
-                                                                        <span className="min-w-0 text-xs">{conductor.nombre}</span>
-                                                                        <PuntajeBadge puntaje={conductor.puntaje} porcentaje={conductor.porcentaje} />
-                                                                    </div>
-                                                                ))}
-                                                        </div>
-                                                    ) : (
-                                                        <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
-                                                    )}
+                                                    <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center justify-center gap-1">
                                                         {insp.id !== null ? (
                                                             <>
+                                                                {insp.conductores
+                                                                    ?.filter(
+                                                                        (conductor) =>
+                                                                            conductor.responsable_actual &&
+                                                                            conductor.asignacion_id !== null &&
+                                                                            conductor.tiene_evaluacion,
+                                                                    )
+                                                                    .map((conductor) => {
+                                                                        if (insp.id === null || conductor.asignacion_id === null) return null;
+
+                                                                        return (
+                                                                            <div key={conductor.asignacion_id} className="flex items-center gap-1">
+                                                                                <Link
+                                                                                    href={route('flota.inspecciones-5s.asignaciones.show', [
+                                                                                        insp.id,
+                                                                                        conductor.asignacion_id,
+                                                                                    ])}
+                                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                    title={`Ver formulario de ${conductor.nombre}`}
+                                                                                    aria-label={`Ver formulario 5S de ${conductor.nombre} para ${insp.placa}`}
+                                                                                >
+                                                                                    <Eye className="h-4 w-4" />
+                                                                                </Link>
+                                                                                <Link
+                                                                                    href={route('flota.inspecciones-5s.asignaciones.edit', [
+                                                                                        insp.id,
+                                                                                        conductor.asignacion_id,
+                                                                                    ])}
+                                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                    title={`Editar formulario de ${conductor.nombre}`}
+                                                                                    aria-label={`Editar formulario 5S de ${conductor.nombre} para ${insp.placa}`}
+                                                                                >
+                                                                                    <Pencil className="h-4 w-4" />
+                                                                                </Link>
+                                                                            </div>
+                                                                        );
+                                                                    })}
                                                                 {!insp.conductores?.some(
-                                                                    (conductor) => conductor.asignacion_id !== null && conductor.tiene_evaluacion,
+                                                                    (conductor) =>
+                                                                        conductor.responsable_actual &&
+                                                                        conductor.asignacion_id !== null &&
+                                                                        conductor.tiene_evaluacion,
                                                                 ) && (
                                                                     <>
                                                                         <Link
