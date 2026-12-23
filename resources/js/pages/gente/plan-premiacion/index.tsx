@@ -81,6 +81,9 @@ interface ColaboradorItem {
     porcentaje_dpo: number;
     porcentaje_dpo_label: string;
     dpo_observacion: string | null;
+    malas_marcaciones_manual: boolean | null;
+    malas_marcaciones_observacion: string | null;
+    malas_marcaciones_tiene_incidencia: boolean;
     porcentaje_ausentismo: number | null;
     porcentaje_ausentismo_label: string;
     porcentaje_llegadas_tarde: number;
@@ -260,6 +263,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : null
     );
     const [dpoEditando, setDpoEditando] = useState<ColaboradorItem | null>(null);
+    const [marcacionesEditando, setMarcacionesEditando] = useState<ColaboradorItem | null>(null);
     const dpoForm = useForm({
         colaborador_id: 0,
         mes,
@@ -267,6 +271,14 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         centro: 'UC',
         dpo_ok: true,
         dpo_observacion: '',
+    });
+    const marcacionesForm = useForm({
+        colaborador_id: 0,
+        mes,
+        anio,
+        centro: 'UC',
+        malas_marcaciones_ok: true,
+        malas_marcaciones_observacion: '',
     });
 
     // Paginación
@@ -528,6 +540,30 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         });
     };
 
+    const abrirEdicionMarcaciones = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!puede_editar || centro !== 'UC') return;
+
+        marcacionesForm.clearErrors();
+        marcacionesForm.setData({
+            colaborador_id: colaborador.id,
+            mes,
+            anio,
+            centro: 'UC',
+            malas_marcaciones_ok: colaborador.malas_marcaciones_manual ?? true,
+            malas_marcaciones_observacion: colaborador.malas_marcaciones_observacion ?? '',
+        });
+        setMarcacionesEditando(colaborador);
+    };
+
+    const guardarMarcaciones = (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        marcacionesForm.post(route('gente.plan-premiacion.actualizar-marcaciones'), {
+            preserveScroll: true,
+            onSuccess: () => setMarcacionesEditando(null),
+        });
+    };
+
     const getCargoLabel = () => {
         if (selectedCargos.length === 0) return 'Todos los Cargos';
         if (selectedCargos.length === 1) return selectedCargos[0];
@@ -608,6 +644,75 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                             </Button>
                             <Button type="submit" disabled={dpoForm.processing}>
                                 {dpoForm.processing ? 'Guardando...' : 'Guardar DPO'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={marcacionesEditando !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setMarcacionesEditando(null);
+                        marcacionesForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Editar Malas Marcaciones</DialogTitle>
+                        <DialogDescription>
+                            {marcacionesEditando?.nombre_completo} · {mes}/{anio} · Este indicador aporta 5% al resultado de Gente.
+                            {marcacionesEditando?.malas_marcaciones_manual === null
+                                ? marcacionesEditando?.malas_marcaciones_tiene_incidencia
+                                    ? ' GeoVictoria detectó una incidencia; sin captura manual, el resultado es 0%.'
+                                    : ' Sin captura manual ni incidencias, el resultado es 100%.'
+                                : ' El valor manual guardado prevalece sobre las incidencias de GeoVictoria.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={guardarMarcaciones} className="space-y-4">
+                        <InputError message={marcacionesForm.errors.mes} />
+                        <div className="grid gap-2">
+                            <label htmlFor="marcaciones-estado" className="text-sm font-medium">Resultado manual</label>
+                            <Select
+                                value={marcacionesForm.data.malas_marcaciones_ok ? '100' : '0'}
+                                onValueChange={(value) => marcacionesForm.setData('malas_marcaciones_ok', value === '100')}
+                                disabled={marcacionesForm.processing}
+                            >
+                                <SelectTrigger id="marcaciones-estado">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="100">100% — Cumple</SelectItem>
+                                    <SelectItem value="0">0% — No cumple</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError message={marcacionesForm.errors.malas_marcaciones_ok} />
+                        </div>
+                        <div className="grid gap-2">
+                            <label htmlFor="marcaciones-observacion" className="text-sm font-medium">Observación (opcional)</label>
+                            <Textarea
+                                id="marcaciones-observacion"
+                                value={marcacionesForm.data.malas_marcaciones_observacion}
+                                onChange={(event) => marcacionesForm.setData('malas_marcaciones_observacion', event.target.value)}
+                                maxLength={2000}
+                                rows={4}
+                                disabled={marcacionesForm.processing}
+                            />
+                            <InputError message={marcacionesForm.errors.malas_marcaciones_observacion} />
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={marcacionesForm.processing}
+                                onClick={() => setMarcacionesEditando(null)}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={marcacionesForm.processing}>
+                                {marcacionesForm.processing ? 'Guardando...' : 'Guardar Marcaciones'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1224,7 +1329,18 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 {/* % Malas Marcaciones */}
                                                 {cv('marcaciones') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs">
-                                                    <span className="text-foreground">{colab.porcentaje_malas_marcaciones_label}</span>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!puede_editar || centro !== 'UC'}
+                                                        onClick={(event) => abrirEdicionMarcaciones(colab, event)}
+                                                        title={colab.malas_marcaciones_observacion || (puede_editar ? 'Editar Malas Marcaciones y observación' : undefined)}
+                                                        className={`text-foreground ${puede_editar && centro === 'UC' ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                    >
+                                                        {colab.porcentaje_malas_marcaciones_label}
+                                                        {colab.malas_marcaciones_observacion && (
+                                                            <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
+                                                        )}
+                                                    </button>
                                                 </TableCell>
                                                 )}
 

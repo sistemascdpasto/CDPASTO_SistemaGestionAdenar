@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Gente;
 
 use App\Http\Controllers\Controller;
 use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\GeovictoriaAsistencia;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\Sac;
@@ -58,6 +59,37 @@ class PlanPremiacionController extends Controller
         if ($anio === $hoy->year && in_array($hoy->month, $meses, true)) {
             $query->whereDate($columna, '<=', $hoy->toDateString());
         }
+    }
+
+    private function identificadoresGeoVictoriaConIncidencias(array $meses, int $anio, array $identificadores): array
+    {
+        $identificadores = collect($identificadores)
+            ->map(fn ($identificador) => trim((string) $identificador))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($meses === [] || $identificadores->isEmpty()) {
+            return [];
+        }
+
+        $monthExpr = PlanPremiacionSupport::monthExpression();
+        $query = GeovictoriaAsistencia::query()
+            ->whereIn($monthExpr('fecha'), $meses)
+            ->whereIn('identificador', $identificadores)
+            ->whereYear('fecha', $anio)
+            ->where(fn ($incidencias) => $incidencias
+                ->where('exceso_jornada', true)
+                ->orWhere('descanso_no_efectivo', true));
+
+        $this->limitarFechasHastaHoy($query, 'fecha', $anio, $meses);
+
+        return $query->pluck('identificador')
+            ->map(fn ($identificador) => PlanPremiacionSupport::normalizeKey($identificador))
+            ->filter()
+            ->unique()
+            ->flip()
+            ->all();
     }
 
     private function periodoEsFuturo(int $mes, int $anio): bool
@@ -523,25 +555,12 @@ class PlanPremiacionController extends Controller
         // 5. Normalización para relacionar las fuentes del período.
         $normStr = fn ($txt) => PlanPremiacionSupport::normalizeKey($txt);
 
-        // 6. Malas Marcaciones — solo datos del período
-        $correccionesQuery = DB::table('correcciones_marcaciones')
-            ->whereIn($monthExpr('fecha'), $mesesSeleccionados)
-            ->whereYear('fecha', $anio)
-            ->where(function ($q) use ($centro) {
-                $q->whereRaw("UPPER(TRIM(centro_costo)) = ?", [$centro]);
-                if ($centro === 'UD') {
-                    $q->orWhereNull('centro_costo');
-                }
-            });
-        $this->limitarFechasHastaHoy($correccionesQuery, 'fecha', $anio, $mesesSeleccionados);
-        $correccionesQuery = $correccionesQuery->get(['identificacion', 'nombre_completo']);
-
-        $malasMarcacionesIdentificacionesSet = [];
-        $malasMarcacionesNombresSet          = [];
-        foreach ($correccionesQuery as $r) {
-            if (!empty($r->identificacion))  $malasMarcacionesIdentificacionesSet[$normStr($r->identificacion)]  = true;
-            if (!empty($r->nombre_completo)) $malasMarcacionesNombresSet[$normStr($r->nombre_completo)]          = true;
-        }
+        // 6. Malas Marcaciones — GeoVictoria aplica solo si no existe captura manual.
+        $malasMarcacionesIdentificacionesSet = $this->identificadoresGeoVictoriaConIncidencias(
+            $mesesSeleccionados,
+            $anio,
+            $colaboradores->pluck('cedula')->all(),
+        );
 
         // Use the entire selected calendar month and only values actually imported for the center.
         $eventosTripulacionQuery = DB::table('eventos_tripulacion')
@@ -635,7 +654,7 @@ class PlanPremiacionController extends Controller
         // 11. Procesar datos por colaborador
         $todosCalculados = $colaboradores->map(function ($colaborador) use (
             $conteosPorColaborador, $preguntasRutaPorColaborador, $promediosCalificaciones,
-            $malasMarcacionesIdentificacionesSet, $malasMarcacionesNombresSet,
+            $malasMarcacionesIdentificacionesSet,
             $rechazosPorDocumento, $rechazosPorNombre,
             $adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre,
             $rmdPorDocumento, $rmdPorNombre,
@@ -688,13 +707,14 @@ class PlanPremiacionController extends Controller
             $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
             $porcentajeLlegadasTardeLabel = $llegadasTardeAprobado ? '100%' : '0%';
 
-            // Malas Marcaciones
-            $estaEnMalasMarcaciones = false;
-            if (!empty($colaborador->cedula))           $estaEnMalasMarcaciones = isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->cedula)]);
-            if (!$estaEnMalasMarcaciones && !empty($colaborador->codigo_qr_skap)) $estaEnMalasMarcaciones = isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->codigo_qr_skap)]);
-            if (!$estaEnMalasMarcaciones && !empty($colaborador->nombre_completo)) $estaEnMalasMarcaciones = isset($malasMarcacionesNombresSet[$normStr($colaborador->nombre_completo)]);
-            $porcentajeMalasMarcaciones      = $estaEnMalasMarcaciones ? 0.0 : 100.0;
-            $porcentajeMalasMarcacionesLabel = $estaEnMalasMarcaciones ? '0%' : '100%';
+            $malasMarcacionesManual = $manualCheck?->malas_marcaciones_ok;
+            $tieneIncidenciaGeoVictoria = !empty($colaborador->cedula)
+                && isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->cedula)]);
+            $malasMarcacionesOk = $malasMarcacionesManual !== null
+                ? (bool) $malasMarcacionesManual
+                : ! $tieneIncidenciaGeoVictoria;
+            $porcentajeMalasMarcaciones = $malasMarcacionesOk ? 100.0 : 0.0;
+            $porcentajeMalasMarcacionesLabel = $malasMarcacionesOk ? '100%' : '0%';
 
             // Helper de coincidencia
             $getDailyMetricStats = function ($docMap, $nomMap) use ($colaborador, $normStr): array {
@@ -954,6 +974,9 @@ class PlanPremiacionController extends Controller
                 'porcentaje_llegadas_tarde_label' => $porcentajeLlegadasTardeLabel,
                 'porcentaje_malas_marcaciones' => $porcentajeMalasMarcaciones,
                 'porcentaje_malas_marcaciones_label' => $porcentajeMalasMarcacionesLabel,
+                'malas_marcaciones_manual' => $malasMarcacionesManual,
+                'malas_marcaciones_observacion' => $manualCheck?->malas_marcaciones_observacion,
+                'malas_marcaciones_tiene_incidencia' => $tieneIncidenciaGeoVictoria,
                 'resultado_asistencia'         => $resultadoAsistenciaVal,
                 'resultado_asistencia_label'   => $resultadoAsistenciaLabel,
                 'porcentaje_rechazos'          => $porcentajeRechazos,
@@ -1545,6 +1568,10 @@ class PlanPremiacionController extends Controller
             ? round(($porcentajeNovedades / 100) * $pesoNovedades, 2)
             : null;
 
+        $dpoOk = (bool) ($manualCheck?->dpo_ok ?? true);
+        $porcentajeDpo = $dpoOk ? 100.0 : 0.0;
+        $porcentajeDpoLabel = $dpoOk ? '100%' : '0%';
+
         // ── Ausentismo manual, con estado independiente por centro ────────
         $ausentismoAprobado = $centro === 'UD'
             ? (bool) ($manualCheck?->ausentismo_ud_ok ?? true)
@@ -1553,24 +1580,19 @@ class PlanPremiacionController extends Controller
         $llegadasTardeAprobado = (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
         $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
 
-        // ── Malas Marcaciones ─────────────────────────────────────────────
-        $correccionesQuery = DB::table('correcciones_marcaciones')
-            ->whereMonth('fecha', $mes)
-            ->whereYear('fecha', $anio)
-            ->where(function ($query) use ($centro) {
-                $query->whereRaw('UPPER(TRIM(centro_costo)) = ?', [$centro]);
-                if ($centro === 'UD') {
-                    $query->orWhereNull('centro_costo');
-                }
-            });
-        $this->limitarFechasHastaHoy($correccionesQuery, 'fecha', $anio, [$mes]);
-        $tieneMalasMarcaciones = $correccionesQuery
-            ->get(['identificacion', 'nombre_completo'])
-            ->contains(function ($r) use ($colaborador, $normStr) {
-                if (!empty($r->identificacion) && !empty($colaborador->cedula) && $normStr($r->identificacion) === $normStr($colaborador->cedula)) return true;
-                if (!empty($r->nombre_completo) && !empty($colaborador->nombre_completo) && $normStr($r->nombre_completo) === $normStr($colaborador->nombre_completo)) return true;
-                return false;
-            });
+        $malasMarcacionesIdentificacionesSet = $this->identificadoresGeoVictoriaConIncidencias(
+            [$mes],
+            $anio,
+            [$colaborador->cedula],
+        );
+        $malasMarcacionesManual = $manualCheck?->malas_marcaciones_ok;
+        $tieneIncidenciaGeoVictoria = !empty($colaborador->cedula)
+            && isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->cedula)]);
+        $malasMarcacionesOk = $malasMarcacionesManual !== null
+            ? (bool) $malasMarcacionesManual
+            : ! $tieneIncidenciaGeoVictoria;
+        $porcentajeMalasMarcaciones = $malasMarcacionesOk ? 100.0 : 0.0;
+        $porcentajeMalasMarcacionesLabel = $malasMarcacionesOk ? '100%' : '0%';
 
         // ── SAC — documento de transporte compartido por toda la tripulación ──
         $valoresSac = $this->valoresSacPorTripulacion(collect([$colaborador]), $mes, $anio, $centro);
@@ -1612,13 +1634,19 @@ class PlanPremiacionController extends Controller
             ]
             : [
                 'dpo'            => [
-                    'valor' => ($manualCheck?->dpo_ok ?? true) ? 100.0 : 0.0,
-                    'label' => ($manualCheck?->dpo_ok ?? true) ? '100%' : '0%',
+                    'valor' => $porcentajeDpo,
+                    'label' => $porcentajeDpoLabel,
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO',
                     'meta_desc' => 'Manual · Default 100%',
                 ],
                 'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
-                'marcaciones'    => ['valor' => $tieneMalasMarcaciones ? 0.0 : 100.0, 'label' => $tieneMalasMarcaciones ? '0%' : '100%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones', 'meta_desc' => 'Sin corrección = 100%'],
+                'marcaciones'    => [
+                    'valor' => $porcentajeMalasMarcaciones,
+                    'label' => $porcentajeMalasMarcacionesLabel,
+                    'observacion' => $manualCheck?->malas_marcaciones_observacion,
+                    'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones',
+                    'meta_desc' => 'Captura manual prevalece; sin captura, incidencias de GeoVictoria = 0%',
+                ],
             ];
         $metricas = array_merge($metricasSeguridad, $metricasGente, [
             // REPARTO
@@ -1835,6 +1863,44 @@ class PlanPremiacionController extends Controller
         $record->dpo_ok = $request->boolean('dpo_ok');
         $record->dpo_observacion = filled($validated['dpo_observacion'] ?? null)
             ? trim($validated['dpo_observacion'])
+            : null;
+        $record->updated_by = $request->user()?->id;
+        $record->save();
+
+        return back();
+    }
+
+    public function actualizarMalasMarcaciones(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'anio' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'centro' => ['required', 'string', 'in:UC'],
+            'malas_marcaciones_ok' => ['required', 'boolean'],
+            'malas_marcaciones_observacion' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        }
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], 'UC');
+
+        $record = ChecklistPlanPremiacion::firstOrCreate(
+            [
+                'colaborador_id' => $validated['colaborador_id'],
+                'mes' => $validated['mes'],
+                'anio' => $validated['anio'],
+            ],
+            ['updated_by' => $request->user()?->id],
+        );
+        $record->malas_marcaciones_ok = $request->boolean('malas_marcaciones_ok');
+        $record->malas_marcaciones_observacion = filled($validated['malas_marcaciones_observacion'] ?? null)
+            ? trim($validated['malas_marcaciones_observacion'])
             : null;
         $record->updated_by = $request->user()?->id;
         $record->save();

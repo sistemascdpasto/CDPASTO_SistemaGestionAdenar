@@ -3,6 +3,8 @@
 namespace Tests\Feature\Api;
 
 use App\Models\GeovictoriaAsistencia;
+use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\Seguridad\Colaborador;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -101,6 +103,40 @@ class GeovictoriaAsistenciaApiTest extends TestCase
             'identificador' => '12345678',
             'fecha' => '2026-08-24',
             'horas_trabajadas' => '12:00',
+        ]);
+    }
+
+    public function test_geo_updates_preserve_manual_marcaciones_value_and_observation(): void
+    {
+        $colaborador = Colaborador::create([
+            'cedula' => '12345678',
+            'nombres' => 'Juan',
+            'apellidos' => 'Perez',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        ChecklistPlanPremiacion::create([
+            'colaborador_id' => $colaborador->id,
+            'mes' => 8,
+            'anio' => 2026,
+            'malas_marcaciones_ok' => true,
+            'malas_marcaciones_observacion' => 'Revisado manualmente.',
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer token-de-prueba')
+            ->postJson('/api/geovictoria/asistencias', [
+                'registros' => [$this->registro([
+                    'exceso_jornada' => false,
+                    'descanso_no_efectivo' => true,
+                ])],
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colaborador->id,
+            'malas_marcaciones_ok' => true,
+            'malas_marcaciones_observacion' => 'Revisado manualmente.',
         ]);
     }
 

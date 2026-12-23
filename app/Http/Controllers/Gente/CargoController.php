@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Gente\Cargo;
 use App\Models\Gente\ColaboradorCalificacion;
 use App\Models\Gente\ColaboradorContrato;
-use App\Models\Gente\CorreccionMarcacion;
 use App\Models\Gente\OpcionCatalogo;
 use App\Models\GeovictoriaAsistencia;
 use App\Models\Reparto\CompensacionVariable;
@@ -31,7 +30,6 @@ class CargoController extends Controller
         [ColaboradorContrato::class, null],
         [GeovictoriaAsistencia::class, null],
         [ColaboradorCalificacion::class, null],
-        [CorreccionMarcacion::class, null],
         [CompensacionVariable::class, null],
         [CompensacionVariableDiaria::class, null],
         [EventosTripulacion::class, null],

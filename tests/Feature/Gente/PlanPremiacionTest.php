@@ -3,7 +3,7 @@
 namespace Tests\Feature\Gente;
 
 use App\Models\Gente\ColaboradorCalificacion;
-use App\Models\Gente\CorreccionMarcacion;
+use App\Models\Gente\ChecklistPlanPremiacion;
 use App\Models\Flota\Vehiculo;
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\EventosTripulacion;
@@ -11,6 +11,7 @@ use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
 use App\Models\Seguridad\EvaluacionOwd;
 use App\Models\Seguridad\EvaluacionOwdPregunta;
+use App\Models\GeovictoriaAsistencia;
 use App\Models\User;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
@@ -371,11 +372,26 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Registrar $colabEnMalas en correcciones_marcaciones
-        \App\Models\Gente\CorreccionMarcacion::create([
-            'identificacion' => '99887766',
+        $colabDescansoNoEfectivo = Colaborador::create([
+            'cedula' => '11223345',
+            'nombres' => 'Maria',
+            'apellidos' => 'Lopez',
+            'area' => 'Operativa',
+            'centro' => 'UD',
+            'is_active' => true,
+        ]);
+
+        GeovictoriaAsistencia::create([
+            'identificador' => '99887766',
             'fecha' => '2026-09-02',
-            'nombre_completo' => 'Juan Valdez',
+            'exceso_jornada' => true,
+            'descanso_no_efectivo' => false,
+        ]);
+        GeovictoriaAsistencia::create([
+            'identificador' => '11223345',
+            'fecha' => '2026-09-03',
+            'exceso_jornada' => false,
+            'descanso_no_efectivo' => true,
         ]);
 
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
@@ -387,13 +403,90 @@ class PlanPremiacionTest extends TestCase
         $response->assertOk();
         $response->assertInertia(fn ($page) => $page
             ->component('gente/plan-premiacion/index')
-            ->where('colaboradores', function ($colabs) use ($colabEnMalas, $colabLimpio) {
+            ->where('colaboradores', function ($colabs) use ($colabEnMalas, $colabLimpio, $colabDescansoNoEfectivo) {
                 $c = collect($colabs)->keyBy('id');
 
                 return (float) $c[$colabEnMalas->id]['porcentaje_malas_marcaciones'] === 0.0
                     && $c[$colabEnMalas->id]['porcentaje_malas_marcaciones_label'] === '0%'
+                    && $c[$colabEnMalas->id]['malas_marcaciones_tiene_incidencia'] === true
+                    && (float) $c[$colabDescansoNoEfectivo->id]['porcentaje_malas_marcaciones'] === 0.0
                     && (float) $c[$colabLimpio->id]['porcentaje_malas_marcaciones'] === 100.0
                     && $c[$colabLimpio->id]['porcentaje_malas_marcaciones_label'] === '100%';
+            }));
+    }
+
+    public function test_marcaciones_manual_prevalece_sobre_incidencias_y_guarda_observacion(): void
+    {
+        $user = $this->genteUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '99887765',
+            'nombres' => 'Ana',
+            'apellidos' => 'Rojas',
+            'area' => 'Operativa',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+
+        $incidencia = GeovictoriaAsistencia::create([
+            'identificador' => '99887765',
+            'fecha' => '2026-09-02',
+            'exceso_jornada' => true,
+            'descanso_no_efectivo' => false,
+        ]);
+
+        $this->actingAs($user)->post(route('gente.plan-premiacion.actualizar-marcaciones'), [
+            'colaborador_id' => $colaborador->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+            'malas_marcaciones_ok' => true,
+            'malas_marcaciones_observacion' => 'Validado manualmente.',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colaborador->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'malas_marcaciones_ok' => true,
+            'malas_marcaciones_observacion' => 'Validado manualmente.',
+        ]);
+
+        $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+        ]))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('colaboradores', function ($colaboradores) use ($colaborador) {
+                $row = collect($colaboradores)->keyBy('id')[$colaborador->id];
+
+                return (float) $row['porcentaje_malas_marcaciones'] === 100.0
+                    && $row['malas_marcaciones_tiene_incidencia'] === true
+                    && $row['malas_marcaciones_manual'] === true
+                    && $row['malas_marcaciones_observacion'] === 'Validado manualmente.';
+            }));
+
+        $incidencia->update(['exceso_jornada' => false]);
+        $this->actingAs($user)->post(route('gente.plan-premiacion.actualizar-marcaciones'), [
+            'colaborador_id' => $colaborador->id,
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+            'malas_marcaciones_ok' => false,
+            'malas_marcaciones_observacion' => 'Revisión manual con incumplimiento.',
+        ])->assertRedirect();
+
+        $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
+            'mes' => 9,
+            'anio' => 2026,
+            'centro' => 'UC',
+        ]))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('colaboradores', function ($colaboradores) use ($colaborador) {
+                $row = collect($colaboradores)->keyBy('id')[$colaborador->id];
+
+                return (float) $row['porcentaje_malas_marcaciones'] === 0.0
+                    && $row['malas_marcaciones_tiene_incidencia'] === false
+                    && $row['malas_marcaciones_manual'] === false
+                    && $row['malas_marcaciones_observacion'] === 'Revisión manual con incumplimiento.';
             }));
     }
 
@@ -1824,11 +1917,6 @@ class PlanPremiacionTest extends TestCase
             'adherencia_tiempo' => 0,
         ]);
 
-        CorreccionMarcacion::create([
-            'identificacion' => $colab->cedula,
-            'fecha' => '2026-11-30',
-            'nombre_completo' => $colab->nombre_completo,
-        ]);
         $modulacion = Modulacion::create([
             'fecha' => '2026-11-29',
             'centro' => 'UC',

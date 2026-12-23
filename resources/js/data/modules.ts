@@ -212,7 +212,6 @@ export const modules: ModuleDef[] = [
         accent: '#E3A11E',
         submodules: [
             { title: 'Colaboradores', slug: 'colaboradores', icon: UserCheck },
-            { title: 'Corrección de Marcaciones', slug: 'correccion-marcaciones', icon: FileSpreadsheet },
             {
                 title: 'Plan Padrinos',
                 icon: HeartHandshake,

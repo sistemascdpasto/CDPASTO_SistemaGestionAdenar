@@ -72,7 +72,6 @@ return [
 
     'gente' => [
         'colaboradores' => ['label' => 'Colaboradores', 'roles' => ['Gente', 'Seguridad', 'Reparto', 'Flota', 'Contratos']],
-        'correccion-marcaciones' => ['label' => 'Corrección de Marcaciones', 'roles' => ['Gente', 'Seguridad', 'Reparto']],
         // La página principal (vista general) es exclusiva de Gente, pero
         // "Criterios" (y su plantilla/alertas) ya es de lectura amplia para
         // Seguridad, Reparto y Flota — se usa el conjunto más amplio para no

@@ -6,7 +6,6 @@ use App\Models\Flota\ActaTaller;
 use App\Models\Flota\Varada;
 use App\Models\Flota\Vehiculo;
 use App\Models\Gente\Ausentismo;
-use App\Models\Gente\CorreccionMarcacion;
 use App\Models\Gente\Sac;
 use App\Models\Reparto\CincoPorque;
 use App\Models\Reparto\EventosTripulacion;
@@ -175,11 +174,6 @@ class DashboardResumenService
             ->whereBetween('fecha_resuelto', [$desde->toDateString(), $hasta->toDateString()])
             ->count();
 
-        $correcciones = CorreccionMarcacion::query()
-            ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
-            ->count();
-        $correccionesSinColaborador = CorreccionMarcacion::query()->where('colaborador_encontrado', false)->count();
-
         return [
             'titulo' => 'Gente',
             'href' => '/modules/gente',
@@ -188,8 +182,6 @@ class DashboardResumenService
                 ['label' => 'Ausentismos', 'value' => $ausentismos->count(), 'hint' => 'en el rango'],
                 ['label' => 'SAC abiertos', 'value' => $sacAbiertos, 'tone' => $sacAbiertos > 0 ? 'warn' : 'good'],
                 ['label' => 'SAC resueltos', 'value' => $sacResueltos, 'hint' => 'en el rango', 'tone' => 'good'],
-                ['label' => 'Correcciones de marcación', 'value' => $correcciones, 'hint' => 'en el rango'],
-                ['label' => 'Correcciones sin colaborador', 'value' => $correccionesSinColaborador, 'tone' => $correccionesSinColaborador > 0 ? 'warn' : 'good'],
             ],
             'tendencia' => $this->serieMensual($desde, $hasta, [
                 'total' => $ausentismos->groupBy(fn ($a) => Carbon::parse($a->fecha)->format('Y-m')),
@@ -202,7 +194,6 @@ class DashboardResumenService
             ],
             'pendientes' => [
                 ['label' => 'SAC sin resolver', 'value' => $sacAbiertos, 'href' => '/modules/reparto/sac', 'tone' => 'warn'],
-                ['label' => 'Correcciones sin colaborador identificado', 'value' => $correccionesSinColaborador, 'href' => '/modules/gente/correccion-marcaciones', 'tone' => 'warn'],
             ],
         ];
     }

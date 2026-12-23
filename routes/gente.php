@@ -7,7 +7,6 @@ use App\Http\Controllers\Gente\ColaboradorController;
 use App\Http\Controllers\Gente\ColaboradorEntrenamientoController;
 use App\Http\Controllers\Gente\ColaboradorImportController;
 use App\Http\Controllers\Gente\ContratosController;
-use App\Http\Controllers\Gente\CorreccionMarcacionController;
 use App\Http\Controllers\Gente\GeovictoriaAsistenciaController;
 use App\Http\Controllers\Gente\LlamadoAtencionController;
 use App\Http\Controllers\Gente\PlanPremiacionController;
@@ -157,6 +156,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('plan-premiacion.toggle-ausentismo');
         Route::post('plan-premiacion/actualizar-dpo', [PlanPremiacionController::class, 'actualizarDpo'])
             ->name('plan-premiacion.actualizar-dpo');
+        Route::post('plan-premiacion/actualizar-marcaciones', [PlanPremiacionController::class, 'actualizarMalasMarcaciones'])
+            ->name('plan-premiacion.actualizar-marcaciones');
 
         // Plan Premiación UC — toggle manual de Pausas Activas y EPP
         Route::post('plan-premiacion/toggle-seguridad', [PlanPremiacionController::class, 'toggleSeguridad'])
@@ -342,28 +343,4 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Reparto', 'submod
         // la web. Visible para Gente (dueño del módulo) y Reparto.
         Route::get('asistencia-geovictoria', [GeovictoriaAsistenciaController::class, 'index'])
             ->name('asistencia-geovictoria.index');
-    });
-
-// ─────────── Corrección de Marcaciones ────────────────────────────────────
-// Escritura: solo Administrador / Gente pueden subir, confirmar la
-// importación, eliminar registros y limpiar la tabla.
-Route::middleware(['auth', 'active', 'role:Administrador|Gente|Seguridad', 'submodule.access'])
-    ->prefix('modules/gente')
-    ->name('gente.')
-    ->group(function () {
-        Route::post('correccion-marcaciones/preview', [CorreccionMarcacionController::class, 'preview'])->name('correccion-marcaciones.preview');
-        Route::post('correccion-marcaciones/importar', [CorreccionMarcacionController::class, 'importar'])->name('correccion-marcaciones.importar');
-        Route::post('correccion-marcaciones/limpiar', [CorreccionMarcacionController::class, 'limpiar'])->name('correccion-marcaciones.limpiar');
-        Route::delete('correccion-marcaciones/{id}', [CorreccionMarcacionController::class, 'destroy'])->name('correccion-marcaciones.destroy');
-    });
-
-// Lectura + plantilla + exportación: visible para Gente, Reparto (ya que
-// afecta nóminas del reparto), Administrador y Seguridad.
-Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Gente', 'submodule.access'])
-    ->prefix('modules/gente')
-    ->name('gente.')
-    ->group(function () {
-        Route::get('correccion-marcaciones', [CorreccionMarcacionController::class, 'index'])->name('correccion-marcaciones.index');
-        Route::get('correccion-marcaciones/exportar.csv', [CorreccionMarcacionController::class, 'exportar'])->name('correccion-marcaciones.exportar');
-        Route::get('correccion-marcaciones/plantilla.csv', [CorreccionMarcacionController::class, 'plantilla'])->name('correccion-marcaciones.plantilla');
     });
