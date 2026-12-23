@@ -14,6 +14,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -88,6 +89,14 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if ($status === 419) {
                 return back()->with('status', 'La página expiró, por favor intenta de nuevo.');
+            }
+
+            if ($status === 500) {
+                Log::channel('stderr')->error('Error 500 al procesar solicitud web.', [
+                    'exception' => $exception,
+                    'route' => $request->route()?->getName(),
+                    'path' => $request->path(),
+                ]);
             }
 
             if (in_array($status, [404, 500, 503], true)) {

@@ -8,6 +8,8 @@ use App\Models\Reparto\ModulacionItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -78,6 +80,48 @@ class SacImportTest extends TestCase
         $this->assertDatabaseHas('colaboradores', [
             'id' => $colaborador->id,
             'cedula' => '51000001',
+        ]);
+    }
+
+    public function test_migrations_add_and_backfill_modulation_references_for_legacy_sac_rows(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-11-18',
+            'centro' => 'UC',
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC510',
+            'doc_tras' => 'OTM-510',
+        ]);
+
+        Schema::table('sac', function (Blueprint $table): void {
+            $table->dropIndex('sac_modulacion_id_documento_transporte_index');
+            $table->dropConstrainedForeignId('modulacion_item_id');
+            $table->dropConstrainedForeignId('modulacion_id');
+        });
+
+        DB::table('sac')->insert([
+            'documento_transporte' => 'OTM 510',
+            'cumplimiento_cierre' => 'NO CUMPLE',
+            'mes' => '11',
+            'anio' => '2026',
+        ]);
+
+        $schemaMigration = require database_path(
+            'migrations/2026_12_23_091639_add_modulation_references_to_sac_table.php'
+        );
+        $schemaMigration->up();
+
+        $backfillMigration = require database_path(
+            'migrations/2026_12_23_091641_backfill_modulation_references_on_sac_table.php'
+        );
+        $backfillMigration->up();
+
+        $this->assertDatabaseHas('sac', [
+            'documento_transporte' => 'OTM 510',
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
         ]);
     }
 }
