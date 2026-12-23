@@ -113,7 +113,12 @@ class Inspeccion5sController extends Controller
 
     // ── Editar inspección ─────────────────────────────────────────────────────
 
-    public function edit(Request $request, InspeccionService5s $servicio, int $id): Response
+    public function edit(
+        Request $request,
+        InspeccionService5s $servicio,
+        int $id,
+        ?int $asignacionId = null
+    ): Response
     {
         $inspeccion = VehiculoInspeccion5s::with([
             'respuestas.criterio',
@@ -121,12 +126,13 @@ class Inspeccion5sController extends Controller
             'vehiculo',
             'colaborador.user',
         ])->findOrFail($id);
+        $asignacion = $this->asignacionEvaluacion($inspeccion, $asignacionId);
 
-        $this->autorizarEdicion($request, $servicio, $inspeccion);
+        $this->autorizarEdicion($request, $servicio, $inspeccion, $asignacion);
 
         return Inertia::render(
             'flota/inspecciones-5s/create',
-            $this->datosFormularioInspeccion($request, $servicio, $inspeccion)
+            $this->datosFormularioInspeccion($request, $servicio, $inspeccion, asignacion: $asignacion)
         );
     }
 
@@ -147,11 +153,17 @@ class Inspeccion5sController extends Controller
 
     // ── Actualizar inspección ─────────────────────────────────────────────────
 
-    public function update(Request $request, InspeccionService5s $servicio, int $id): RedirectResponse
+    public function update(
+        Request $request,
+        InspeccionService5s $servicio,
+        int $id,
+        ?int $asignacionId = null
+    ): RedirectResponse
     {
         $inspeccion = VehiculoInspeccion5s::with('respuestas.criterio')->findOrFail($id);
-        $evaluacion = $this->evaluacionActual($inspeccion);
-        $this->autorizarEdicion($request, $servicio, $inspeccion);
+        $asignacion = $this->asignacionEvaluacion($inspeccion, $asignacionId);
+        $evaluacion = $asignacion?->evaluacion ?? $this->evaluacionActual($inspeccion);
+        $this->autorizarEdicion($request, $servicio, $inspeccion, $asignacion);
         $esGestion = $this->esGestion($request);
         $validated = $request->validate(
             $this->reglas(
@@ -161,7 +173,8 @@ class Inspeccion5sController extends Controller
                     ? $evaluacion->evidencias()->pluck('archivo_path')->all()
                     : array_values($inspeccion->evidencias ?? []),
                 $esGestion,
-                $inspeccion
+                $inspeccion,
+                $asignacion
             ),
             $this->mensajes()
         );
@@ -260,10 +273,11 @@ class Inspeccion5sController extends Controller
             $evidenciasAEliminar,
             $evidenciasOriginales,
             $evidencias,
-            $esGestion
+            $esGestion,
+            $asignacion
         ): void {
             $evaluacionObjetivo = $evaluacion;
-            if ($esGestion && ! empty($validated['conductor_rescate_id'])) {
+            if ($esGestion && $asignacion === null && ! empty($validated['conductor_rescate_id'])) {
                 $this->registrarAsignacionRescate(
                     $inspeccion,
                     (int) $validated['conductor_rescate_id'],
@@ -338,8 +352,12 @@ class Inspeccion5sController extends Controller
             return back()->with('error', 'La inspección se actualizó, pero no se pudieron eliminar todos los archivos reemplazados o retirados del almacenamiento.');
         }
 
+        $rutaDetalle = $asignacion
+            ? route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacion->id])
+            : route('flota.inspecciones-5s.show', $inspeccion->id);
+
         return redirect()
-            ->route('flota.inspecciones-5s.show', $inspeccion->id)
+            ->to($rutaDetalle)
             ->with('success', "Inspección 5S del vehículo {$inspeccion->placa} actualizada exitosamente.");
     }
 
@@ -621,7 +639,12 @@ class Inspeccion5sController extends Controller
 
     // ── Detalle de una inspección ─────────────────────────────────────────────
 
-    public function show(Request $request, InspeccionService5s $servicio, int $id): Response
+    public function show(
+        Request $request,
+        InspeccionService5s $servicio,
+        int $id,
+        ?int $asignacionId = null
+    ): Response
     {
         $inspeccion = VehiculoInspeccion5s::with([
             'modulacionItem.modulacion',
@@ -633,9 +656,13 @@ class Inspeccion5sController extends Controller
             'usuarioFlota',
         ])
             ->findOrFail($id);
+        $asignacion = $this->asignacionEvaluacion($inspeccion, $asignacionId);
 
         abort_unless(
-            $this->esGestion($request) || $this->participaEnInspeccion($request, $servicio, $inspeccion),
+            $this->esGestion($request)
+                || ($asignacion
+                    ? $this->participaEnAsignacion($request, $asignacion)
+                    : $this->participaEnInspeccion($request, $servicio, $inspeccion)),
             403,
             'No tienes acceso a esta inspección.'
         );
@@ -643,7 +670,7 @@ class Inspeccion5sController extends Controller
         return Inertia::render(
             'flota/inspecciones-5s/create',
             [
-                ...$this->datosFormularioInspeccion($request, $servicio, $inspeccion, true),
+                ...$this->datosFormularioInspeccion($request, $servicio, $inspeccion, true, $asignacion),
                 'puede_ver_historial' => $this->esGestion($request),
             ]
         );
@@ -789,6 +816,8 @@ class Inspeccion5sController extends Controller
                         && $asignacion->evaluacion?->estado !== 'no_aplica')
                     ->last();
                 $conductores = $asignaciones
+                    ->filter(fn ($asignacion) => $asignacion->evaluacion !== null
+                        || $asignacion->reemplazado_en === null)
                     ->map(function (VehiculoInspeccion5sAsignacion $asignacion) use ($asignacionActual): array {
                         $evaluacion = $asignacion->evaluacion;
                         $respuestas = $evaluacion?->respuestas ?? collect();
@@ -797,6 +826,11 @@ class Inspeccion5sController extends Controller
 
                         return [
                             'nombre' => $asignacion->colaborador?->nombre_completo ?? 'Colaborador',
+                            'asignacion_id' => $asignacion->id,
+                            'tiene_evaluacion' => $evaluacion !== null,
+                            'diligenciada_por' => $evaluacion?->estado === 'realizada' && $tieneEvidencia
+                                ? ($evaluacion->usuarioFlota?->name ?? $asignacion->colaborador?->nombre_completo)
+                                : null,
                             'tipo' => $asignacion->tipo,
                             'estado' => $evaluacion?->estado ?? 'pendiente',
                             'tiene_evidencia' => $tieneEvidencia,
@@ -821,6 +855,11 @@ class Inspeccion5sController extends Controller
                 if ($conductores->isEmpty()) {
                     $conductores = collect([[
                         'nombre' => $i->colaborador_nombres,
+                        'asignacion_id' => null,
+                        'tiene_evaluacion' => false,
+                        'diligenciada_por' => $realizada
+                            ? ($i->usuarioFlota?->name ?? $i->colaborador_nombres)
+                            : null,
                         'tipo' => 'original',
                         'estado' => $realizada ? 'realizada' : 'pendiente',
                         'tiene_evidencia' => $i->evidenciasRelativas->isNotEmpty(),
@@ -941,6 +980,27 @@ class Inspeccion5sController extends Controller
                         ->unique()
                         ->values()
                         ->all(),
+                    'conductores' => collect([$item->nombres])
+                        ->concat(collect($item->tripulacion ?? [])
+                            ->filter(fn ($miembro) => is_array($miembro))
+                            ->map(fn ($miembro) => $miembro['nombres'] ?? null))
+                        ->map(fn ($nombre) => trim((string) $nombre))
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->map(fn (string $nombre) => [
+                            'nombre' => $nombre,
+                            'asignacion_id' => null,
+                            'tiene_evaluacion' => false,
+                            'diligenciada_por' => null,
+                            'tipo' => 'original',
+                            'estado' => 'pendiente',
+                            'tiene_evidencia' => false,
+                            'puntaje' => null,
+                            'porcentaje' => null,
+                            'responsable_actual' => true,
+                        ])
+                        ->all(),
                     'puntaje'             => null,
                     'porcentaje'          => null,
                     'estado'              => 'pendiente',
@@ -1026,10 +1086,11 @@ class Inspeccion5sController extends Controller
     private function autorizarEdicion(
         Request $request,
         InspeccionService5s $servicio,
-        VehiculoInspeccion5s $inspeccion
+        VehiculoInspeccion5s $inspeccion,
+        ?VehiculoInspeccion5sAsignacion $asignacion = null
     ): void {
         abort_unless(
-            $this->usuarioPuedeEditar($request, $servicio, $inspeccion),
+            $this->usuarioPuedeEditar($request, $servicio, $inspeccion, $asignacion),
             403,
             'Solo el conductor asignado puede editar esta inspección el mismo día; Flota/Administrador puede editarla cualquier día.'
         );
@@ -1038,7 +1099,8 @@ class Inspeccion5sController extends Controller
     private function usuarioPuedeEditar(
         Request $request,
         InspeccionService5s $servicio,
-        VehiculoInspeccion5s $inspeccion
+        VehiculoInspeccion5s $inspeccion,
+        ?VehiculoInspeccion5sAsignacion $asignacion = null
     ): bool {
         if ($this->esGestion($request)) {
             return true;
@@ -1046,10 +1108,30 @@ class Inspeccion5sController extends Controller
 
         $colaborador = $this->colaboradorDelUsuario($request);
 
+        if ($asignacion !== null) {
+            return $colaborador !== null
+                && $this->esConductor($colaborador)
+                && (int) $asignacion->colaborador_id === (int) $colaborador->id
+                && $asignacion->evaluacion !== null
+                && $inspeccion->fecha->format('Y-m-d') === $this->hoy();
+        }
+
         return $colaborador
             && $this->esConductor($colaborador)
             && $inspeccion->fecha->format('Y-m-d') === $this->hoy()
             && $this->participaEnInspeccion($request, $servicio, $inspeccion);
+    }
+
+    private function participaEnAsignacion(
+        Request $request,
+        VehiculoInspeccion5sAsignacion $asignacion
+    ): bool {
+        $colaborador = $this->colaboradorDelUsuario($request);
+
+        return $colaborador !== null
+            && $this->esConductor($colaborador)
+            && (int) $asignacion->colaborador_id === (int) $colaborador->id
+            && $asignacion->evaluacion !== null;
     }
 
     private function esGestion(Request $request): bool
@@ -1366,6 +1448,23 @@ class Inspeccion5sController extends Controller
             ?->evaluacion;
     }
 
+    private function asignacionEvaluacion(
+        VehiculoInspeccion5s $inspeccion,
+        ?int $asignacionId
+    ): ?VehiculoInspeccion5sAsignacion {
+        if ($asignacionId === null) {
+            return null;
+        }
+
+        $asignacion = $inspeccion->asignaciones()
+            ->with('evaluacion')
+            ->findOrFail($asignacionId);
+
+        abort_unless($asignacion->evaluacion !== null, 404);
+
+        return $asignacion;
+    }
+
     private function registrarAsignacionRescate(
         VehiculoInspeccion5s $inspeccion,
         ?int $conductorRescateId,
@@ -1532,11 +1631,18 @@ class Inspeccion5sController extends Controller
         bool $edicion = false,
         array $evidenciasExistentes = [],
         bool $esGestion = false,
-        ?VehiculoInspeccion5s $inspeccion = null
+        ?VehiculoInspeccion5s $inspeccion = null,
+        ?VehiculoInspeccion5sAsignacion $asignacion = null
     ): array
     {
         $criterios = VehiculoInspeccion5s::criterioKeys();
-        $reglasKilometraje = $esGestion && $request->filled('conductor_rescate_id')
+        $evaluacionEdicion = $edicion && $inspeccion
+            ? ($asignacion?->evaluacion ?? $this->evaluacionActual($inspeccion))
+            : null;
+        $reglasKilometraje = (
+            ($esGestion && $request->filled('conductor_rescate_id'))
+            || $asignacion?->tipo === 'rescate'
+        )
             ? ['prohibited']
             : ($edicion
                 ? ['sometimes', 'required', 'integer', 'min:0']
@@ -1560,7 +1666,9 @@ class Inspeccion5sController extends Controller
             'evidencias_eliminar.*' => ['required', 'string', 'distinct', Rule::in($evidenciasExistentes)],
         ];
 
-        $reglas['conductor_rescate_id'] = $esGestion
+        $reglas['conductor_rescate_id'] = $asignacion !== null
+            ? ['prohibited']
+            : ($esGestion
             ? [
                 'nullable',
                 'integer',
@@ -1578,7 +1686,7 @@ class Inspeccion5sController extends Controller
                     }
                 },
             ]
-            : ['prohibited'];
+            : ['prohibited']);
 
         if (! $edicion) {
             $reglas += [
@@ -1595,17 +1703,16 @@ class Inspeccion5sController extends Controller
                 $reglas['firma_flota'] = ['prohibited'];
             }
         } elseif ($esGestion) {
-            $evaluacion = $inspeccion ? $this->evaluacionActual($inspeccion) : null;
             $reglas['firma_conductor'] = ['prohibited'];
             $reglas['firma_flota'] = $this->puedeEditarFirma(
-                $evaluacion?->firma_flota ?? $inspeccion?->firma_flota,
-                $evaluacion?->usuario_flota_id ?? $inspeccion?->usuario_flota_id,
+                $evaluacionEdicion?->firma_flota ?? $inspeccion?->firma_flota,
+                $evaluacionEdicion?->usuario_flota_id ?? $inspeccion?->usuario_flota_id,
                 (int) $request->user()->id,
             )
                 ? ['nullable', 'image', 'mimes:png', 'max:2048']
                 : ['prohibited'];
         } else {
-            $reglas['firma_conductor'] = $this->puedeEditarFirmaConductor($request, $inspeccion)
+            $reglas['firma_conductor'] = $this->puedeEditarFirmaConductor($request, $inspeccion, $evaluacionEdicion)
                 ? ['nullable', 'image', 'mimes:png', 'max:2048']
                 : ['prohibited'];
             $reglas['firma_flota'] = ['prohibited'];
@@ -1620,10 +1727,7 @@ class Inspeccion5sController extends Controller
                 ? ['sometimes', 'boolean']
                 : ['required', 'boolean'];
 
-            $evaluacion = $edicion && $inspeccion
-                ? $this->evaluacionActual($inspeccion)
-                : null;
-            $respuestas = $evaluacion?->respuestas() ?? $inspeccion?->respuestas();
+            $respuestas = $evaluacionEdicion?->respuestas() ?? $inspeccion?->respuestas();
             $accionExistenteEnBd = $edicion && $respuestas
                 ? (string) ($respuestas
                     ->where('criterio_id', VehiculoInspeccion5sCriterio::where(
@@ -1749,11 +1853,12 @@ class Inspeccion5sController extends Controller
         Request $request,
         InspeccionService5s $servicio,
         VehiculoInspeccion5s $inspeccion,
-        bool $soloLectura = false
+        bool $soloLectura = false,
+        ?VehiculoInspeccion5sAsignacion $asignacion = null
     ): array {
         $usuarioId = (int) $request->user()->id;
         $esGestion = $this->esGestion($request);
-        $evaluacion = $this->evaluacionActual($inspeccion);
+        $evaluacion = $asignacion?->evaluacion ?? $this->evaluacionActual($inspeccion);
         $inspeccion->loadMissing([
             'respuestas.criterio',
             'evidenciasRelativas',
@@ -1783,10 +1888,12 @@ class Inspeccion5sController extends Controller
             );
         $puedeFirmarConductor = ! $soloLectura
             && ! $esGestion
-            && $this->puedeEditarFirmaConductor($request, $inspeccion);
+            && $this->puedeEditarFirmaConductor($request, $inspeccion, $evaluacion);
 
         return [
             'inspeccion_id' => $inspeccion->id,
+            'asignacion_id' => $asignacion?->id,
+            'es_rescate' => $asignacion?->tipo === 'rescate',
             'modulacion_id' => $inspeccion->modulacion_id,
             'modulacion_item_id' => $inspeccion->modulacion_item_id,
             'placa' => $inspeccion->placa,
@@ -1796,7 +1903,9 @@ class Inspeccion5sController extends Controller
             'tripulantes' => $this->tripulantesInspeccion($servicio, $inspeccion),
             'conductor_rescate_id' => $inspeccion->colaborador_rescate_id,
             'conductor_rescate_nombre' => $inspeccion->colaborador_rescate_nombres,
-            ...($esGestion ? ['conductores_rescate' => $this->conductoresDisponiblesRescate()] : []),
+            ...($esGestion && $asignacion === null
+                ? ['conductores_rescate' => $this->conductoresDisponiblesRescate()]
+                : []),
             'asignaciones_historial' => $inspeccion->asignaciones()
                 ->with(['colaborador', 'evaluacion.evidencias'])
                 ->get()
@@ -1853,7 +1962,7 @@ class Inspeccion5sController extends Controller
             'puede_firmar_flota' => $puedeFirmarFlota,
             'es_colaborador' => ! $esGestion,
             'solo_lectura' => $soloLectura,
-            'kilometraje_requerido' => true,
+            'kilometraje_requerido' => $asignacion?->tipo !== 'rescate',
         ];
     }
 
@@ -1865,10 +1974,11 @@ class Inspeccion5sController extends Controller
 
     private function puedeEditarFirmaConductor(
         Request $request,
-        ?VehiculoInspeccion5s $inspeccion
+        ?VehiculoInspeccion5s $inspeccion,
+        ?VehiculoInspeccion5sEvaluacion $evaluacion = null
     ): bool {
         $colaborador = $this->colaboradorDelUsuario($request);
-        $evaluacion = $inspeccion ? $this->evaluacionActual($inspeccion) : null;
+        $evaluacion ??= $inspeccion ? $this->evaluacionActual($inspeccion) : null;
 
         return $inspeccion !== null
             && $colaborador !== null

@@ -75,6 +75,8 @@ interface AsignacionHistorial {
 
 interface Props {
     inspeccion_id?: number;
+    asignacion_id?: number | null;
+    es_rescate?: boolean;
     modulacion_id: number;
     modulacion_item_id: number;
     placa: string;
@@ -206,7 +208,7 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual:
-                props.conductores_rescate !== undefined && formData.conductor_rescate_id
+                props.es_rescate === true || (props.conductores_rescate !== undefined && formData.conductor_rescate_id)
                     ? null
                     : formData.kilometraje_actual === ''
                       ? null
@@ -224,7 +226,11 @@ function useInspeccionForm(props: Props) {
         const options = { forceFormData: true };
 
         if (inspeccion_id) {
-            post(route('flota.inspecciones-5s.update', inspeccion_id), options);
+            const rutaActualizar =
+                props.asignacion_id != null
+                    ? route('flota.inspecciones-5s.asignaciones.update', [inspeccion_id, props.asignacion_id])
+                    : route('flota.inspecciones-5s.update', inspeccion_id);
+            post(rutaActualizar, options);
         } else {
             post(route('flota.inspecciones-5s.store'), options);
         }
@@ -437,7 +443,8 @@ function ResumenInspeccion({
     const tripulantesAdicionales = props.tripulantes.slice(1);
     const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
-    const rescateSeleccionado = props.conductores_rescate !== undefined && Boolean(data.conductor_rescate_id);
+    const rescateSeleccionado =
+        props.es_rescate === true || (props.conductores_rescate !== undefined && Boolean(data.conductor_rescate_id));
 
     const total = CRITERIO_KEYS.length;
     const puntaje = Object.values(data.criterios).filter(({ resultado }) => resultado).length;
@@ -465,7 +472,7 @@ function ResumenInspeccion({
                         </div>
                     )}
                 </div>
-                {props.conductores_rescate !== undefined && (
+                {props.conductores_rescate !== undefined && props.asignacion_id == null && (
                     <div className="grid gap-1.5">
                         <Label htmlFor="conductor_rescate_id">Conductor de rescate</Label>
                         <div className="relative">
@@ -488,6 +495,11 @@ function ResumenInspeccion({
                                     );
 
                                     setData('conductor_rescate_id', coincidencia ? String(coincidencia.id) : '');
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                    }
                                 }}
                                 placeholder="Buscar por nombre del conductor..."
                                 disabled={solo_lectura}

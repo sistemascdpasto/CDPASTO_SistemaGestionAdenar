@@ -3,6 +3,7 @@
 namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
+use App\Models\Flota\VehiculoInspeccion5sCriterio;
 use App\Models\Flota\VehiculoInspeccion5sTripulante;
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
@@ -157,6 +158,148 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('colaborador_id', $conductorRescateNuevo->id)
                 ->exists()
         );
+    }
+
+    public function test_history_shows_each_driver_score_and_status_in_one_vehicle_row(): void
+    {
+        $flota = $this->crearUsuarioConRol('Flota');
+        $conductorA = $this->crearConductor('Conductor A');
+        $conductorB = $this->crearConductor('Conductor B');
+        $conductorPendiente = $this->crearConductor('Conductor pendiente');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorA);
+
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorA->id,
+        ]);
+
+        $asignacionA = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorA->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subHours(3),
+            'reemplazado_en' => now()->subHours(2),
+        ]);
+        $asignacionB = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorB->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now()->subHours(2),
+            'reemplazado_en' => now()->subHour(),
+        ]);
+        $asignacionPendiente = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorPendiente->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now()->subHour(),
+        ]);
+        $inspeccion->tripulantes()->firstOrCreate(['colaborador_id' => $conductorB->id]);
+        $inspeccion->tripulantes()->firstOrCreate(['colaborador_id' => $conductorPendiente->id]);
+
+        foreach ([[$asignacionA, 9], [$asignacionB, 7]] as [$asignacion, $puntaje]) {
+            $evaluacion = $asignacion->evaluacion()->create([
+                'estado' => 'realizada',
+                'fecha_realizacion' => now(),
+            ]);
+
+            foreach (VehiculoInspeccion5sCriterio::query()->orderBy('orden')->get() as $criterio) {
+                $evaluacion->respuestas()->create([
+                    'inspeccion_id' => $inspeccion->id,
+                    'criterio_id' => $criterio->id,
+                    'resultado' => $criterio->orden <= $puntaje,
+                ]);
+            }
+
+            $evaluacion->evidencias()->create([
+                'inspeccion_id' => $inspeccion->id,
+                'archivo_path' => "inspecciones/{$asignacion->id}.jpg",
+                'nombre_original' => 'evidencia.jpg',
+            ]);
+        }
+
+        $asignacionPendiente->evaluacion()->create(['estado' => 'pendiente']);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('inspecciones.total', 1)
+                ->has('inspecciones.data', 1)
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorA->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.asignacion_id', $asignacionA->id)
+                ->where('inspecciones.data.0.conductores.0.tiene_evaluacion', true)
+                ->where('inspecciones.data.0.conductores.0.diligenciada_por', $conductorA->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.0.conductores.0.puntaje', 9)
+                ->where('inspecciones.data.0.conductores.0.porcentaje', 82)
+                ->where('inspecciones.data.0.conductores.1.nombre', $conductorB->nombre_completo)
+                ->where('inspecciones.data.0.conductores.1.estado', 'realizada')
+                ->where('inspecciones.data.0.conductores.1.puntaje', 7)
+                ->where('inspecciones.data.0.conductores.2.nombre', $conductorPendiente->nombre_completo)
+                ->where('inspecciones.data.0.conductores.2.estado', 'pendiente')
+                ->where('inspecciones.data.0.conductor_pendiente.0', $conductorPendiente->nombre_completo));
+
+        $usuarioA = $this->crearUsuarioConRol('Reparto');
+        $usuarioA->colaborador()->save($conductorA);
+        $usuarioB = $this->crearUsuarioConRol('Reparto');
+        $usuarioB->colaborador()->save($conductorB);
+
+        $this->actingAs($usuarioA)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $modulacion->fecha]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos_asignados.0.inspeccion_asignacion_id', $asignacionA->id));
+
+        $this->actingAs($usuarioA)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacionA->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('asignacion_id', $asignacionA->id)
+                ->where('responsable_nombre', $conductorA->nombre_completo));
+
+        $this->actingAs($usuarioA)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacionB->id]))
+            ->assertForbidden();
+
+        $this->actingAs($usuarioB)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacionB->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('asignacion_id', $asignacionB->id)
+                ->where('responsable_nombre', $conductorB->nombre_completo));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacionB->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('solo_lectura', true)
+                ->where('asignacion_id', $asignacionB->id)
+                ->where('criterios.s1_c1.resultado', true));
+
+        $this->actingAs($flota)
+            ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacionA->id]), [
+                'criterios' => [
+                    's1_c1' => ['resultado' => false, 'accion_correctiva' => 'Corrección exclusiva A'],
+                ],
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacionA->id]));
+
+        $criterioInicial = VehiculoInspeccion5sCriterio::query()->where('orden', 1)->value('id');
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'evaluacion_id' => $asignacionA->evaluacion->id,
+            'criterio_id' => $criterioInicial,
+            'resultado' => false,
+            'accion_correctiva' => 'Corrección exclusiva A',
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'evaluacion_id' => $asignacionB->evaluacion->id,
+            'criterio_id' => $criterioInicial,
+            'resultado' => true,
+        ]);
     }
 
     public function test_editing_mileage_updates_the_active_evaluation_and_reloads_the_new_value(): void

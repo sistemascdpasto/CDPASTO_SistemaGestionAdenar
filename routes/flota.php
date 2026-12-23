@@ -157,6 +157,15 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
         Route::put('inspecciones-5s/{id}', [Inspeccion5sController::class, 'update'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.update');
+        Route::get('inspecciones-5s/{id}/asignaciones/{asignacionId}', [Inspeccion5sController::class, 'show'])
+            ->whereNumber(['id', 'asignacionId'])
+            ->name('inspecciones-5s.asignaciones.show');
+        Route::get('inspecciones-5s/{id}/asignaciones/{asignacionId}/edit', [Inspeccion5sController::class, 'edit'])
+            ->whereNumber(['id', 'asignacionId'])
+            ->name('inspecciones-5s.asignaciones.edit');
+        Route::put('inspecciones-5s/{id}/asignaciones/{asignacionId}', [Inspeccion5sController::class, 'update'])
+            ->whereNumber(['id', 'asignacionId'])
+            ->name('inspecciones-5s.asignaciones.update');
         Route::post('inspecciones-5s/{id}/rescates', [Inspeccion5sController::class, 'registrarRescate'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.rescates.store');

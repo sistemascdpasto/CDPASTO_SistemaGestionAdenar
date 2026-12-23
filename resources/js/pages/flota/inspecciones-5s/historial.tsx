@@ -33,6 +33,9 @@ interface InspeccionResumen {
     conductor_pendiente: string[];
     conductores?: Array<{
         nombre: string;
+        diligenciada_por: string | null;
+        asignacion_id: number | null;
+        tiene_evaluacion: boolean;
         tipo: 'original' | 'rescate';
         estado: string;
         tiene_evidencia: boolean;
@@ -112,6 +115,22 @@ function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number | null; porcent
     return (
         <Badge variant="outline" className={`text-[11px] font-semibold ${color}`}>
             {puntaje}/11 · {porcentaje}%
+        </Badge>
+    );
+}
+
+function EstadoConductorBadge({ estado }: { estado: string }) {
+    const texto = estado === 'realizada' ? 'Realizada' : estado === 'no_aplica' ? 'No aplica' : 'Pendiente';
+    const color =
+        estado === 'realizada'
+            ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+            : estado === 'no_aplica'
+              ? 'border-muted bg-muted text-muted-foreground'
+              : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400';
+
+    return (
+        <Badge variant="outline" className={`shrink-0 text-[10px] ${color}`}>
+            {texto}
         </Badge>
     );
 }
@@ -326,7 +345,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                             </div>
                         ) : (
                             <div className="max-w-full min-w-0 overflow-x-auto">
-                                <Table className="min-w-[760px]">
+                                <Table className="min-w-[980px]">
                                     <TableHeader>
                                         <TableRow className="bg-muted">
                                             <TableHead className="text-xs">Fecha</TableHead>
@@ -334,8 +353,8 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                             <TableHead className="text-xs">Colaborador</TableHead>
                                             <TableHead className="text-xs">Diligenciada por</TableHead>
                                             <TableHead className="text-xs">Conductor pendiente</TableHead>
-                                            <TableHead className="text-center text-xs">Estado</TableHead>
-                                            <TableHead className="text-center text-xs">Puntaje</TableHead>
+                                            <TableHead className="text-xs">Estado por conductor</TableHead>
+                                            <TableHead className="text-xs">Puntaje por conductor</TableHead>
                                             <TableHead className="w-28 text-center text-xs">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -350,61 +369,138 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                 <TableCell>
                                                     {insp.conductores?.length ? (
                                                         <div className="space-y-1.5">
+                                                            {insp.conductores.filter((conductor) => conductor.diligenciada_por).length ? (
+                                                                insp.conductores
+                                                                    .filter((conductor) => conductor.diligenciada_por)
+                                                                    .map((conductor, index) => (
+                                                                        <div key={`${conductor.tipo}-${index}`} className="text-xs font-medium">
+                                                                            {conductor.diligenciada_por}
+                                                                        </div>
+                                                                    ))
+                                                            ) : (
+                                                                <span className="text-muted-foreground">—</span>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        (insp.conductor_realizo ?? insp.diligenciada_por ?? '—')
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {insp.conductor_pendiente?.length ? (
+                                                        <div className="space-y-1">
+                                                            {insp.conductor_pendiente.map((nombre) => (
+                                                                <div key={nombre} className="text-xs">
+                                                                    {nombre}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        '—'
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {insp.conductores?.length ? (
+                                                        <div className="space-y-1.5">
                                                             {insp.conductores.map((conductor, index) => (
-                                                                <div key={`${conductor.tipo}-${index}`} className="text-xs">
-                                                                    <div className="font-medium">
-                                                                        {conductor.nombre} · {conductor.tipo === 'original' ? 'Original' : 'Rescate'}
-                                                                        {conductor.responsable_actual ? ' · Responsable actual' : ''}
-                                                                    </div>
-                                                                    <div className="text-muted-foreground">
-                                                                        {conductor.estado === 'realizada' ? 'Realizada' : conductor.estado === 'no_aplica' ? 'No aplica' : 'Pendiente'}
-                                                                        {' · '}
-                                                                        {conductor.tiene_evidencia ? 'Con evidencia' : 'Sin evidencia'}
-                                                                        {conductor.puntaje !== null && ` · ${conductor.puntaje}/11 (${conductor.porcentaje}%)`}
+                                                                <div
+                                                                    key={`${conductor.tipo}-${index}`}
+                                                                    className="flex items-center justify-between gap-2 text-xs"
+                                                                >
+                                                                    <span className="min-w-0">{conductor.nombre}</span>
+                                                                    <div className="flex shrink-0 items-center gap-1">
+                                                                        <EstadoConductorBadge estado={conductor.estado} />
+                                                                        {insp.id !== null &&
+                                                                            conductor.asignacion_id !== null &&
+                                                                            conductor.tiene_evaluacion && (
+                                                                                <>
+                                                                                    <Link
+                                                                                        href={route(
+                                                                                            'flota.inspecciones-5s.asignaciones.show',
+                                                                                            [insp.id, conductor.asignacion_id],
+                                                                                        )}
+                                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                                                                                        title={`Ver formulario de ${conductor.nombre}`}
+                                                                                        aria-label={`Ver formulario 5S de ${conductor.nombre} para ${insp.placa}`}
+                                                                                    >
+                                                                                        <Eye className="h-3.5 w-3.5" />
+                                                                                    </Link>
+                                                                                    <Link
+                                                                                        href={route(
+                                                                                            'flota.inspecciones-5s.asignaciones.edit',
+                                                                                            [insp.id, conductor.asignacion_id],
+                                                                                        )}
+                                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors"
+                                                                                        title={`Editar formulario de ${conductor.nombre}`}
+                                                                                        aria-label={`Editar formulario 5S de ${conductor.nombre} para ${insp.placa}`}
+                                                                                    >
+                                                                                        <Pencil className="h-3.5 w-3.5" />
+                                                                                    </Link>
+                                                                                </>
+                                                                            )}
                                                                     </div>
                                                                 </div>
                                                             ))}
                                                         </div>
                                                     ) : (
-                                                        insp.conductor_realizo ?? insp.diligenciada_por ?? '—'
+                                                        <div className="text-center">
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={
+                                                                    insp.estado === 'realizada'
+                                                                        ? 'border-green-200 bg-green-50 text-[10px] text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+                                                                        : 'border-amber-200 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400'
+                                                                }
+                                                            >
+                                                                {insp.estado === 'realizada' ? 'Realizada' : 'Pendiente'}
+                                                            </Badge>
+                                                        </div>
                                                     )}
                                                 </TableCell>
-                                                <TableCell>{insp.conductor_pendiente?.length ? insp.conductor_pendiente.join(', ') : '—'}</TableCell>
-                                                <TableCell className="text-center">
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={
-                                                            insp.estado === 'realizada'
-                                                                ? 'border-green-200 bg-green-50 text-[10px] text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
-                                                                : 'border-amber-200 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400'
-                                                        }
-                                                    >
-                                                        {insp.estado === 'realizada' ? 'Realizada' : 'Pendiente'}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
+                                                <TableCell>
+                                                    {insp.conductores?.some((conductor) => conductor.puntaje !== null) ? (
+                                                        <div className="space-y-1.5">
+                                                            {insp.conductores
+                                                                .filter((conductor) => conductor.puntaje !== null)
+                                                                .map((conductor, index) => (
+                                                                    <div
+                                                                        key={`${conductor.tipo}-${index}`}
+                                                                        className="flex items-center justify-between gap-2"
+                                                                    >
+                                                                        <span className="min-w-0 text-xs">{conductor.nombre}</span>
+                                                                        <PuntajeBadge puntaje={conductor.puntaje} porcentaje={conductor.porcentaje} />
+                                                                    </div>
+                                                                ))}
+                                                        </div>
+                                                    ) : (
+                                                        <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center justify-center gap-1">
                                                         {insp.id !== null ? (
                                                             <>
-                                                                <Link
-                                                                    href={route('flota.inspecciones-5s.show', insp.id)}
-                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                    title="Ver detalle"
-                                                                    aria-label={`Ver inspección ${insp.placa}`}
-                                                                >
-                                                                    <Eye className="h-4 w-4" />
-                                                                </Link>
-                                                                <Link
-                                                                    href={route('flota.inspecciones-5s.edit', insp.id)}
-                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                    title="Editar inspección"
-                                                                    aria-label={`Editar inspección ${insp.placa}`}
-                                                                >
-                                                                    <Pencil className="h-4 w-4" />
-                                                                </Link>
+                                                                {!insp.conductores?.some(
+                                                                    (conductor) => conductor.asignacion_id !== null && conductor.tiene_evaluacion,
+                                                                ) && (
+                                                                    <>
+                                                                        <Link
+                                                                            href={route('flota.inspecciones-5s.show', insp.id)}
+                                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                            title="Ver detalle"
+                                                                            aria-label={`Ver inspección ${insp.placa}`}
+                                                                        >
+                                                                            <Eye className="h-4 w-4" />
+                                                                        </Link>
+                                                                        <Link
+                                                                            href={route('flota.inspecciones-5s.edit', insp.id)}
+                                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                            title="Editar inspección"
+                                                                            aria-label={`Editar inspección ${insp.placa}`}
+                                                                        >
+                                                                            <Pencil className="h-4 w-4" />
+                                                                        </Link>
+                                                                    </>
+                                                                )}
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setInspeccionAEliminar(insp)}

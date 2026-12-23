@@ -34,6 +34,7 @@ class InspeccionService5s
      *   fecha: string,
      *   tripulantes: array,
      *   inspeccion_id: int|null,
+     *   inspeccion_asignacion_id: int|null,
      *   inspeccion_completada: bool,
      *   inspeccion_realizada_por: mixed,
      * }>
@@ -48,6 +49,7 @@ class InspeccionService5s
                 'colaborador.user',
                 'asignaciones.colaborador',
                 'asignaciones.evaluacion.evidencias',
+                'asignaciones.evaluacion.usuarioFlota',
             ])
             ->get()
             ->keyBy('modulacion_item_id');
@@ -64,6 +66,14 @@ class InspeccionService5s
                         ));
             }
 
+            $asignacionDelColaborador = $inspeccion->asignaciones
+                ->filter(fn ($asignacion) => (int) $asignacion->colaborador_id === (int) $colaborador->id
+                    && $asignacion->evaluacion !== null)
+                ->last();
+            if ($asignacionDelColaborador) {
+                return true;
+            }
+
             $asignacionActual = $inspeccion->asignaciones
                 ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
                     && $asignacion->evaluacion?->estado !== 'no_aplica')
@@ -72,21 +82,28 @@ class InspeccionService5s
             return $asignacionActual
                 ? (int) $asignacionActual->colaborador_id === (int) $colaborador->id
                 : (int) $inspeccion->colaborador_id === (int) $colaborador->id;
-        })->map(function (ModulacionItem $item) use ($inspecciones) {
+        })->map(function (ModulacionItem $item) use ($inspecciones, $colaborador) {
             $inspeccion = $inspecciones->get($item->id);
             $asignacionActual = $inspeccion?->asignaciones
                 ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
                     && $asignacion->evaluacion?->estado !== 'no_aplica')
                 ->last();
-            $evaluacion = $asignacionActual?->evaluacion;
+            $asignacionDelColaborador = $inspeccion?->asignaciones
+                ->filter(fn ($asignacion) => (int) $asignacion->colaborador_id === (int) $colaborador->id
+                    && $asignacion->evaluacion !== null)
+                ->last();
+            $asignacionVisible = $asignacionDelColaborador ?? $asignacionActual;
+            $evaluacion = $asignacionVisible?->evaluacion;
             $completada = $evaluacion
                 ? $evaluacion->estado === 'realizada' && $evaluacion->evidencias->isNotEmpty()
                 : ($inspeccion?->evidenciasRelativas->isNotEmpty() ?? false);
 
             return $this->datosDelItem($item) + [
                 'inspeccion_id'            => $inspeccion?->id,
+                'inspeccion_asignacion_id' => $asignacionVisible?->id,
                 'inspeccion_completada'    => $completada,
-                'inspeccion_realizada_por' => $asignacionActual?->colaborador?->nombre_completo
+                'inspeccion_realizada_por' => $evaluacion?->usuarioFlota?->name
+                    ?? $asignacionVisible?->colaborador?->nombre_completo
                     ?? ($inspeccion?->colaborador_nombres),
             ];
         });

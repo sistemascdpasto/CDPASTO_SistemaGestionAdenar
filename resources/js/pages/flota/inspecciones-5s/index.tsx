@@ -24,6 +24,7 @@ interface VehiculoAsignado {
     fecha: string;
     tripulantes: Tripulante[];
     inspeccion_id: number | null;
+    inspeccion_asignacion_id: number | null;
     inspeccion_completada: boolean;
     inspeccion_realizada_por: string | null;
     jornada_vencida: boolean;
@@ -265,19 +266,33 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                     <TableCell className="text-foreground font-normal">{vehiculo.centro}</TableCell>
                                                     <TableCell className="text-foreground font-normal">{config.label}</TableCell>
                                                     <TableCell className="text-right">
-                                                        {estado === 'completada' && vehiculo.inspeccion_id && (
+                                                        {vehiculo.inspeccion_id !== null ? (
                                                             <div className="inline-flex items-center gap-1">
                                                                 <Link
-                                                                    href={route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)}
+                                                                    href={
+                                                                        vehiculo.inspeccion_asignacion_id !== null
+                                                                            ? route('flota.inspecciones-5s.asignaciones.show', [
+                                                                                  vehiculo.inspeccion_id,
+                                                                                  vehiculo.inspeccion_asignacion_id,
+                                                                              ])
+                                                                            : route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)
+                                                                    }
                                                                     className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors"
                                                                     title="Ver detalle"
                                                                     aria-label={`Ver inspección ${vehiculo.placa}`}
                                                                 >
                                                                     <Eye className="h-4 w-4" />
                                                                 </Link>
-                                                                {vehiculo.puede_editar && (
+                                                                {vehiculo.puede_editar && estado !== 'vencida' && (
                                                                     <Link
-                                                                        href={route('flota.inspecciones-5s.edit', vehiculo.inspeccion_id)}
+                                                                        href={
+                                                                            vehiculo.inspeccion_asignacion_id !== null
+                                                                                ? route('flota.inspecciones-5s.asignaciones.edit', [
+                                                                                      vehiculo.inspeccion_id,
+                                                                                      vehiculo.inspeccion_asignacion_id,
+                                                                                  ])
+                                                                                : route('flota.inspecciones-5s.edit', vehiculo.inspeccion_id)
+                                                                        }
                                                                         className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
                                                                         title="Editar inspección"
                                                                         aria-label={`Editar inspección ${vehiculo.placa}`}
@@ -288,7 +303,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                                 )}
                                                             </div>
                                                         )}
-                                                        {estado === 'pendiente' && vehiculo.puede_diligenciar && (
+                                                        {vehiculo.inspeccion_id === null && estado === 'pendiente' && vehiculo.puede_diligenciar && (
                                                             <Link
                                                                 href={route('flota.inspecciones-5s.create', {
                                                                     modulacion_item_id: vehiculo.modulacion_item_id,
@@ -300,7 +315,7 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                                 <ChevronRight className="h-3.5 w-3.5" />
                                                             </Link>
                                                         )}
-                                                        {estado === 'pendiente' && !vehiculo.puede_diligenciar && (
+                                                        {vehiculo.inspeccion_id === null && estado === 'pendiente' && !vehiculo.puede_diligenciar && (
                                                             <span className="text-muted-foreground text-xs">Solo el conductor diligencia</span>
                                                         )}
                                                         {estado === 'vencida' && <span className="text-muted-foreground text-xs">Plazo vencido</span>}
