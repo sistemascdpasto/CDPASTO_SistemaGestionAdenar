@@ -205,7 +205,12 @@ function useInspeccionForm(props: Props) {
         transform((formData) => ({
             ...formData,
             // Entero si hay valor; null si está vacío.
-            kilometraje_actual: formData.kilometraje_actual === '' ? null : parseInt(formData.kilometraje_actual, 10),
+            kilometraje_actual:
+                props.conductores_rescate !== undefined && formData.conductor_rescate_id
+                    ? null
+                    : formData.kilometraje_actual === ''
+                      ? null
+                      : parseInt(formData.kilometraje_actual, 10),
             ...(!inspeccion_id && formData.conductor_rescate_id !== undefined
                 ? {
                       conductor_rescate_id: formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
@@ -432,6 +437,7 @@ function ResumenInspeccion({
     const tripulantesAdicionales = props.tripulantes.slice(1);
     const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
+    const rescateSeleccionado = props.conductores_rescate !== undefined && Boolean(data.conductor_rescate_id);
 
     const total = CRITERIO_KEYS.length;
     const puntaje = Object.values(data.criterios).filter(({ resultado }) => resultado).length;
@@ -461,7 +467,7 @@ function ResumenInspeccion({
                 </div>
                 {props.conductores_rescate !== undefined && (
                     <div className="grid gap-1.5">
-                       <Label htmlFor="conductor_rescate_id">Conductor de rescate</Label>
+                        <Label htmlFor="conductor_rescate_id">Conductor de rescate</Label>
                         <div className="relative">
                             <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
                             <Input
@@ -529,7 +535,11 @@ function ResumenInspeccion({
                                                 {asignacion.es_responsable_actual ? ' · Responsable actual' : ''}
                                             </span>
                                             <span className="text-muted-foreground">
-                                                {asignacion.estado === 'realizada' ? 'Realizada' : asignacion.estado === 'no_aplica' ? 'No aplica' : 'Pendiente'}
+                                                {asignacion.estado === 'realizada'
+                                                    ? 'Realizada'
+                                                    : asignacion.estado === 'no_aplica'
+                                                      ? 'No aplica'
+                                                      : 'Pendiente'}
                                                 {' · '}
                                                 {asignacion.tiene_evidencia ? 'Con evidencia' : 'Sin evidencia'}
                                             </span>
@@ -565,9 +575,9 @@ function ResumenInspeccion({
                             type="number"
                             min={kilometraje_anterior ?? 0}
                             step={1}
-                            required={kilometraje_requerido && !solo_lectura}
-                            disabled={solo_lectura}
-                            placeholder={kilometraje_requerido ? undefined : 'Opcional'}
+                            required={kilometraje_requerido && !solo_lectura && !rescateSeleccionado}
+                            disabled={solo_lectura || rescateSeleccionado}
+                            placeholder={rescateSeleccionado ? 'No aplica al registrar un rescate' : kilometraje_requerido ? undefined : 'Opcional'}
                             value={data.kilometraje_actual}
                             onChange={(e) => {
                                 setData('kilometraje_actual', e.currentTarget.value);

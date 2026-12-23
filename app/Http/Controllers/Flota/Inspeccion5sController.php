@@ -165,6 +165,9 @@ class Inspeccion5sController extends Controller
             ),
             $this->mensajes()
         );
+        if ($esGestion && ! empty($validated['conductor_rescate_id'])) {
+            unset($validated['kilometraje_actual']);
+        }
 
         // array_key_exists distingue entre una clave ausente y una enviada como null.
         $kilometrajeFueEnviado = array_key_exists('kilometraje_actual', $validated);
@@ -433,6 +436,9 @@ class Inspeccion5sController extends Controller
         }
 
         $validated = $request->validate($this->reglas($request, esGestion: $esGestion), $this->mensajes());
+        if ($esGestion && ! empty($validated['conductor_rescate_id'])) {
+            unset($validated['kilometraje_actual']);
+        }
         // Regla de fecha en el backend (no confiar solo en el frontend)
         throw_unless(
             $esGestion
@@ -1530,9 +1536,11 @@ class Inspeccion5sController extends Controller
     ): array
     {
         $criterios = VehiculoInspeccion5s::criterioKeys();
-        $reglasKilometraje = $edicion
-            ? ['sometimes', 'required', 'integer', 'min:0']
-            : ['required', 'integer', 'min:0'];
+        $reglasKilometraje = $esGestion && $request->filled('conductor_rescate_id')
+            ? ['prohibited']
+            : ($edicion
+                ? ['sometimes', 'required', 'integer', 'min:0']
+                : ['required', 'integer', 'min:0']);
 
         $evidenciasSolicitadas = $request->input('evidencias_eliminar', []);
         $evidenciasSolicitadas = is_array($evidenciasSolicitadas)

@@ -29,6 +29,18 @@ class Inspeccion5sConductorRescateTest extends TestCase
         [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
 
         $this->actingAs($flota)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 100000,
+                'conductor_rescate_id' => $conductorRescate->id,
+                'firma_flota' => UploadedFile::fake()->image('firma.png'),
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertSessionHasErrors('kilometraje_actual');
+
+        $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.create', [
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
@@ -44,7 +56,6 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
-                'kilometraje_actual' => 100000,
                 'conductor_rescate_id' => $conductorRescate->id,
                 'firma_flota' => UploadedFile::fake()->image('firma.png'),
                 'criterios' => $this->criteriosFormulario(),
@@ -56,6 +67,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'inspeccion_id' => $inspeccion->id,
             'colaborador_id' => $conductorRescate->id,
         ]);
+        $asignacionRescate = $inspeccion->asignaciones()->where('tipo', 'rescate')->firstOrFail();
+        $this->assertNull($asignacionRescate->evaluacion()->firstOrFail()->kilometraje_actual);
     }
 
     public function test_flota_can_correct_rescue_driver_and_rejects_invalid_rescue_drivers(): void
@@ -91,6 +104,13 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'asignado_en' => now()->subHours(2),
         ]);
         $asignacionAnterior->evaluacion()->create(['estado' => 'pendiente']);
+
+        $this->actingAs($flota)
+            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
+                'conductor_rescate_id' => $conductorRescateNuevo->id,
+                'kilometraje_actual' => 100000,
+            ])
+            ->assertSessionHasErrors('kilometraje_actual');
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
