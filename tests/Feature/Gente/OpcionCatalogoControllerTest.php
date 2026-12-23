@@ -140,6 +140,47 @@ class OpcionCatalogoControllerTest extends TestCase
         }
     }
 
+    public function test_profile_options_can_be_managed_and_update_colaborador_references(): void
+    {
+        $user = $this->genteUser();
+
+        $this->actingAs($user)
+            ->post(route('gente.opciones-catalogo.store'), [
+                'categoria' => 'perfil_colaborador',
+                'nombre' => 'PERFIL ANTERIOR',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $opcion = OpcionCatalogo::query()
+            ->where('categoria', 'perfil_colaborador')
+            ->where('nombre', 'PERFIL ANTERIOR')
+            ->firstOrFail();
+        $colaborador = Colaborador::create([
+            'cedula' => '900100406',
+            'nombres' => 'Perfil',
+            'apellidos' => 'Catalogo',
+            'perfil_configuracion' => $opcion->nombre,
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('gente.opciones-catalogo.update', $opcion), ['nombre' => 'PERFIL ACTUALIZADO'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('colaboradores', [
+            'id' => $colaborador->id,
+            'perfil_configuracion' => 'PERFIL ACTUALIZADO',
+        ]);
+
+        $this->actingAs($user)
+            ->delete(route('gente.opciones-catalogo.destroy', $opcion))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('colaboradores', [
+            'id' => $colaborador->id,
+            'perfil_configuracion' => null,
+        ]);
+    }
+
     public function test_area_update_normalizes_all_existing_assignments_to_uppercase(): void
     {
         $user = $this->genteUser();

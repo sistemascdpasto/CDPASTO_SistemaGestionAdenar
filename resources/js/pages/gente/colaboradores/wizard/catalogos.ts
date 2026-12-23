@@ -18,6 +18,7 @@ export type WizardCatalogos = {
     centros: string[];
     centrosTrabajo: string[];
     centrosOpciones: string[];
+    perfilOpciones: string[];
     centrosTrabajOpciones: string[];
     tiposContrato: string[];
     motivosRetiro: string[];

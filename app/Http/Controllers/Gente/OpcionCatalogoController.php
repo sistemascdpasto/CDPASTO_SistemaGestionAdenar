@@ -23,6 +23,7 @@ class OpcionCatalogoController extends Controller
         'tipo_contrato' => 'Tipo de contrato',
         'area'          => 'Área / Dependencia',
         'centro'        => 'Centro',
+        'perfil_colaborador' => 'Perfil',
         'centro_trabajo' => 'Centro de trabajo',
     ];
 
@@ -55,6 +56,7 @@ class OpcionCatalogoController extends Controller
             ['eventos_tripulacion', 'centro', null],
             ['compensaciones_variables_diarias', 'centro', null],
         ],
+        'perfil_colaborador' => [['colaboradores', 'perfil_configuracion', null]],
         'centro_trabajo' => [['colaboradores', 'centro_trabajo', null]],
     ];
 

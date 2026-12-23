@@ -114,6 +114,7 @@ class Colaborador extends Model
 
         // Paso 3 — información del puesto de trabajo
         'centro',
+        'perfil_configuracion',
         'centro_trabajo',
         'fecha_ingreso_empresa',
         'fecha_retiro_empresa',

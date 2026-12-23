@@ -1081,6 +1081,7 @@ class ColaboradorController extends Controller
             'centros' => OpcionCatalogo::opcionesDe('centro'),
             'centrosTrabajo' => OpcionCatalogo::opcionesDe('centro_trabajo'),
             'centrosOpciones' => OpcionCatalogo::opcionesDe('centro'),
+            'perfilOpciones' => OpcionCatalogo::opcionesDe('perfil_colaborador'),
             'centrosTrabajOpciones' => OpcionCatalogo::opcionesDe('centro_trabajo'),
             'motivosRetiro' => config('gente.colaboradores.motivos_retiro'),
             'licenciaCategorias' => config('gente.colaboradores.licencia_conduccion_categorias'),

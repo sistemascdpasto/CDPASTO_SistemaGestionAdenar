@@ -164,6 +164,7 @@ export function Paso3InformacionPuesto({
     documento_sena_carta_presentacion: [],
 
     centro: (colaborador.centro as string) ?? '',
+    perfil_configuracion: (colaborador.perfil_configuracion as string) ?? '',
     centro_otro: '',
     centro_trabajo: (colaborador.centro_trabajo as string) ?? '',
     centro_trabajo_otro: '',
@@ -325,6 +326,25 @@ export function Paso3InformacionPuesto({
                         otroError={errors.centro_trabajo_otro}
                         disabled={processing}
                     />
+                </div>
+            </SeccionCard>
+
+            <SeccionCard icon={Briefcase} titulo="Perfil" subtitulo="Perfil asignado al colaborador" tono="azul">
+                <div>
+                    <Label htmlFor="perfil_configuracion">Perfil</Label>
+                    <Select value={data.perfil_configuracion} onValueChange={(value) => setData('perfil_configuracion', value)} disabled={processing}>
+                        <SelectTrigger id="perfil_configuracion">
+                            <SelectValue placeholder="Selecciona un perfil" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {catalogos.perfilOpciones.map((perfil) => (
+                                <SelectItem key={perfil} value={perfil}>
+                                    {perfil}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <InputError message={errors.perfil_configuracion} />
                 </div>
             </SeccionCard>
 
@@ -560,7 +580,6 @@ export function Paso3InformacionPuesto({
                         </div>
                     )}
 
-        
                     {esNuevoContrato && (
                         <div className="space-y-4 rounded-xl border border-amber-200 bg-amber-50/20 p-4 sm:col-span-2 dark:border-amber-800/30 dark:bg-amber-950/10">
                             <p className="text-xs font-semibold tracking-wider text-amber-900 uppercase dark:text-amber-200">
@@ -825,7 +844,6 @@ export function Paso3InformacionPuesto({
                             >
                                 ¿Desea realizar un cambio de cargo y/o área?
                             </Label>
-                           
                         </div>
                     </div>
 

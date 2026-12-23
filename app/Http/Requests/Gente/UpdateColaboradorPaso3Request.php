@@ -136,6 +136,12 @@ class UpdateColaboradorPaso3Request extends FormRequest
     {
         return [
             'centro' => ['nullable', 'string', 'max:100'],
+            'perfil_configuracion' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::in(OpcionCatalogo::opcionesDe('perfil_colaborador')),
+            ],
             'centro_otro' => ['nullable', 'string', 'max:100'],
             'centro_trabajo' => ['nullable', 'string', 'max:100'],
             'centro_trabajo_otro' => ['nullable', 'string', 'max:100'],

@@ -118,6 +118,7 @@ export type Paso3FormData = {
     cargo_fecha_inicio: string;
 
     centro: string;
+    perfil_configuracion: string;
     centro_otro: string;
     centro_trabajo: string;
     centro_trabajo_otro: string;

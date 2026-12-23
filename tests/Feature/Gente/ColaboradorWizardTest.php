@@ -4,6 +4,7 @@ namespace Tests\Feature\Gente;
 
 use App\Models\Seguridad\Colaborador;
 use App\Models\Gente\Cargo;
+use App\Models\Gente\OpcionCatalogo;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -35,6 +36,11 @@ class ColaboradorWizardTest extends TestCase
         $user = $this->genteUser();
         $this->asociarCargo('CONDUCTOR', 'Operativa');
         $this->asociarCargo('SUPERVISOR DE ÁREA', 'Administrativa');
+        $perfil = OpcionCatalogo::create([
+            'categoria' => 'perfil_colaborador',
+            'nombre' => 'PERFIL DE PRUEBA',
+            'es_personalizado' => true,
+        ]);
 
         // Paso 1: crea el borrador.
         $response = $this->actingAs($user)->post(route('gente.colaboradores.store'), [
@@ -50,6 +56,11 @@ class ColaboradorWizardTest extends TestCase
         $response->assertRedirect(route('gente.colaboradores.wizard', $colaborador));
         $this->assertSame('borrador', $colaborador->estado_registro);
         $this->assertSame(1, $colaborador->wizard_step);
+        $this->actingAs($user)
+            ->get(route('gente.colaboradores.wizard', ['colaborador' => $colaborador, 'paso' => 3]))
+            ->assertInertia(fn ($page) => $page
+                ->where('catalogos.perfilOpciones.0', $perfil->nombre)
+                ->where('colaborador.perfil_configuracion', null));
 
         // Paso 2.
         $this->actingAs($user)->patch(route('gente.colaboradores.paso2.update', $colaborador), [
@@ -67,10 +78,12 @@ class ColaboradorWizardTest extends TestCase
             'cargo' => 'CONDUCTOR',
             'cargo_fecha_inicio' => '2026-01-01',
             'centro' => 'UC',
+            'perfil_configuracion' => $perfil->nombre,
         ])->assertRedirect(route('gente.colaboradores.wizard', ['colaborador' => $colaborador, 'paso' => 4]));
 
         $colaborador->refresh();
         $this->assertSame('CONDUCTOR', $colaborador->cargo);
+        $this->assertSame($perfil->nombre, $colaborador->perfil_configuracion);
         $this->assertSame(3, $colaborador->wizard_step);
         $this->assertCount(1, $colaborador->cargos);
         $this->assertSame('CONDUCTOR', $colaborador->cargoActual->cargo);
