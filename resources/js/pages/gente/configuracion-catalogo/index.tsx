@@ -71,6 +71,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 function TablaOpciones({
     titulo,
     opciones,
+    categoria,
     rutaStore,
     rutaUpdate,
     rutaDestroy,
@@ -78,6 +79,7 @@ function TablaOpciones({
 }: {
     titulo: string;
     opciones: OpcionItem[];
+    categoria?: string;
     rutaStore: string;
     rutaUpdate: (id: number) => string;
     rutaDestroy: (id: number) => string;
@@ -85,15 +87,23 @@ function TablaOpciones({
 }) {
     const [editando, setEditando] = useState<OpcionItem | null>(null);
     const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
+    const [crearAbierto, setCrearAbierto] = useState(false);
 
-    const formCrear = useForm<Record<string, string>>({ nombre: '', ...(campoExtra ? { [campoExtra.name]: '' } : {}) });
+    const formCrear = useForm<Record<string, string>>({
+        nombre: '',
+        ...(categoria ? { categoria } : {}),
+        ...(campoExtra ? { [campoExtra.name]: '' } : {}),
+    });
     const formEditar = useForm<Record<string, string>>({ nombre: '', ...(campoExtra ? { [campoExtra.name]: '' } : {}) });
 
     const handleCrear: FormEventHandler = (e) => {
         e.preventDefault();
         formCrear.post(rutaStore, {
             preserveScroll: true,
-            onSuccess: () => formCrear.reset(),
+            onSuccess: () => {
+                formCrear.reset();
+                setCrearAbierto(false);
+            },
         });
     };
 
@@ -130,7 +140,7 @@ function TablaOpciones({
                 <h3 className="text-sm font-semibold text-foreground">{titulo}</h3>
 
                 {/* Botón agregar */}
-                <Dialog>
+                <Dialog open={crearAbierto} onOpenChange={setCrearAbierto}>
                     <DialogTrigger asChild>
                         <Button size="sm" variant="outline" className="gap-1.5">
                             <Plus className="size-3.5" />
@@ -158,6 +168,7 @@ function TablaOpciones({
                                     autoFocus
                                 />
                                 <InputError message={formCrear.errors.nombre} />
+                                <InputError message={formCrear.errors.categoria} />
                             </div>
                             {campoExtra && (
                                 <div className="grid gap-2">
@@ -560,6 +571,7 @@ export default function ConfiguracionCatalogo({
                         <TablaOpciones
                             titulo={etiqueta}
                             opciones={opciones}
+                            categoria={categoria}
                             rutaStore={route('gente.opciones-catalogo.store')}
                             rutaUpdate={(id) => route('gente.opciones-catalogo.update', id)}
                             rutaDestroy={(id) => route('gente.opciones-catalogo.destroy', id)}
