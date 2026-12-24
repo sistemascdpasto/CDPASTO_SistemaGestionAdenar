@@ -199,8 +199,19 @@ class PlanPremiacionTest extends TestCase
                 'modulo' => "Modulo {$idx}",
                 'nota_modulo' => $nota,
                 'centro_distribucion' => 'UC',
+                'mes' => 9,
+                'anio' => 2026,
             ]);
         }
+        ColaboradorCalificacion::create([
+            'identificacion' => '123456',
+            'colaborador' => 'Juan Perez',
+            'modulo' => 'Modulo otro mes',
+            'nota_modulo' => 0,
+            'centro_distribucion' => 'UC',
+            'mes' => 10,
+            'anio' => 2026,
+        ]);
 
         $response = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
             'mes' => 9,
@@ -1251,6 +1262,8 @@ class PlanPremiacionTest extends TestCase
             'modulo' => 'Modulo 1',
             'nota_modulo' => 100.0,
             'centro_distribucion' => 'UC',
+            'mes' => 9,
+            'anio' => 2026,
         ]);
 
         // 2. Evaluaciones OWD Ruta (80% -> 4 OK de 5)

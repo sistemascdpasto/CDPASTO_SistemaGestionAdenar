@@ -99,15 +99,22 @@ class ColaboradorCalificacionController extends Controller
 
     public function importar(ImportarColaboradorCalificacionesRequest $request, ColaboradorCalificacionImportService $service): RedirectResponse
     {
-        $resultado = $service->importar($request->file('archivo')->getRealPath());
+        $validated = $request->validated();
+        $resultado = $service->importar(
+            $request->file('archivo')->getRealPath(),
+            (int) $validated['mes'],
+            (int) $validated['anio'],
+        );
 
-        $mensaje = "Importación de calificaciones completada: {$resultado['creados']} creadas, "
+        $mensaje = "Importación de calificaciones del período {$validated['mes']}/{$validated['anio']}: {$resultado['creados']} creadas, "
             ."{$resultado['actualizados']} actualizadas, "
+            ."{$resultado['no_encontrados']} sin identificación encontrada (no guardadas), "
             ."{$resultado['errores']} con error.";
 
         $tipo = match (true) {
             $resultado['procesados'] === 0 => 'error',
-            $resultado['errores'] > 0 => 'warning',
+            $resultado['creados'] + $resultado['actualizados'] === 0 => 'error',
+            $resultado['errores'] > 0 || $resultado['no_encontrados'] > 0 => 'warning',
             default => 'success',
         };
 
@@ -147,6 +154,8 @@ class ColaboradorCalificacionController extends Controller
                 'ID MÓDULO',
                 'MÓDULO',
                 'NOTA MÓDULO',
+                'MES',
+                'AÑO',
             ]);
 
             foreach ($registros as $row) {
@@ -158,6 +167,8 @@ class ColaboradorCalificacionController extends Controller
                     $row->modulo_id_externo,
                     $row->modulo,
                     $row->nota_modulo,
+                    $row->mes,
+                    $row->anio,
                 ]);
             }
 

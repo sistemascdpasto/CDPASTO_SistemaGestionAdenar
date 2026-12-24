@@ -70,6 +70,8 @@ class ColaboradorCalificacionTest extends TestCase
 
         $response = $this->actingAs($user)->post(route('gente.calificaciones.importar'), [
             'archivo' => $file,
+            'mes' => 3,
+            'anio' => 2026,
         ]);
 
         $response->assertRedirect(route('gente.calificaciones.index'));
@@ -83,6 +85,92 @@ class ColaboradorCalificacionTest extends TestCase
             'cargo' => 'CONDUCTOR',
             'centro_distribucion' => 'CD Medellin',
             'nota_modulo' => 88.00,
+            'mes' => 3,
+            'anio' => 2026,
+        ]);
+    }
+
+    public function test_importar_calificaciones_solo_guarda_identificaciones_existentes(): void
+    {
+        $user = $this->genteUser();
+
+        Colaborador::create([
+            'cedula' => '11223344',
+            'codigo_qr_skap' => 'QR-11223344',
+            'nombres' => 'Laura',
+            'apellidos' => 'Diaz',
+            'is_active' => true,
+        ]);
+
+        $csvContent = "IDENTIFICACIÓN,QR SAFETY,MÓDULO,NOTA,CENTRO\n"
+            ."11223344,QR-11223344,Módulo válido,90,UC\n"
+            ."99887766,,Módulo desconocido,80,UC\n"
+            .",QR-11223344,Módulo solo QR,70,UC\n";
+        $file = UploadedFile::fake()->createWithContent('calificaciones.csv', $csvContent);
+
+        $response = $this->actingAs($user)->post(route('gente.calificaciones.importar'), [
+            'archivo' => $file,
+            'mes' => 4,
+            'anio' => 2026,
+        ]);
+
+        $response->assertRedirect(route('gente.calificaciones.index'));
+        $this->assertDatabaseCount('colaborador_calificaciones', 1);
+        $this->assertDatabaseHas('colaborador_calificaciones', [
+            'identificacion' => '11223344',
+            'modulo' => 'Módulo válido',
+            'nota_modulo' => 90,
+            'mes' => 4,
+            'anio' => 2026,
+        ]);
+        $this->assertDatabaseMissing('colaborador_calificaciones', [
+            'identificacion' => '99887766',
+        ]);
+        $this->assertDatabaseMissing('colaborador_calificaciones', [
+            'identificacion' => 'QR-11223344',
+        ]);
+    }
+
+    public function test_importar_calificaciones_actualiza_en_el_mes_y_conserva_otros_periodos(): void
+    {
+        $user = $this->genteUser();
+        Colaborador::create([
+            'cedula' => '44556677',
+            'nombres' => 'Andres',
+            'apellidos' => 'Lopez',
+            'is_active' => true,
+        ]);
+
+        $subir = function (int $mes, float $nota) use ($user) {
+            $csvContent = "IDENTIFICACIÓN,MÓDULO,NOTA,CENTRO\n"
+                ."44556677,Seguridad Vial,{$nota},UC\n";
+            $file = UploadedFile::fake()->createWithContent('calificaciones.csv', $csvContent);
+
+            return $this->actingAs($user)->post(route('gente.calificaciones.importar'), [
+                'archivo' => $file,
+                'mes' => $mes,
+                'anio' => 2026,
+            ]);
+        };
+
+        $subir(5, 80)->assertRedirect(route('gente.calificaciones.index'));
+        $subir(5, 95)->assertRedirect(route('gente.calificaciones.index'));
+        $subir(6, 70)->assertRedirect(route('gente.calificaciones.index'));
+
+        $this->assertDatabaseCount('colaborador_calificaciones', 2);
+        $this->assertDatabaseHas('colaborador_calificaciones', [
+            'identificacion' => '44556677',
+            'modulo' => 'Seguridad Vial',
+            'nota_modulo' => 95,
+            'mes' => 5,
+            'anio' => 2026,
+        ]);
+        $this->assertDatabaseHas('colaborador_calificaciones', [
+            'identificacion' => '44556677',
+            'modulo' => 'Seguridad Vial',
+            'nota_modulo' => 70,
+            'mes' => 6,
+            'anio' => 2026,
         ]);
     }
 

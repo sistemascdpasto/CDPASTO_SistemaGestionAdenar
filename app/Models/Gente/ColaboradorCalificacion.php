@@ -13,6 +13,8 @@ class ColaboradorCalificacion extends Model
     protected $fillable = [
         'colaborador_id',
         'identificacion',
+        'mes',
+        'anio',
         'colaborador',
         'cargo',
         'centro_distribucion',
@@ -25,6 +27,8 @@ class ColaboradorCalificacion extends Model
     {
         return [
             'nota_modulo' => 'decimal:2',
+            'mes' => 'integer',
+            'anio' => 'integer',
         ];
     }
 

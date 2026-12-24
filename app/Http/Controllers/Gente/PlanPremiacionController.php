@@ -574,6 +574,8 @@ class PlanPremiacionController extends Controller
         // 4. Calificaciones
         $promediosCalificaciones = DB::table('colaborador_calificaciones')
             ->whereNotNull('nota_modulo')
+            ->where('mes', $mes)
+            ->where('anio', $anio)
             ->where(function ($q) use ($centro) {
                 $q->whereRaw("UPPER(TRIM(centro_distribucion)) = ?", [$centro]);
                 if ($centro === 'UD') {
@@ -1530,6 +1532,8 @@ class PlanPremiacionController extends Controller
         $promedioCalif = DB::table('colaborador_calificaciones')
             ->where('identificacion', $colaborador->cedula)
             ->whereNotNull('nota_modulo')
+            ->where('mes', $mes)
+            ->where('anio', $anio)
             ->where(function ($query) use ($centro) {
                 $query->whereRaw('UPPER(TRIM(centro_distribucion)) = ?', [$centro]);
                 if ($centro === 'UD') {

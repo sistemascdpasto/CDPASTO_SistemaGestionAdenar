@@ -23,6 +23,8 @@ interface CalificacionRow {
     colaborador: string | null;
     cargo: string | null;
     centro_distribucion: string | null;
+    mes: number | null;
+    anio: number | null;
     modulo_id_externo: string | null;
     modulo: string;
     nota_modulo: number | string | null;
@@ -298,6 +300,7 @@ export default function CalificacionesIndex({ calificaciones, resumen, catalogos
                                         <TableHead>Colaborador</TableHead>
                                         <TableHead>Cargo</TableHead>
                                         <TableHead>Centro Distribución</TableHead>
+                                        <TableHead>Período</TableHead>
                                         <TableHead>ID Módulo</TableHead>
                                         <TableHead>Módulo</TableHead>
                                         <TableHead className="text-right">Nota Módulo</TableHead>
@@ -306,7 +309,7 @@ export default function CalificacionesIndex({ calificaciones, resumen, catalogos
                                 <TableBody>
                                     {calificaciones.data.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                                            <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                                                 No se encontraron calificaciones con los filtros seleccionados.
                                             </TableCell>
                                         </TableRow>
@@ -330,6 +333,10 @@ export default function CalificacionesIndex({ calificaciones, resumen, catalogos
 
                                                     <TableCell className="text-muted-foreground text-xs">
                                                         {row.centro_distribucion ?? '-'}
+                                                    </TableCell>
+
+                                                    <TableCell className="text-muted-foreground text-xs">
+                                                        {row.mes && row.anio ? `${String(row.mes).padStart(2, '0')}/${row.anio}` : 'Sin período'}
                                                     </TableCell>
 
                                                     <TableCell className="font-mono text-xs text-muted-foreground">

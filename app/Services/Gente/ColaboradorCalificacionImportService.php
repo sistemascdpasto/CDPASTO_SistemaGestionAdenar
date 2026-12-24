@@ -19,23 +19,20 @@ class ColaboradorCalificacionImportService
         'IDENTIFICACION' => 'identificacion',
         'IDENTIFICAC' => 'identificacion',
         'CEDULA' => 'identificacion',
-        'QRSAFETY' => 'qr_safety',
-        'QRSafety' => 'qr_safety',
-        'QR' => 'qr_safety',
         'CENTRODISTRIBUCION' => 'centro_distribucion',
         'CENTRO' => 'centro_distribucion',
         'CARGO' => 'cargo',
         'ID' => 'modulo_id_externo',
     ];
 
-    public function importar(string $rutaArchivo): array
+    public function importar(string $rutaArchivo, int $mes, int $anio): array
     {
         $spreadsheet = HojaCalculo::cargar($rutaArchivo);
         $worksheet = $spreadsheet->getActiveSheet();
         $rows = HojaCalculo::filas($worksheet, true, true);
 
         if (empty($rows)) {
-            return ['procesados' => 0, 'creados' => 0, 'actualizados' => 0, 'errores' => 0];
+            return ['procesados' => 0, 'creados' => 0, 'actualizados' => 0, 'no_encontrados' => 0, 'errores' => 0];
         }
 
         // 1. Mapear encabezados
@@ -69,10 +66,16 @@ class ColaboradorCalificacionImportService
         $procesados = 0;
         $creados = 0;
         $actualizados = 0;
+        $noEncontrados = 0;
         $errores = 0;
 
-        // Caché de colaboradores para optimizar consultas por cédula, codigo_qr_skap y nombre
-        $colaboradores = Colaborador::all();
+        $colaboradoresPorIdentificacion = [];
+        foreach (Colaborador::query()->whereNotNull('cedula')->get(['id', 'cedula', 'nombres', 'apellidos']) as $colaborador) {
+            $identificacionNormalizada = $this->normalizar((string) $colaborador->cedula);
+            if ($identificacionNormalizada !== '') {
+                $colaboradoresPorIdentificacion[$identificacionNormalizada] = $colaborador;
+            }
+        }
 
         foreach ($rows as $numeroFila => $fila) {
             $datosRow = [];
@@ -83,49 +86,28 @@ class ColaboradorCalificacionImportService
             }
 
             $identificacion = trim((string) ($datosRow['identificacion'] ?? ''));
-            $qrSafety = trim((string) ($datosRow['qr_safety'] ?? ''));
             $modulo = trim((string) ($datosRow['modulo'] ?? ''));
 
-            if (($identificacion === '' && $qrSafety === '') || $modulo === '') {
+            if ($modulo === '') {
                 continue;
             }
 
             try {
                 $procesados++;
 
-                // Buscar colaborador por cédula, por codigo_qr_skap (QR Safety) o por nombre
                 $normIdentificacion = $identificacion !== '' ? $this->normalizar($identificacion) : '';
-                $normQrSafety = $qrSafety !== '' ? $this->normalizar($qrSafety) : '';
+                $colaboradorMatch = $normIdentificacion !== ''
+                    ? ($colaboradoresPorIdentificacion[$normIdentificacion] ?? null)
+                    : null;
 
-                $colaboradorMatch = $colaboradores->first(function ($c) use ($normIdentificacion, $normQrSafety) {
-                    if ($normQrSafety !== '' && !empty($c->codigo_qr_skap) && $this->normalizar((string)$c->codigo_qr_skap) === $normQrSafety) {
-                        return true;
-                    }
-                    if ($normIdentificacion !== '') {
-                        if (!empty($c->cedula) && $this->normalizar((string)$c->cedula) === $normIdentificacion) {
-                            return true;
-                        }
-                        if (!empty($c->codigo_qr_skap) && $this->normalizar((string)$c->codigo_qr_skap) === $normIdentificacion) {
-                            return true;
-                        }
-                    }
-                    return false;
-                });
-
-                $colaboradorId = null;
-                if ($colaboradorMatch) {
-                    $colaboradorId = $colaboradorMatch->id;
-                    // Si no venía identificación o venía el QR en su lugar, usar la cédula del colaborador
-                    if (!empty($colaboradorMatch->cedula)) {
-                        $identificacion = $colaboradorMatch->cedula;
-                    }
-                    if (empty($datosRow['colaborador']) && !empty($colaboradorMatch->nombre_completo)) {
-                        $datosRow['colaborador'] = $colaboradorMatch->nombre_completo;
-                    }
+                if ($colaboradorMatch === null) {
+                    $noEncontrados++;
+                    continue;
                 }
 
-                if ($identificacion === '') {
-                    $identificacion = $qrSafety;
+                $identificacion = (string) $colaboradorMatch->cedula;
+                if (empty($datosRow['colaborador'])) {
+                    $datosRow['colaborador'] = trim("{$colaboradorMatch->nombres} {$colaboradorMatch->apellidos}");
                 }
 
                 $notaRaw = $datosRow['nota_modulo'] ?? null;
@@ -139,9 +121,11 @@ class ColaboradorCalificacionImportService
                     [
                         'identificacion' => $identificacion,
                         'modulo' => $modulo,
+                        'mes' => $mes,
+                        'anio' => $anio,
                     ],
                     [
-                        'colaborador_id' => $colaboradorId,
+                        'colaborador_id' => $colaboradorMatch->id,
                         'colaborador' => $datosRow['colaborador'] ?? null,
                         'cargo' => Cargo::nombreCanonico($datosRow['cargo'] ?? null),
                         'centro_distribucion' => $datosRow['centro_distribucion'] ?? null,
@@ -165,6 +149,7 @@ class ColaboradorCalificacionImportService
             'procesados' => $procesados,
             'creados' => $creados,
             'actualizados' => $actualizados,
+            'no_encontrados' => $noEncontrados,
             'errores' => $errores,
         ];
     }
