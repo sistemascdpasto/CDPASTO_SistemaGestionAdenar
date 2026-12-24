@@ -67,24 +67,28 @@ class AciIndexTest extends TestCase
         $porCentro->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
     }
 
-    public function test_lista_muestra_el_total_de_aci_del_colaborador_en_cada_mes(): void
+    public function test_tabla_de_colaboradores_muestra_un_solo_registro_por_persona(): void
     {
         $user = $this->seguridadUser();
         $ana = $this->crearColaborador('900121212', 'Ana', 'UC');
+        $beto = $this->crearColaborador('900131313', 'Beto', 'UD');
 
         Aci::create(['folio' => 'AUG-1', 'fecha_incidente' => '2026-08-03', 'colaborador_id' => $ana->id]);
         Aci::create(['folio' => 'AUG-2', 'fecha_incidente' => '2026-08-22', 'colaborador_id' => $ana->id]);
-        Aci::create(['folio' => 'SEP-1', 'fecha_incidente' => '2026-09-02', 'colaborador_id' => $ana->id]);
+        Aci::create(['folio' => 'SEP-1', 'fecha_incidente' => '2026-09-02', 'colaborador_id' => $beto->id]);
 
         $response = $this->actingAs($user)->get(route('seguridad.acis.index'));
 
-        $response->assertInertia(fn ($page) => $page->where('acis.data', function ($rows) {
-            $porFolio = collect($rows)->keyBy('folio');
+        $response->assertInertia(fn ($page) => $page
+            ->where('colaboradores.total', 2)
+            ->where('colaboradores.data', function ($rows) use ($ana, $beto) {
+                $porColaborador = collect($rows)->keyBy('colaborador_id');
 
-            return (int) $porFolio['AUG-1']['cantidad_mes_colaborador'] === 2
-                && (int) $porFolio['AUG-2']['cantidad_mes_colaborador'] === 2
-                && (int) $porFolio['SEP-1']['cantidad_mes_colaborador'] === 1;
-        }));
+                return count($rows) === 2
+                    && $porColaborador[$ana->id]['cantidad'] === 2
+                    && $porColaborador[$beto->id]['cantidad'] === 1;
+            })
+        );
     }
 
     public function test_indicador_por_area_respeta_el_rango_de_fechas(): void
@@ -214,6 +218,17 @@ class AciIndexTest extends TestCase
             ->assertJsonPath('historial.data.0.folio', 'AUG-2')
             ->assertJsonPath('historial.data.0.fecha_incidente', '2026-08-21')
             ->assertJsonPath('historial.data.1.folio', 'AUG-1');
+
+        $responseRango = $this->actingAs($user)->getJson(route('seguridad.acis.colaborador.historial', [
+            'colaborador' => $ana->id,
+            'fecha_desde' => '2026-08-10',
+            'fecha_hasta' => '2026-09-10',
+        ]));
+
+        $responseRango->assertOk()
+            ->assertJsonPath('historial.total', 2)
+            ->assertJsonPath('historial.data.0.folio', 'SEP-1')
+            ->assertJsonPath('historial.data.1.folio', 'AUG-2');
     }
 
     public function test_historial_del_colaborador_valida_el_periodo(): void
@@ -228,6 +243,15 @@ class AciIndexTest extends TestCase
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors('periodo');
+
+        $rangoInvertido = $this->actingAs($user)->getJson(route('seguridad.acis.colaborador.historial', [
+            'colaborador' => $colaborador->id,
+            'fecha_desde' => '2026-08-30',
+            'fecha_hasta' => '2026-08-01',
+        ]));
+
+        $rangoInvertido->assertUnprocessable()
+            ->assertJsonValidationErrors('fecha_hasta');
     }
 
     public function test_show_devuelve_el_detalle_completo_del_reporte(): void

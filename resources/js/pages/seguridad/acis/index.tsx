@@ -1,4 +1,3 @@
-import { IconActionButton } from '@/components/icon-action-button';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,7 +19,7 @@ import AppLayout from '@/layouts/app-layout';
 import { ImportarAcisDialog } from '@/pages/seguridad/acis/importar-dialog';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, Eye, Filter, LoaderCircle, Upload, Users, X } from 'lucide-react';
+import { ChevronDown, CircleAlert, Filter, LoaderCircle, Upload, Users, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useEffect, useRef, useState } from 'react';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -46,6 +45,14 @@ function formatearFecha(fecha: string | null): string {
     return Number.isNaN(fechaLocal.getTime()) ? fecha : fechaLocal.toLocaleDateString('es-CO');
 }
 
+function formatearRango(fechaDesde?: string, fechaHasta?: string): string {
+    if (fechaDesde && fechaHasta) return `${formatearFecha(fechaDesde)} – ${formatearFecha(fechaHasta)}`;
+    if (fechaDesde) return `Desde ${formatearFecha(fechaDesde)}`;
+    if (fechaHasta) return `Hasta ${formatearFecha(fechaHasta)}`;
+
+    return 'Todos los períodos';
+}
+
 interface AciRow {
     id: number;
     folio: string;
@@ -53,8 +60,16 @@ interface AciRow {
     area: string | null;
     clasificacion: string | null;
     estatus_asignacion: string | null;
-    cantidad_mes_colaborador: number | string;
     colaborador: { id: number; nombres: string; apellidos: string; cedula: string; centro: string | null } | null;
+}
+
+interface ColaboradorAciRow {
+    id: number;
+    colaborador_id: number;
+    colaborador: string;
+    cedula: string;
+    cantidad: number;
+    ultima_fecha: string | null;
 }
 
 interface PaginationLink {
@@ -94,6 +109,16 @@ interface CumplimientoPaginator {
     total: number;
 }
 
+interface ColaboradoresPaginator {
+    data: ColaboradorAciRow[];
+    links: PaginationLink[];
+    current_page: number;
+    last_page: number;
+    from: number | null;
+    to: number | null;
+    total: number;
+}
+
 interface HistorialAciRow {
     id: number;
     folio: string;
@@ -123,11 +148,13 @@ export default function AcisIndex({
     filters,
     aciPorArea,
     cumplimiento,
+    colaboradores,
 }: {
     acis: AcisPaginator;
     filters: Filtros;
     aciPorArea: { area: string; cantidad: number }[];
     cumplimiento: CumplimientoPaginator;
+    colaboradores: ColaboradoresPaginator;
 }) {
     const [form, setForm] = useState<Filtros>({
         folio: filters.folio ?? '',
@@ -139,7 +166,8 @@ export default function AcisIndex({
     const isFirst = useRef(true);
     const debouncedForm = useDebouncedValue(form, 400);
     const [historialOpen, setHistorialOpen] = useState(false);
-    const [filaSeleccionada, setFilaSeleccionada] = useState<CumplimientoRow | null>(null);
+    const [cumplimientoAbierto, setCumplimientoAbierto] = useState(false);
+    const [filaSeleccionada, setFilaSeleccionada] = useState<ColaboradorAciRow | null>(null);
     const [historial, setHistorial] = useState<HistorialAciPaginator | null>(null);
     const [historialCargando, setHistorialCargando] = useState(false);
     const [historialError, setHistorialError] = useState<string | null>(null);
@@ -155,7 +183,7 @@ export default function AcisIndex({
         router.get(route('seguridad.acis.index'), debouncedForm, { preserveState: true, replace: true });
     }, [debouncedForm]);
 
-    const cargarHistorial = async (fila: CumplimientoRow, pagina = 1) => {
+    const cargarHistorial = async (fila: ColaboradorAciRow, pagina = 1) => {
         historialRequest.current?.abort();
         const controller = new AbortController();
         historialRequest.current = controller;
@@ -166,7 +194,12 @@ export default function AcisIndex({
         try {
             const url = route('seguridad.acis.colaborador.historial', {
                 colaborador: fila.colaborador_id,
-                periodo: fila.periodo,
+                fecha_desde: filters.fecha_desde || undefined,
+                fecha_hasta: filters.fecha_hasta || undefined,
+                folio: filters.folio || undefined,
+                area: filters.area || undefined,
+                tipo_riesgo: filters.tipo_riesgo || undefined,
+                centro: filters.centro || undefined,
                 page: pagina,
             });
             const response = await fetch(url, {
@@ -190,27 +223,10 @@ export default function AcisIndex({
         }
     };
 
-    const abrirHistorial = (fila: CumplimientoRow) => {
+    const abrirHistorial = (fila: ColaboradorAciRow) => {
         setFilaSeleccionada(fila);
         setHistorialOpen(true);
         void cargarHistorial(fila);
-    };
-
-    const abrirHistorialReporte = (aci: AciRow) => {
-        if (!aci.colaborador || !aci.fecha_incidente) return;
-
-        const cantidad = Number(aci.cantidad_mes_colaborador);
-        const periodo = aci.fecha_incidente.slice(0, 7);
-        abrirHistorial({
-            id: `${periodo}:${aci.colaborador.id}`,
-            periodo,
-            colaborador_id: aci.colaborador.id,
-            colaborador: `${aci.colaborador.apellidos} ${aci.colaborador.nombres}`,
-            cedula: aci.colaborador.cedula,
-            cantidad,
-            faltantes: Math.max(0, 4 - cantidad),
-            cumple: cantidad >= 4,
-        });
     };
 
     return (
@@ -347,14 +363,30 @@ export default function AcisIndex({
                     <Card className="shared-card border-border/70 xl:col-span-2">
                         <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                             <div className="flex items-center gap-2">
-                                <Users className="text-muted-foreground size-5" />
-                                <CardTitle className="text-sm font-semibold">Cumplimiento por colaborador y mes</CardTitle>
+                                <CardTitle className="text-sm font-semibold">
+                                    <button
+                                        type="button"
+                                        aria-expanded={cumplimientoAbierto}
+                                        aria-controls={cumplimientoAbierto ? 'cumplimiento-colaborador-contenido' : undefined}
+                                        onClick={() => setCumplimientoAbierto((abierto) => !abierto)}
+                                        className="flex items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <Users className="text-muted-foreground size-5" />
+                                        <span>Cumplimiento por colaborador y mes</span>
+                                        <ChevronDown
+                                            aria-hidden="true"
+                                            className={`text-muted-foreground size-4 transition-transform ${cumplimientoAbierto ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
+                                </CardTitle>
                             </div>
                             <Badge className="border border-emerald-400/40 bg-emerald-500/20 text-[10px] whitespace-nowrap text-emerald-900 sm:text-xs dark:text-emerald-100">
                                 Meta: 4 por mes
                             </Badge>
                         </CardHeader>
-                        <CardContent>
+                        {cumplimientoAbierto && (
+                            <>
+                        <CardContent id="cumplimiento-colaborador-contenido">
                             <p className="text-muted-foreground mb-3 text-xs">
                                 El rango selecciona los meses; el cumplimiento se calcula sobre cada mes calendario completo.
                             </p>
@@ -364,34 +396,34 @@ export default function AcisIndex({
                                 </p>
                             ) : (
                                 <div className="max-w-full overflow-x-auto">
-                                    <ResponsiveContainer width="100%" height={Math.max(300, datosCumplimiento.length * 40)}>
+                                    <div style={{ minWidth: Math.max(760, datosCumplimiento.length * 75) }}>
+                                    <ResponsiveContainer width="100%" height={380}>
                                         <BarChart
                                             data={datosCumplimiento}
-                                            layout="vertical"
-                                            margin={{ top: 8, right: 32, bottom: 8, left: 4 }}
+                                            margin={{ top: 24, right: 16, bottom: 12, left: 0 }}
                                             barCategoryGap="18%"
                                         >
-                                            <CartesianGrid horizontal={false} strokeDasharray="3 3" className="stroke-muted" />
-                                            <XAxis type="number" domain={[0, maximoAci]} allowDecimals={false} tick={{ fontSize: 11 }} />
-                                            <YAxis
-                                                type="category"
+                                            <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-muted" />
+                                            <XAxis
                                                 dataKey="etiqueta"
-                                                width={240}
-                                                tick={{ fontSize: 10 }}
                                                 interval={0}
+                                                angle={-35}
+                                                textAnchor="end"
+                                                height={100}
+                                                tick={{ fontSize: 10 }}
                                             />
+                                            <YAxis domain={[0, maximoAci]} allowDecimals={false} tick={{ fontSize: 11 }} />
                                             <Tooltip />
                                             <ReferenceLine
-                                                x={4}
+                                                y={4}
                                                 stroke="#dc2626"
                                                 strokeDasharray="4 4"
-                                                label={{ value: 'Meta 4', position: 'top', fontSize: 10 }}
+                                                label={{ value: 'Meta 4', position: 'insideTopRight', fontSize: 10 }}
                                             />
                                             <Bar
                                                 dataKey="cantidad"
                                                 name="ACI reportados"
-                                                barSize={18}
-                                                radius={[0, 4, 4, 0]}
+                                                radius={[4, 4, 0, 0]}
                                             >
                                                 {datosCumplimiento.map((fila) => (
                                                     <Cell
@@ -399,10 +431,11 @@ export default function AcisIndex({
                                                         fill={fila.cumple ? '#3F7A22' : '#E3A11E'}
                                                     />
                                                 ))}
-                                                <LabelList dataKey="cantidad" position="right" fontSize={10} />
+                                                <LabelList dataKey="cantidad" position="top" fontSize={10} />
                                             </Bar>
                                         </BarChart>
                                     </ResponsiveContainer>
+                                    </div>
                                 </div>
                             )}
                         </CardContent>
@@ -429,6 +462,8 @@ export default function AcisIndex({
                                 </div>
                             )}
                         </SharedTableFooter>
+                            </>
+                        )}
                     </Card>
 
                     <Sheet
@@ -443,23 +478,12 @@ export default function AcisIndex({
                                 <SheetTitle>Historial de reportes ACI</SheetTitle>
                                 <SheetDescription>
                                     {filaSeleccionada
-                                        ? `${filaSeleccionada.colaborador} · ${filaSeleccionada.cedula} · ${formatearPeriodo(filaSeleccionada.periodo)}`
-                                        : 'Reportes del colaborador para el mes seleccionado.'}
+                                        ? `${filaSeleccionada.colaborador} · ${filaSeleccionada.cedula} · ${formatearRango(filters.fecha_desde, filters.fecha_hasta)}`
+                                        : 'Historial de reportes del colaborador.'}
                                 </SheetDescription>
                             </SheetHeader>
                             {filaSeleccionada && (
                                 <div className="mt-4 space-y-4">
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="rounded-lg border p-3">
-                                            <p className="text-muted-foreground text-xs">Reportes del mes</p>
-                                            <p className="text-lg font-semibold">{filaSeleccionada.cantidad} / 4</p>
-                                        </div>
-                                        <div className="rounded-lg border p-3">
-                                            <p className="text-muted-foreground text-xs">ACI faltantes</p>
-                                            <p className="text-lg font-semibold">{filaSeleccionada.faltantes}</p>
-                                        </div>
-                                    </div>
-
                                     {historialCargando ? (
                                         <div className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
                                             <LoaderCircle className="size-4 animate-spin" />
@@ -488,7 +512,7 @@ export default function AcisIndex({
                                                         {!historial || historial.data.length === 0 ? (
                                                             <TableRow>
                                                                 <TableCell colSpan={4} className="text-muted-foreground py-8 text-center">
-                                                                    No hay reportes ACI para este colaborador en el mes seleccionado.
+                                                                    No hay reportes ACI para este colaborador con los filtros seleccionados.
                                                                 </TableCell>
                                                             </TableRow>
                                                         ) : (
@@ -549,10 +573,10 @@ export default function AcisIndex({
                 <SharedTableCard>
                     <SharedTableToolbar className="flex-col sm:flex-row">
                         <div className="shared-table-heading">
-                            <CircleAlert className="shared-table-title-icon h-5 w-5" />
-                            <h2 className="shared-table-title">Reportes ACI</h2>
+                            <Users className="shared-table-title-icon h-5 w-5" />
+                            <h2 className="shared-table-title">Colaboradores con reportes ACI</h2>
                             <span className="ml-2 inline-flex items-center rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-emerald-900 sm:text-xs dark:text-emerald-100">
-                                {acis.from ?? 0}–{acis.to ?? 0} / {acis.total}
+                                {colaboradores.from ?? 0}–{colaboradores.to ?? 0} / {colaboradores.total}
                             </span>
                         </div>
                     </SharedTableToolbar>
@@ -560,51 +584,35 @@ export default function AcisIndex({
                         <Table className="w-full whitespace-nowrap">
                             <TableHeader>
                                 <TableRow className="shared-table-head-row">
-                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Folio</TableHead>
-                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Fecha del incidente</TableHead>
                                     <TableHead className="shared-table-head-cell whitespace-nowrap">Colaborador</TableHead>
-                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Área</TableHead>
-                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Clasificación</TableHead>
-                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Estatus</TableHead>
-                                    <TableHead className="shared-table-head-cell text-right whitespace-nowrap">Acciones</TableHead>
+                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Reportes ACI</TableHead>
+                                    <TableHead className="shared-table-head-cell whitespace-nowrap">Último reporte</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {acis.data.length === 0 ? (
+                                {colaboradores.data.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={7} className="text-muted-foreground py-6 text-center">
-                                            No hay reportes ACI que coincidan con los filtros.
+                                        <TableCell colSpan={3} className="text-muted-foreground py-6 text-center">
+                                            No hay colaboradores con reportes ACI que coincidan con los filtros.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    acis.data.map((aci) => (
-                                        <TableRow key={aci.id} className="divide-border/60 divide-x text-sm">
-                                            <TableCell className="font-medium">{aci.folio}</TableCell>
+                                    colaboradores.data.map((colaborador) => (
+                                        <TableRow key={colaborador.id} className="divide-border/60 divide-x text-sm">
                                             <TableCell>
-                                                {aci.fecha_incidente ? new Date(aci.fecha_incidente).toLocaleDateString() : '—'}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => abrirHistorial(colaborador)}
+                                                    aria-label={`Ver historial ACI de ${colaborador.colaborador}`}
+                                                    className="text-left font-medium hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                                                >
+                                                    {colaborador.colaborador}
+                                                </button>
                                             </TableCell>
                                             <TableCell>
-                                                {aci.colaborador ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => abrirHistorialReporte(aci)}
-                                                        className="inline-flex items-center gap-2 text-left font-medium hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                                                    >
-                                                        <Badge variant="outline" aria-label={`${Number(aci.cantidad_mes_colaborador)} ACI en el mes`}>
-                                                            {Number(aci.cantidad_mes_colaborador)}
-                                                        </Badge>
-                                                        {aci.colaborador.apellidos} {aci.colaborador.nombres}
-                                                    </button>
-                                                ) : '—'}
+                                                <Badge variant="outline">{colaborador.cantidad}</Badge>
                                             </TableCell>
-                                            <TableCell>{aci.area ?? '—'}</TableCell>
-                                            <TableCell>{aci.clasificacion ?? '—'}</TableCell>
-                                            <TableCell>{aci.estatus_asignacion ?? '—'}</TableCell>
-                                            <TableCell className="text-right">
-                                                <div className="flex justify-end">
-                                                    <IconActionButton icon={Eye} label="Ver detalle" href={route('seguridad.acis.show', aci.id)} />
-                                                </div>
-                                            </TableCell>
+                                            <TableCell>{formatearFecha(colaborador.ultima_fecha)}</TableCell>
                                         </TableRow>
                                     ))
                                 )}
@@ -613,11 +621,11 @@ export default function AcisIndex({
                     </div>
                     <SharedTableFooter>
                         <span>
-                            Página {acis.current_page} de {acis.last_page} · {acis.total} reportes
+                            Página {colaboradores.current_page} de {colaboradores.last_page} · {colaboradores.total} colaboradores · {acis.total} reportes
                         </span>
-                        {acis.links.length > 3 && (
+                        {colaboradores.links.length > 3 && (
                             <div className="flex flex-wrap gap-1">
-                                {acis.links.map((link, index) => (
+                                {colaboradores.links.map((link, index) => (
                                     <Button
                                         key={index}
                                         variant={link.active ? 'default' : 'outline'}

@@ -20,14 +20,7 @@ class AciController extends Controller
     {
         $filtros = $request->only(['folio', 'fecha_desde', 'fecha_hasta', 'colaborador', 'tipo_riesgo', 'mes', 'anio', 'area', 'centro']);
 
-        $acis = Aci::query()
-            ->addSelect([
-                'cantidad_mes_colaborador' => DB::table('acis as acis_mes')
-                    ->selectRaw('COUNT(*)')
-                    ->whereColumn('acis_mes.colaborador_id', 'acis.colaborador_id')
-                    ->whereRaw('SUBSTR(acis_mes.fecha_incidente, 1, 7) = SUBSTR(acis.fecha_incidente, 1, 7)'),
-            ])
-            ->with('colaborador:id,nombres,apellidos,cedula,centro')
+        $acisQuery = Aci::query()
             ->when($filtros['folio'] ?? null, fn ($query, $folio) => $query->where('folio', 'like', "%{$folio}%"))
             ->when($filtros['fecha_desde'] ?? null, fn ($query, $fecha) => $query->whereDate('fecha_incidente', '>=', $fecha))
             ->when($filtros['fecha_hasta'] ?? null, fn ($query, $fecha) => $query->whereDate('fecha_incidente', '<=', $fecha))
@@ -44,16 +37,39 @@ class AciController extends Controller
                         ->orWhere('cedula', 'like', "%{$texto}%")
                         ->orWhere('codigo_qr_skap', 'like', "%{$texto}%");
                 }),
-            )
+            );
+
+        $acis = (clone $acisQuery)
+            ->with('colaborador:id,nombres,apellidos,cedula,centro')
             ->latest('fecha_incidente')
             ->paginate(15)
             ->withQueryString();
+
+        $colaboradores = (clone $acisQuery)
+            ->whereNotNull('colaborador_id')
+            ->select('colaborador_id')
+            ->selectRaw('COUNT(*) as cantidad, MAX(fecha_incidente) as ultima_fecha')
+            ->with('colaborador:id,nombres,apellidos,cedula')
+            ->groupBy('colaborador_id')
+            ->orderByDesc('ultima_fecha')
+            ->orderBy('colaborador_id')
+            ->paginate(15, ['*'], 'colaboradores_page')
+            ->withQueryString()
+            ->through(fn (Aci $fila) => [
+                'id' => $fila->colaborador_id,
+                'colaborador_id' => $fila->colaborador_id,
+                'colaborador' => trim("{$fila->colaborador?->apellidos} {$fila->colaborador?->nombres}"),
+                'cedula' => $fila->colaborador?->cedula,
+                'cantidad' => (int) $fila->cantidad,
+                'ultima_fecha' => $fila->ultima_fecha,
+            ]);
 
         $aciPorArea = $this->aciPorArea($filtros);
         $cumplimiento = $this->cumplimientoPorColaborador($request, $filtros);
 
         return Inertia::render('seguridad/acis/index', [
             'acis' => $acis,
+            'colaboradores' => $colaboradores,
             'filters' => $filtros,
             'aciPorArea' => $aciPorArea,
             'cumplimiento' => $cumplimiento,
@@ -176,11 +192,20 @@ class AciController extends Controller
 
     public function historialColaborador(ConsultarHistorialAciRequest $request, Colaborador $colaborador): JsonResponse
     {
-        $fechaInicio = Carbon::parse($request->validated('periodo').'-01')->startOfMonth();
+        $filtros = $request->validated();
 
         $historial = Aci::query()
             ->where('colaborador_id', $colaborador->id)
-            ->whereBetween('fecha_incidente', [$fechaInicio->toDateString(), $fechaInicio->copy()->endOfMonth()->toDateString()])
+            ->when($filtros['periodo'] ?? null, function ($query, string $periodo): void {
+                $fechaInicio = Carbon::parse("{$periodo}-01")->startOfMonth();
+                $query->whereBetween('fecha_incidente', [$fechaInicio->toDateString(), $fechaInicio->copy()->endOfMonth()->toDateString()]);
+            })
+            ->when($filtros['fecha_desde'] ?? null, fn ($query, $fecha) => $query->whereDate('fecha_incidente', '>=', $fecha))
+            ->when($filtros['fecha_hasta'] ?? null, fn ($query, $fecha) => $query->whereDate('fecha_incidente', '<=', $fecha))
+            ->when($filtros['folio'] ?? null, fn ($query, $folio) => $query->where('folio', 'like', "%{$folio}%"))
+            ->when($filtros['area'] ?? null, fn ($query, $area) => $query->where('area', 'like', "%{$area}%"))
+            ->when($filtros['tipo_riesgo'] ?? null, fn ($query, $tipo) => $query->where('tipo_riesgo', 'like', "%{$tipo}%"))
+            ->when($filtros['centro'] ?? null, fn ($query, $centro) => $query->whereHas('colaborador', fn ($query) => $query->where('centro', $centro)))
             ->latest('fecha_incidente')
             ->latest('id')
             ->paginate(15)
