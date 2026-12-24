@@ -55,6 +55,25 @@ class ColaboradorIndexFiltrosTest extends TestCase
         $response->assertInertia(fn ($page) => $page->has('colaboradores.data', 1)->where('colaboradores.data.0.centro', 'SUR'));
     }
 
+    public function test_index_orders_by_apellidos_then_nombres(): void
+    {
+        $user = $this->seguridadUser();
+        $this->colaborador(['nombres' => 'Zulema', 'apellidos' => 'Zuluaga']);
+        $this->colaborador(['nombres' => 'Maria', 'apellidos' => 'Andrade']);
+        $this->colaborador(['nombres' => 'Ana', 'apellidos' => 'Andrade']);
+
+        $response = $this->actingAs($user)->get(route('gente.colaboradores.index'));
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('colaboradores.data.0.apellidos', 'Andrade')
+            ->where('colaboradores.data.0.nombres', 'Ana')
+            ->where('colaboradores.data.1.apellidos', 'Andrade')
+            ->where('colaboradores.data.1.nombres', 'Maria')
+            ->where('colaboradores.data.2.apellidos', 'Zuluaga')
+            ->where('colaboradores.data.2.nombres', 'Zulema')
+        );
+    }
+
     public function test_it_filters_colaboradores_without_area(): void
     {
         $user = $this->seguridadUser();

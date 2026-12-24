@@ -144,15 +144,27 @@ class AciImportTest extends TestCase
             'Compañia' => 'ADENAR',
         ]);
 
-        $archivo = $this->construirExcel([$filaNormal, $filaSinColaborador]);
+        $filaFueraPeriodo = $this->fila([
+            'Folio' => 'F003',
+            'Fecha del Incidente' => '01/09/2026',
+            'QR de quien reportó' => 'ABC12345',
+            'Área' => 'Ruta',
+        ]);
 
-        $response = $this->actingAs($user)->post(route('seguridad.acis.importar'), ['archivos' => [$archivo]]);
+        $archivo = $this->construirExcel([$filaNormal, $filaSinColaborador, $filaFueraPeriodo]);
+
+        $response = $this->actingAs($user)->post(route('seguridad.acis.importar'), [
+            'archivos' => [$archivo],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
         $response->assertRedirect(route('seguridad.acis.index'));
         $response->assertSessionHas('status', function ($status) {
             return $status['type'] === 'warning'
                 && str_contains($status['message'], '1 creados')
-                && str_contains($status['message'], '1 omitidos por QR sin colaborador');
+                && str_contains($status['message'], '1 omitidos por QR sin colaborador')
+                && str_contains($status['message'], '1 fuera del período (no importados)');
         });
 
         $this->assertSame(1, Aci::count());
@@ -174,6 +186,7 @@ class AciImportTest extends TestCase
         $this->assertNotNull($aci->asignado_colaborador_id);
 
         $this->assertNull(Aci::where('folio', 'F002')->first());
+        $this->assertNull(Aci::where('folio', 'F003')->first());
     }
 
     public function test_folio_existente_se_actualiza_con_los_datos_del_nuevo_archivo(): void
@@ -193,7 +206,11 @@ class AciImportTest extends TestCase
             'Estatus de asignación' => 'Pendiente',
         ]);
 
-        $this->actingAs($user)->post(route('seguridad.acis.importar'), ['archivos' => [$this->construirExcel([$filaInicial])]]);
+        $this->actingAs($user)->post(route('seguridad.acis.importar'), [
+            'archivos' => [$this->construirExcel([$filaInicial])],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
         $this->assertSame(1, Aci::count());
         $this->assertSame('Pendiente', Aci::where('folio', 'F100')->firstOrFail()->estatus_asignacion);
 
@@ -210,7 +227,11 @@ class AciImportTest extends TestCase
         ]);
 
         $response = $this->actingAs($user)
-            ->post(route('seguridad.acis.importar'), ['archivos' => [$this->construirExcel([$filaActualizada])]]);
+            ->post(route('seguridad.acis.importar'), [
+                'archivos' => [$this->construirExcel([$filaActualizada])],
+                'mes' => 8,
+                'anio' => 2026,
+            ]);
 
         $response->assertSessionHas('status', function ($status) {
             return $status['type'] === 'success'
@@ -247,7 +268,11 @@ class AciImportTest extends TestCase
 
         $archivo = $this->construirExcel([$fila], nombreHoja: '  sios  ', encabezadosExtra: ['Columna Futura']);
 
-        $this->actingAs($user)->post(route('seguridad.acis.importar'), ['archivos' => [$archivo]]);
+        $this->actingAs($user)->post(route('seguridad.acis.importar'), [
+            'archivos' => [$archivo],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
         $aci = Aci::where('folio', 'F200')->firstOrFail();
         $this->assertSame(['Columna Futura' => 'Valor de columna nueva'], $aci->datos_adicionales);
@@ -274,7 +299,11 @@ class AciImportTest extends TestCase
         $archivo2 = $this->construirExcel([$filaBase('M2-1')]);
 
         $response = $this->actingAs($user)
-            ->post(route('seguridad.acis.importar'), ['archivos' => [$archivo1, $archivo2]]);
+            ->post(route('seguridad.acis.importar'), [
+                'archivos' => [$archivo1, $archivo2],
+                'mes' => 8,
+                'anio' => 2026,
+            ]);
 
         $response->assertSessionHas('status', function ($status) {
             return str_contains($status['message'], '2 archivo(s)') && str_contains($status['message'], '3 creados');

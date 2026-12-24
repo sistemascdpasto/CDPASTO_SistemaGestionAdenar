@@ -48,6 +48,15 @@ class AciIndexTest extends TestCase
         $porMes = $this->actingAs($user)->get(route('seguridad.acis.index', ['mes' => '8', 'anio' => '2026']));
         $porMes->assertInertia(fn ($page) => $page->where('acis.data', fn ($data) => count($data) === 2));
 
+        $porRangoDeFechas = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'fecha_desde' => '2026-08-06',
+            'fecha_hasta' => '2026-08-31',
+        ]));
+        $porRangoDeFechas->assertInertia(fn ($page) => $page
+            ->where('acis.data', fn ($data) => count($data) === 1)
+            ->where('acis.data.0.folio', 'A2')
+        );
+
         $porColaborador = $this->actingAs($user)->get(route('seguridad.acis.index', ['colaborador' => 'Beto']));
         $porColaborador->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
 
@@ -56,6 +65,149 @@ class AciIndexTest extends TestCase
 
         $porCentro = $this->actingAs($user)->get(route('seguridad.acis.index', ['centro' => 'UD']));
         $porCentro->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
+    }
+
+    public function test_indicador_por_area_respeta_el_rango_de_fechas(): void
+    {
+        $user = $this->seguridadUser();
+        $colaborador = $this->crearColaborador('900111111', 'Ana', 'UC');
+
+        Aci::create(['folio' => 'R1', 'fecha_incidente' => '2026-08-09', 'colaborador_id' => $colaborador->id, 'area' => 'Ruta']);
+        Aci::create(['folio' => 'R2', 'fecha_incidente' => '2026-08-15', 'colaborador_id' => $colaborador->id, 'area' => 'Ruta']);
+        Aci::create(['folio' => 'R3', 'fecha_incidente' => '2026-08-18', 'colaborador_id' => $colaborador->id, 'area' => 'Patios']);
+        Aci::create(['folio' => 'R4', 'fecha_incidente' => '2026-09-01', 'colaborador_id' => $colaborador->id, 'area' => 'Patios']);
+
+        $response = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'fecha_desde' => '2026-08-10',
+            'fecha_hasta' => '2026-08-31',
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('aciPorArea', function ($areas) {
+                $porArea = collect($areas)->keyBy('area');
+
+                return count($porArea) === 2
+                    && $porArea['Ruta']['cantidad'] === 1
+                    && $porArea['Patios']['cantidad'] === 1;
+            })
+        );
+    }
+
+    public function test_cumplimiento_por_colaborador_se_calcula_por_mes_completo_en_el_rango(): void
+    {
+        $user = $this->seguridadUser();
+        $ana = Colaborador::create([
+            'cedula' => '900333333',
+            'nombres' => 'Ana',
+            'apellidos' => 'Andrade',
+            'estado_registro' => 'completo',
+            'codigo_qr_skap' => 'QR-ANA',
+            'is_active' => true,
+        ]);
+        $beto = Colaborador::create([
+            'cedula' => '900444444',
+            'nombres' => 'Beto',
+            'apellidos' => 'Bravo',
+            'estado_registro' => 'completo',
+            'codigo_qr_skap' => 'QR-BETO',
+            'is_active' => true,
+        ]);
+        Colaborador::create([
+            'cedula' => '900555555',
+            'nombres' => 'Inactivo',
+            'apellidos' => 'Colaborador',
+            'estado_registro' => 'completo',
+            'codigo_qr_skap' => 'QR-INACTIVO',
+            'is_active' => false,
+        ]);
+        Colaborador::create([
+            'cedula' => '900666666',
+            'nombres' => 'Sin',
+            'apellidos' => 'QR',
+            'estado_registro' => 'completo',
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            ['AUG-1', $ana, '2026-08-05'],
+            ['AUG-2', $ana, '2026-08-20'],
+            ['AUG-3', $ana, '2026-08-21'],
+            ['AUG-4', $ana, '2026-08-22'],
+            ['SEP-1', $ana, '2026-09-02'],
+            ['SEP-2', $ana, '2026-09-20'],
+            ['B-AUG-1', $beto, '2026-08-10'],
+            ['B-AUG-2', $beto, '2026-08-11'],
+            ['OUTSIDE', $ana, '2026-07-31'],
+        ] as [$folio, $colaborador, $fecha]) {
+            Aci::create([
+                'folio' => $folio,
+                'fecha_incidente' => $fecha,
+                'colaborador_id' => $colaborador->id,
+                'area' => 'Ruta',
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'fecha_desde' => '2026-08-15',
+            'fecha_hasta' => '2026-09-12',
+        ]));
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('cumplimiento.total', 4)
+            ->where('cumplimiento.data', function ($rows) use ($ana, $beto) {
+                $porColaboradorMes = collect($rows)->keyBy(fn ($row) => "{$row['colaborador_id']}-{$row['periodo']}");
+                $anaAgosto = $porColaboradorMes["{$ana->id}-2026-08"];
+                $anaSeptiembre = $porColaboradorMes["{$ana->id}-2026-09"];
+                $betoAgosto = $porColaboradorMes["{$beto->id}-2026-08"];
+                $betoSeptiembre = $porColaboradorMes["{$beto->id}-2026-09"];
+
+                return $anaAgosto['cantidad'] === 4
+                    && $anaAgosto['cumple'] === true
+                    && $anaSeptiembre['cantidad'] === 2
+                    && $anaSeptiembre['faltantes'] === 2
+                    && $betoAgosto['cantidad'] === 2
+                    && $betoAgosto['cumple'] === false
+                    && $betoSeptiembre['cantidad'] === 0
+                    && $betoSeptiembre['faltantes'] === 4;
+            })
+        );
+    }
+
+    public function test_historial_del_colaborador_se_limita_al_mes_seleccionado(): void
+    {
+        $user = $this->seguridadUser();
+        $ana = $this->crearColaborador('900777777', 'Ana', 'UC');
+        $beto = $this->crearColaborador('900888888', 'Beto', 'UD');
+
+        Aci::create(['folio' => 'AUG-1', 'fecha_incidente' => '2026-08-03', 'colaborador_id' => $ana->id, 'area' => 'Ruta']);
+        Aci::create(['folio' => 'AUG-2', 'fecha_incidente' => '2026-08-21', 'colaborador_id' => $ana->id, 'area' => 'Patios']);
+        Aci::create(['folio' => 'SEP-1', 'fecha_incidente' => '2026-09-01', 'colaborador_id' => $ana->id, 'area' => 'Ruta']);
+        Aci::create(['folio' => 'OTHER-COLLABORATOR', 'fecha_incidente' => '2026-08-22', 'colaborador_id' => $beto->id, 'area' => 'Ruta']);
+
+        $response = $this->actingAs($user)->getJson(route('seguridad.acis.colaborador.historial', [
+            'colaborador' => $ana->id,
+            'periodo' => '2026-08',
+        ]));
+
+        $response->assertOk()
+            ->assertJsonPath('historial.total', 2)
+            ->assertJsonPath('historial.data.0.folio', 'AUG-2')
+            ->assertJsonPath('historial.data.0.fecha_incidente', '2026-08-21')
+            ->assertJsonPath('historial.data.1.folio', 'AUG-1');
+    }
+
+    public function test_historial_del_colaborador_valida_el_periodo(): void
+    {
+        $user = $this->seguridadUser();
+        $colaborador = $this->crearColaborador('900999999', 'Ana', 'UC');
+
+        $response = $this->actingAs($user)->getJson(route('seguridad.acis.colaborador.historial', [
+            'colaborador' => $colaborador->id,
+            'periodo' => '2026-13',
+        ]));
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors('periodo');
     }
 
     public function test_show_devuelve_el_detalle_completo_del_reporte(): void

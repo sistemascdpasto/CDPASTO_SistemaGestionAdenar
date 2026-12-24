@@ -110,8 +110,7 @@ class EvaluacionOwdIndicadorController extends Controller
     /**
      * Pagina en memoria la colección ya calculada de progreso por
      * colaborador (no es un `Model::paginate()` porque "porcentaje" es un
-     * valor calculado, no una columna de la tabla) — mismo patrón que
-     * `AciIndicadorController::paginar()`.
+     * valor calculado, no una columna de la tabla).
      *
      * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $coleccion
      */

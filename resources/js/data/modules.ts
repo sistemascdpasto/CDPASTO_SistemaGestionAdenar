@@ -27,7 +27,6 @@ import {
     ListTodo,
     Map,
     MapPinned,
-    QrCode,
     ShieldCheck,
     Shirt,
     Stethoscope,
@@ -114,8 +113,6 @@ export const modules: ModuleDef[] = [
                 icon: ShieldCheck,
                 submodules: [
                     { title: 'Reportes ACI', slug: 'acis', icon: ClipboardList },
-                    { title: 'Indicadores', slug: 'acis-indicadores', icon: BarChart3 },
-                    { title: 'Consultar QR SKAP', slug: 'acis-consultar-qr', icon: QrCode },
                 ],
             },
             {

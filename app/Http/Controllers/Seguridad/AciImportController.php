@@ -11,18 +11,20 @@ class AciImportController extends Controller
 {
     public function store(ImportarAcisRequest $request, AciImportService $service): RedirectResponse
     {
+        $validated = $request->validated();
         $rutas = collect($request->file('archivos'))->map(fn ($archivo) => $archivo->getRealPath())->all();
 
-        $resultado = $service->importar($rutas);
+        $resultado = $service->importar($rutas, (int) $validated['mes'], (int) $validated['anio']);
 
-        $mensaje = "Importación completa ({$resultado['archivos_procesados']} archivo(s)): {$resultado['creados']} creados, "
+        $mensaje = "Importación del período {$validated['mes']}/{$validated['anio']} completa ({$resultado['archivos_procesados']} archivo(s)): {$resultado['creados']} creados, "
             ."{$resultado['actualizados']} actualizados, "
             ."{$resultado['omitidos_sin_colaborador']} omitidos por QR sin colaborador, "
+            ."{$resultado['omitidos_fuera_periodo']} fuera del período (no importados), "
             ."{$resultado['errores']} con error.";
 
         $tipo = match (true) {
             $resultado['creados'] === 0 && $resultado['actualizados'] === 0 => 'error',
-            $resultado['omitidos_sin_colaborador'] > 0 || $resultado['errores'] > 0 => 'warning',
+            $resultado['omitidos_sin_colaborador'] > 0 || $resultado['omitidos_fuera_periodo'] > 0 || $resultado['errores'] > 0 => 'warning',
             default => 'success',
         };
 

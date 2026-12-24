@@ -128,6 +128,7 @@ class ColaboradorController extends Controller
             ->when($fechaIngresoHasta !== '', fn ($query) => $query->whereDate('fecha_ingreso_empresa', '<=', $fechaIngresoHasta))
             ->when($vencimientoContrato !== '', fn ($query) => $this->filtrarVencimientoContrato($query, $vencimientoContrato, $ahora, $limiteProximoVencer))
             ->when($licenciaVencimiento !== '', fn ($query) => $this->filtrarVencimientoLicencia($query, $licenciaVencimiento, $ahora, $limiteProximoVencerLicencia))
+            ->orderBy('apellidos')
             ->orderBy('nombres')
             ->paginate($perPage)
             ->withQueryString();

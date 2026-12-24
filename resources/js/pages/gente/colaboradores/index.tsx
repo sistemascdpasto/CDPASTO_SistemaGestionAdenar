@@ -167,9 +167,9 @@ export default function ColaboradoresIndex({
     };
 
     const getInitials = (colaborador: ColaboradorRow) => {
-        const first = colaborador.nombres?.trim().charAt(0) ?? '';
-        const last = colaborador.apellidos?.trim().charAt(0) ?? '';
-        return `${first}${last}`.toUpperCase();
+        const apellido = colaborador.apellidos?.trim().charAt(0) ?? '';
+        const nombre = colaborador.nombres?.trim().charAt(0) ?? '';
+        return `${apellido}${nombre}`.toUpperCase();
     };
 
     return (
@@ -539,7 +539,7 @@ export default function ColaboradoresIndex({
                                 >
                                     <TableHead className="text-sm font-bold text-black dark:text-white">#</TableHead>
                                     <TableHead className="text-sm font-bold text-black dark:text-white">Identificación</TableHead>
-                                    <TableHead className="text-sm font-bold text-black dark:text-white">Nombres y apellidos</TableHead>
+                                    <TableHead className="text-sm font-bold text-black dark:text-white">Apellidos y nombres</TableHead>
                                     <TableHead className="text-sm font-bold text-black dark:text-white">Área</TableHead>
                                     <TableHead className="text-sm font-bold text-black dark:text-white">Centro</TableHead>
                                     <TableHead className="text-sm font-bold text-black dark:text-white">Cargo</TableHead>
@@ -560,7 +560,7 @@ export default function ColaboradoresIndex({
                                         <TableCell className="font-medium text-black dark:text-white">{(colaboradores.from ?? 1) + index}</TableCell>
                                         <TableCell>{colaborador.cedula}</TableCell>
                                         <TableCell className="font-medium">
-                                            {colaborador.nombres} {colaborador.apellidos}
+                                            {colaborador.apellidos} {colaborador.nombres}
                                         </TableCell>
                                         <TableCell>{colaborador.area ?? '—'}</TableCell>
                                         <TableCell>{colaborador.centro ?? '—'}</TableCell>
@@ -603,7 +603,7 @@ export default function ColaboradoresIndex({
                                                             </TooltipProvider>
                                                             <DialogContent>
                                                                 <DialogTitle>
-                                                                    ¿Eliminar el borrador de {colaborador.nombres} {colaborador.apellidos}?
+                                                                    ¿Eliminar el borrador de {colaborador.apellidos} {colaborador.nombres}?
                                                                 </DialogTitle>
                                                                 <DialogDescription>
                                                                     Se perderá el progreso del registro (paso {colaborador.wizard_step ?? 1} de 4).
@@ -656,7 +656,7 @@ export default function ColaboradoresIndex({
                                                             </TooltipProvider>
                                                             <DialogContent>
                                                                 <DialogTitle>
-                                                                    ¿Eliminar a {colaborador.nombres} {colaborador.apellidos}?
+                                                                    ¿Eliminar a {colaborador.apellidos} {colaborador.nombres}?
                                                                 </DialogTitle>
                                                                 <DialogDescription>
                                                                     Esta acción elimina al colaborador de forma lógica; su historial de pruebas se
@@ -696,7 +696,7 @@ export default function ColaboradoresIndex({
                                         {colaborador.imagen ? (
                                             <SafeImage
                                                 src={urlFotoColaborador(colaborador.id)}
-                                                alt={`${colaborador.nombres} ${colaborador.apellidos}`}
+                                                alt={`${colaborador.apellidos} ${colaborador.nombres}`}
                                                 className="h-full w-full object-cover"
                                             />
                                         ) : (
@@ -749,7 +749,7 @@ export default function ColaboradoresIndex({
                                             href={route('gente.colaboradores.show', colaborador.id)}
                                             className="block text-sm leading-tight font-bold uppercase hover:underline"
                                         >
-                                            {colaborador.nombres} {colaborador.apellidos}
+                                            {colaborador.apellidos} {colaborador.nombres}
                                         </Link>
                                         <p className="text-muted-foreground text-[11px]">{colaborador.cedula}</p>
                                     </div>

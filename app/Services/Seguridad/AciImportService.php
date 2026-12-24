@@ -93,14 +93,15 @@ class AciImportService
 
     /**
      * @param  array<int, string>  $rutasArchivos
-     * @return array{creados: int, actualizados: int, omitidos_sin_colaborador: int, errores: int, archivos_procesados: int}
+     * @return array{creados: int, actualizados: int, omitidos_sin_colaborador: int, omitidos_fuera_periodo: int, errores: int, archivos_procesados: int}
      */
-    public function importar(array $rutasArchivos): array
+    public function importar(array $rutasArchivos, int $mes, int $anio): array
     {
         $resultado = [
             'creados' => 0,
             'actualizados' => 0,
             'omitidos_sin_colaborador' => 0,
+            'omitidos_fuera_periodo' => 0,
             'errores' => 0,
             'archivos_procesados' => 0,
         ];
@@ -122,7 +123,7 @@ class AciImportService
             $mapaColumnas = $this->resolverMapaColumnas($encabezados);
 
             foreach ($filas as $numeroFila => $fila) {
-                $this->procesarFila($fila, $mapaColumnas, $numeroFila, $resultado);
+                $this->procesarFila($fila, $mapaColumnas, $numeroFila, $mes, $anio, $resultado);
             }
         }
 
@@ -132,15 +133,21 @@ class AciImportService
     /**
      * @param  array<string, mixed>  $fila
      * @param  array<string, array{campo: ?string, encabezado: string}>  $mapaColumnas
-     * @param  array{creados: int, actualizados: int, omitidos_sin_colaborador: int, errores: int, archivos_procesados: int}  $resultado
+     * @param  array{creados: int, actualizados: int, omitidos_sin_colaborador: int, omitidos_fuera_periodo: int, errores: int, archivos_procesados: int}  $resultado
      */
-    private function procesarFila(array $fila, array $mapaColumnas, int|string $numeroFila, array &$resultado): void
+    private function procesarFila(array $fila, array $mapaColumnas, int|string $numeroFila, int $mes, int $anio, array &$resultado): void
     {
         $valores = $this->extraerValoresPorCampo($fila, $mapaColumnas);
         $folio = trim((string) ($valores['folio'] ?? ''));
 
         if ($folio === '') {
             return; // cola vacía de la hoja
+        }
+
+        if (! $this->fechaCoincidePeriodo((string) ($valores['fecha_incidente'] ?? ''), $mes, $anio)) {
+            $resultado['omitidos_fuera_periodo']++;
+
+            return;
         }
 
         try {
@@ -177,6 +184,19 @@ class AciImportService
             Log::warning("Importación de ACIS: error en fila {$numeroFila} (folio {$folio}): {$e->getMessage()}");
             $resultado['errores']++;
         }
+    }
+
+    private function fechaCoincidePeriodo(string $fecha, int $mes, int $anio): bool
+    {
+        $fechaNormalizada = $this->parsearFecha($fecha);
+
+        if ($fechaNormalizada === null) {
+            return false;
+        }
+
+        $fechaIncidente = Carbon::parse($fechaNormalizada);
+
+        return $fechaIncidente->month === $mes && $fechaIncidente->year === $anio;
     }
 
     private function resolverColaboradorPorQr(string $qr): ?int

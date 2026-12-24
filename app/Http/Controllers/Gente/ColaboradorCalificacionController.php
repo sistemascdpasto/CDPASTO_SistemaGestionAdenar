@@ -19,8 +19,6 @@ class ColaboradorCalificacionController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $modulo = $request->string('modulo')->trim()->toString();
-        $centro = $request->string('centro_distribucion')->trim()->toString();
-        $cargo = $request->string('cargo')->trim()->toString();
 
         $query = ColaboradorCalificacion::query();
 
@@ -37,14 +35,6 @@ class ColaboradorCalificacionController extends Controller
             $query->where('modulo', $modulo);
         }
 
-        if ($centro !== '') {
-            $query->where('centro_distribucion', $centro);
-        }
-
-        if ($cargo !== '') {
-            $query->where('cargo', $cargo);
-        }
-
         $registros = (clone $query)
             ->latest('id')
             ->paginate(20)
@@ -52,7 +42,6 @@ class ColaboradorCalificacionController extends Controller
 
         // Resumen KPI global (sin paginar)
         $totalRegistros = ColaboradorCalificacion::count();
-        $totalColaboradores = ColaboradorCalificacion::distinct('identificacion')->count('identificacion');
         $totalModulos = ColaboradorCalificacion::distinct('modulo')->count('modulo');
         $promedioNota = round((float) (ColaboradorCalificacion::avg('nota_modulo') ?? 0), 2);
 
@@ -63,36 +52,19 @@ class ColaboradorCalificacionController extends Controller
             ->orderBy('modulo')
             ->pluck('modulo');
 
-        $centrosOpt = ColaboradorCalificacion::whereNotNull('centro_distribucion')
-            ->where('centro_distribucion', '!=', '')
-            ->distinct()
-            ->orderBy('centro_distribucion')
-            ->pluck('centro_distribucion');
-
-        $cargosOpt = ColaboradorCalificacion::whereNotNull('cargo')
-            ->where('cargo', '!=', '')
-            ->distinct()
-            ->orderBy('cargo')
-            ->pluck('cargo');
-
         return Inertia::render('gente/calificaciones/index', [
             'calificaciones' => $registros,
             'resumen' => [
                 'total_registros' => $totalRegistros,
-                'total_colaboradores' => $totalColaboradores,
                 'total_modulos' => $totalModulos,
                 'promedio_nota' => $promedioNota,
             ],
             'filtros' => [
                 'search' => $search,
                 'modulo' => $modulo,
-                'centro_distribucion' => $centro,
-                'cargo' => $cargo,
             ],
             'catalogos' => [
                 'modulos' => $modulosOpt,
-                'centros_distribucion' => $centrosOpt,
-                'cargos' => $cargosOpt,
             ],
         ]);
     }

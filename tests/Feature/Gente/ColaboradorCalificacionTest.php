@@ -43,7 +43,6 @@ class ColaboradorCalificacionTest extends TestCase
         $response->assertInertia(fn ($page) => $page
             ->component('gente/calificaciones/index')
             ->where('resumen.total_registros', 1)
-            ->where('resumen.total_colaboradores', 1)
             ->where('resumen.total_modulos', 1)
             ->where('resumen.promedio_nota', fn ($val) => (float) $val === 95.5)
             ->where('calificaciones.data.0.colaborador', 'Carlos Perez')

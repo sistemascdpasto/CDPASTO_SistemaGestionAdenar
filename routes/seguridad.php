@@ -1,9 +1,7 @@
 <?php
 
-use App\Http\Controllers\Seguridad\AciConsultaSkapController;
 use App\Http\Controllers\Seguridad\AciController;
 use App\Http\Controllers\Seguridad\AciImportController;
-use App\Http\Controllers\Seguridad\AciIndicadorController;
 use App\Http\Controllers\Seguridad\AlcoholimetroController;
 use App\Http\Controllers\Seguridad\AlertaController;
 use App\Http\Controllers\Seguridad\CargoExamenController;
@@ -93,8 +91,11 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad', 'submodule.
         // Rutas especÃ­ficas de "acis" antes del resource-like get('acis/{aci}')
         // para que no choquen con la ruta comodÃ­n.
         Route::post('acis/importar', [AciImportController::class, 'store'])->name('acis.importar');
-        Route::get('acis-consultar-qr', [AciConsultaSkapController::class, 'index'])->name('acis.consultar-qr');
-        Route::get('acis-indicadores', [AciIndicadorController::class, 'index'])->name('acis.indicadores');
+        Route::redirect('acis-consultar-qr', '/modules/seguridad/acis')->name('acis.consultar-qr');
+        Route::redirect('acis-indicadores', '/modules/seguridad/acis')->name('acis.indicadores');
+        Route::get('acis/{colaborador}/historial', [AciController::class, 'historialColaborador'])
+            ->whereNumber('colaborador')
+            ->name('acis.colaborador.historial');
         Route::get('acis', [AciController::class, 'index'])->name('acis.index');
         Route::get('acis/{aci}', [AciController::class, 'show'])->name('acis.show');
 
