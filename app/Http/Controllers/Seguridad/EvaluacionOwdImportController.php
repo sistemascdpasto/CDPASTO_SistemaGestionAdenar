@@ -15,20 +15,25 @@ class EvaluacionOwdImportController extends Controller
             ->mapWithKeys(fn ($archivo) => [$archivo->getRealPath() => $archivo->getClientOriginalName()])
             ->all();
 
-        $resultado = $service->importar($rutas, $request->user());
+        $datos = $request->validated();
+        $mes = (int) $datos['mes'];
+        $anio = (int) $datos['anio'];
+        $resultado = $service->importar($rutas, $mes, $anio, $request->user());
 
-        $mensaje = "Importación completa ({$resultado['archivos_procesados']} archivo(s), {$resultado['evaluaciones_identificadas']} evaluaciones): "
+        $mensaje = "Importación OWD de {$mes}/{$anio} completa ({$resultado['archivos_procesados']} archivo(s), {$resultado['evaluaciones_identificadas']} evaluaciones): "
             ."{$resultado['nuevos']} preguntas nuevas, "
             ."{$resultado['duplicados']} duplicadas, "
             ."{$resultado['sin_coincidencia_qr']} sin coincidencia de QR, "
+            ."{$resultado['omitidos_fuera_periodo']} fuera del período (no importadas), "
             ."{$resultado['errores']} con error.";
 
         $tipo = match (true) {
-            $resultado['nuevos'] === 0 && $resultado['archivos_procesados'] === 0 => 'error',
-            $resultado['sin_coincidencia_qr'] > 0 || $resultado['errores'] > 0 => 'warning',
+            $resultado['archivos_procesados'] === 0 => 'error',
+            $resultado['sin_coincidencia_qr'] > 0 || $resultado['omitidos_fuera_periodo'] > 0 || $resultado['errores'] > 0 => 'warning',
             default => 'success',
         };
 
-        return to_route('seguridad.evaluaciones-owd.index')->with('status', ['message' => $mensaje, 'type' => $tipo]);
+        return to_route('seguridad.evaluaciones-owd.index', ['mes' => $mes, 'anio' => $anio])
+            ->with('status', ['message' => $mensaje, 'type' => $tipo]);
     }
 }

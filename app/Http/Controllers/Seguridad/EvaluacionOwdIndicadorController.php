@@ -8,16 +8,20 @@ use App\Models\Seguridad\EvaluacionOwd;
 use App\Models\Seguridad\EvaluacionOwdPregunta;
 use App\Models\Seguridad\PlanAccionOwd;
 use App\Services\Seguridad\EvaluacionOwdCumplimientoService;
+use App\Services\Seguridad\EvaluacionOwdIndicadoresService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class EvaluacionOwdIndicadorController extends Controller
 {
-    public function index(Request $request, EvaluacionOwdCumplimientoService $cumplimientoService): Response
+    public function index(
+        Request $request,
+        EvaluacionOwdCumplimientoService $cumplimientoService,
+        EvaluacionOwdIndicadoresService $indicadoresService,
+    ): Response
     {
         $mes = $request->integer('mes') ?: (int) now()->month;
         $anio = $request->integer('anio') ?: (int) now()->year;
@@ -100,9 +104,10 @@ class EvaluacionOwdIndicadorController extends Controller
             ],
             'ultimasEvaluaciones' => $ultimasEvaluaciones,
             'colaboradoresCumplimiento' => $this->paginar($progreso, $request),
-            'cumplimientoPorPillar' => $this->cumplimientoPorColumna('e.pillar', $desde, $hasta),
-            'cumplimientoPorAgencia' => $this->cumplimientoPorColumna('e.agencia', $desde, $hasta),
-            'cumplimientoPorProceso' => $this->cumplimientoPorColumna('p.proceso', $desde, $hasta),
+            'cumplimientoPorPillar' => $indicadoresService->cumplimientoPorPillar($mes, $anio),
+            'cumplimientoPorAgencia' => $indicadoresService->cumplimientoPorAgencia($mes, $anio),
+            'cumplimientoPorProceso' => $indicadoresService->cumplimientoPorProceso($mes, $anio),
+            'tareasMasIncumplidas' => $indicadoresService->tareasMasIncumplidas($mes, $anio),
             'evaluacionesPorMes' => $this->tendenciaUltimosMeses($mes, $anio),
         ]);
     }
@@ -126,34 +131,6 @@ class EvaluacionOwdIndicadorController extends Controller
             $paginaActual,
             ['path' => $request->url(), 'query' => $request->query()],
         );
-    }
-
-    /**
-     * @return array<int, array{grupo: string, total: int, porcentaje: float}>
-     */
-    private function cumplimientoPorColumna(string $columnaCalificada, Carbon $desde, Carbon $hasta): array
-    {
-        return DB::table('evaluacion_owd_preguntas as p')
-            ->join('evaluaciones_owd as e', 'e.id', '=', 'p.evaluacion_owd_id')
-            ->whereBetween('e.fecha_evaluacion', [$desde, $hasta])
-            ->whereNotNull($columnaCalificada)
-            ->where($columnaCalificada, '!=', '')
-            ->where('p.puntuacion', '!=', 'Not Applicable')
-            ->select(
-                "{$columnaCalificada} as grupo",
-                DB::raw('count(*) as total'),
-                DB::raw("sum(case when p.puntuacion = 'OK' then 1 else 0 end) as ok"),
-            )
-            ->groupBy($columnaCalificada)
-            ->orderByDesc('total')
-            ->limit(10)
-            ->get()
-            ->map(fn ($fila) => [
-                'grupo' => (string) $fila->grupo,
-                'total' => (int) $fila->total,
-                'porcentaje' => $fila->total > 0 ? round(($fila->ok / $fila->total) * 100, 1) : 0.0,
-            ])
-            ->all();
     }
 
     /**

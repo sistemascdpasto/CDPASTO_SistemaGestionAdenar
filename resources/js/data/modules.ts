@@ -108,13 +108,7 @@ export const modules: ModuleDef[] = [
             { title: 'Condiciones de Salud', slug: 'condiciones-salud', icon: HeartPulse },
             { title: 'Tablero de Indicadores', slug: 'indicador', icon: BarChart3 },
             { title: 'Alertas', slug: 'alertas', icon: BellRing },
-            {
-                title: 'ACIS',
-                icon: ShieldCheck,
-                submodules: [
-                    { title: 'Reportes ACI', slug: 'acis', icon: ClipboardList },
-                ],
-            },
+            { title: 'Reporte de ACIS', slug: 'acis', icon: ClipboardList },
             {
                 title: 'Evaluaciones OWD',
                 icon: ClipboardCheck,
@@ -376,7 +370,7 @@ export interface ModuleSection {
 
 /**
  * Reorganiza los submódulos de un pilar en secciones para la vista del módulo:
- * primero los submódulos sueltos y luego cada grupo afín (ACIS, OWD, Exámenes
+ * primero los submódulos sueltos y luego cada grupo afín (OWD, Exámenes
  * Médicos, ...) con su propio encabezado, en vez de una única grilla plana.
  * Respeta `allowedRoles` de cada submódulo y la personalización por usuario
  * en `accessibleSubmodules` (Administrador siempre puede ver todo).

@@ -29,7 +29,7 @@ return [
         'condiciones-salud' => 'Condiciones de Salud',
         'indicador' => 'Tablero de Indicadores',
         'alertas' => 'Alertas',
-        'acis' => 'Reportes ACI',
+        'acis' => 'Reporte de ACIS',
         'acis-indicadores' => 'Indicadores ACI',
         'mis-acis' => ['label' => 'ACI del colaborador', 'roles' => ['Colaborador', 'Seguridad']],
         'evaluaciones-owd' => 'Evaluaciones OWD',

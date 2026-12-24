@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Seguridad;
 use App\Http\Controllers\Controller;
 use App\Models\Seguridad\EvaluacionOwd;
 use App\Models\Seguridad\EvaluacionOwdPregunta;
+use App\Services\Seguridad\EvaluacionOwdIndicadoresService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -12,12 +13,25 @@ use Inertia\Response;
 
 class EvaluacionOwdController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, EvaluacionOwdIndicadoresService $indicadoresService): Response
     {
         $filtros = $request->only([
             'colaborador', 'evaluador', 'mes', 'anio', 'bu', 'pais', 'region', 'uen',
             'agencia', 'type', 'pillar', 'proceso', 'actividad', 'puntuacion', 'plan_accion',
         ]);
+        $mes = $request->integer('mes');
+        $anio = $request->integer('anio');
+
+        if ($mes < 1 || $mes > 12) {
+            $mes = (int) now()->month;
+        }
+
+        if ($anio < 2000 || $anio > 2100) {
+            $anio = (int) now()->year;
+        }
+
+        $filtros['mes'] = (string) $mes;
+        $filtros['anio'] = (string) $anio;
 
         $preguntas = EvaluacionOwdPregunta::query()
             ->with([
@@ -57,6 +71,9 @@ class EvaluacionOwdController extends Controller
             'preguntas' => $preguntas,
             'filters' => $filtros,
             'catalogos' => $this->catalogosFiltro(),
+            'cumplimientoPorPillar' => $indicadoresService->cumplimientoPorPillar($mes, $anio),
+            'cumplimientoPorProceso' => $indicadoresService->cumplimientoPorProceso($mes, $anio),
+            'tareasMasIncumplidas' => $indicadoresService->tareasMasIncumplidas($mes, $anio),
         ]);
     }
 

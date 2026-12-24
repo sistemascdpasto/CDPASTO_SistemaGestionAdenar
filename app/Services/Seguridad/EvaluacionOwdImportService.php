@@ -58,7 +58,11 @@ class EvaluacionOwdImportService
     ];
 
  
-    public function importar(array $rutasArchivos, ?User $usuario = null): array
+    /**
+     * @param  array<string, string>  $rutasArchivos
+     * @return array{archivos_procesados: int, registros_leidos: int, evaluaciones_identificadas: int, nuevos: int, duplicados: int, sin_coincidencia_qr: int, omitidos_fuera_periodo: int, errores: int}
+     */
+    public function importar(array $rutasArchivos, int $mes, int $anio, ?User $usuario = null): array
     {
         // Archivos con muchas filas pueden superar el límite por defecto de 60s.
         // Se amplía solo para este proceso de importación.
@@ -71,20 +75,21 @@ class EvaluacionOwdImportService
             'nuevos' => 0,
             'duplicados' => 0,
             'sin_coincidencia_qr' => 0,
+            'omitidos_fuera_periodo' => 0,
             'errores' => 0,
         ];
 
         foreach ($rutasArchivos as $rutaArchivo => $nombreOriginal) {
-            $this->importarArchivo($rutaArchivo, $nombreOriginal, $usuario, $resultado);
+            $this->importarArchivo($rutaArchivo, $nombreOriginal, $mes, $anio, $usuario, $resultado);
         }
 
         return $resultado;
     }
 
     /**
-     * @param  array{archivos_procesados: int, registros_leidos: int, evaluaciones_identificadas: int, nuevos: int, duplicados: int, sin_coincidencia_qr: int, errores: int}  $resultado
+     * @param  array{archivos_procesados: int, registros_leidos: int, evaluaciones_identificadas: int, nuevos: int, duplicados: int, sin_coincidencia_qr: int, omitidos_fuera_periodo: int, errores: int}  $resultado
      */
-    private function importarArchivo(string $rutaArchivo, string $nombreOriginal, ?User $usuario, array &$resultado): void
+    private function importarArchivo(string $rutaArchivo, string $nombreOriginal, int $mes, int $anio, ?User $usuario, array &$resultado): void
     {
         $hoja = $this->buscarHojaOwd($rutaArchivo);
 
@@ -116,15 +121,16 @@ class EvaluacionOwdImportService
             'nuevos' => 0,
             'duplicados' => 0,
             'sin_coincidencia_qr' => 0,
+            'fuera_periodo' => 0,
             'qrs_sin_coincidencia' => [],   // [{qr, evaluado}]
             'errores' => 0,
         ];
 
         $evaluacionesTocadas = [];
 
-        DB::transaction(function () use ($filas, $mapaColumnas, &$registro, &$evaluacionesTocadas, $colaboradoresPorQr) {
+        DB::transaction(function () use ($filas, $mapaColumnas, $mes, $anio, &$registro, &$evaluacionesTocadas, $colaboradoresPorQr) {
             foreach ($filas as $numeroFila => $fila) {
-                $this->procesarFila($fila, $mapaColumnas, $numeroFila, $registro, $evaluacionesTocadas, $colaboradoresPorQr);
+                $this->procesarFila($fila, $mapaColumnas, $numeroFila, $mes, $anio, $registro, $evaluacionesTocadas, $colaboradoresPorQr);
             }
         });
 
@@ -150,17 +156,18 @@ class EvaluacionOwdImportService
         $resultado['nuevos'] += $registro['nuevos'];
         $resultado['duplicados'] += $registro['duplicados'];
         $resultado['sin_coincidencia_qr'] += $registro['sin_coincidencia_qr'];
+        $resultado['omitidos_fuera_periodo'] += $registro['fuera_periodo'];
         $resultado['errores'] += $registro['errores'];
     }
 
     /**
      * @param  array<string, mixed>  $fila
      * @param  array<string, array{campo: ?string, encabezado: string}>  $mapaColumnas
-     * @param  array{leidos: int, evaluaciones: array<string, true>, nuevos: int, duplicados: int, sin_coincidencia_qr: int, errores: int}  $registro
+     * @param  array{leidos: int, evaluaciones: array<string, true>, nuevos: int, duplicados: int, sin_coincidencia_qr: int, fuera_periodo: int, errores: int}  $registro
      * @param  array<int, EvaluacionOwd>  $evaluacionesTocadas
      * @param  \Illuminate\Support\Collection<string, Colaborador>  $colaboradoresPorQr
      */
-    private function procesarFila(array $fila, array $mapaColumnas, int|string $numeroFila, array &$registro, array &$evaluacionesTocadas, $colaboradoresPorQr): void
+    private function procesarFila(array $fila, array $mapaColumnas, int|string $numeroFila, int $mes, int $anio, array &$registro, array &$evaluacionesTocadas, $colaboradoresPorQr): void
     {
         $valores = $this->extraerValoresPorCampo($fila, $mapaColumnas);
 
@@ -177,6 +184,14 @@ class EvaluacionOwdImportService
         if ($qrSafety === '' || $fechaEvaluacion === null) {
             Log::warning("Importación de Evaluaciones OWD: fila {$numeroFila} sin QR Safety o fecha de evaluación válida, se omite.");
             $registro['errores']++;
+
+            return;
+        }
+
+        $fechaEvaluacionCarbon = Carbon::parse($fechaEvaluacion);
+
+        if ($fechaEvaluacionCarbon->month !== $mes || $fechaEvaluacionCarbon->year !== $anio) {
+            $registro['fuera_periodo']++;
 
             return;
         }

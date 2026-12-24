@@ -27,8 +27,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
     { title: 'Seguridad', href: '/modules/seguridad' },
-    { title: 'ACIS', href: '/modules/seguridad/acis' },
-    { title: 'Reportes ACI', href: '/modules/seguridad/acis' },
+    { title: 'Reporte de ACIS', href: '/modules/seguridad/acis' },
 ];
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -231,7 +230,7 @@ export default function AcisIndex({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Reportes ACI" />
+            <Head title="Reporte de ACIS" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-4">
                 <div className="border-border/70 bg-card rounded-2xl border px-8 pt-6 pb-4 shadow-sm shared-card page-title-card py-6">
                     <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -243,7 +242,7 @@ export default function AcisIndex({
                                 <CircleAlert className="h-7 w-7 text-white" />
                             </div>
                             <div>
-                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Reportes ACI</h1>
+                                <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">Reporte de ACIS</h1>
                                 <p className="text-muted-foreground mt-0.5 text-sm">
                                     Actos y condiciones inseguras importados desde el programa SKAP.
                                 </p>

@@ -2,16 +2,18 @@ import HeadingSmall from '@/components/heading-small';
 import { IconActionButton } from '@/components/icon-action-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import AppLayout from '@/layouts/app-layout';
 import { ImportarEvaluacionesOwdDialog } from '@/pages/seguridad/evaluaciones-owd/importar-dialog';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Eye, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -95,6 +97,17 @@ interface Catalogos {
     pillar: string[];
 }
 
+interface GrupoCumplimiento {
+    grupo: string;
+    total: number;
+    porcentaje: number;
+}
+
+interface TareaIncumplimiento {
+    grupo: string;
+    total: number;
+}
+
 function badgePuntuacion(puntuacion: string | null) {
     if (puntuacion === 'OK') return <Badge>OK</Badge>;
     if (puntuacion === 'Not Applicable') return <Badge variant="secondary">N/A</Badge>;
@@ -106,27 +119,58 @@ export default function EvaluacionesOwdIndex({
     preguntas,
     filters,
     catalogos,
+    cumplimientoPorPillar,
+    cumplimientoPorProceso,
+    tareasMasIncumplidas,
 }: {
     preguntas: PreguntasPaginator;
     filters: Filtros;
     catalogos: Catalogos;
+    cumplimientoPorPillar: GrupoCumplimiento[];
+    cumplimientoPorProceso: GrupoCumplimiento[];
+    tareasMasIncumplidas: TareaIncumplimiento[];
 }) {
+    const mesActual = String(new Date().getMonth() + 1);
+    const anioActual = String(new Date().getFullYear());
     const vacio: Filtros = {
-        colaborador: '', evaluador: '', mes: '', anio: '', bu: '', pais: '', region: '', uen: '',
-        agencia: '', type: '', pillar: '', proceso: '', actividad: '', puntuacion: '', plan_accion: '',
+        colaborador: '',
+        evaluador: '',
+        mes: mesActual,
+        anio: anioActual,
+        bu: '',
+        pais: '',
+        region: '',
+        uen: '',
+        agencia: '',
+        type: '',
+        pillar: '',
+        proceso: '',
+        actividad: '',
+        puntuacion: '',
+        plan_accion: '',
     };
     const [form, setForm] = useState<Filtros>({ ...vacio, ...filters });
     const isFirst = useRef(true);
     const debouncedForm = useDebouncedValue(form, 400);
 
     useEffect(() => {
-        if (isFirst.current) { isFirst.current = false; return; }
+        setForm((current) => {
+            if (current.mes === filters.mes && current.anio === filters.anio) return current;
+
+            return { ...current, mes: filters.mes, anio: filters.anio };
+        });
+    }, [filters.mes, filters.anio]);
+
+    useEffect(() => {
+        if (isFirst.current) {
+            isFirst.current = false;
+            return;
+        }
         router.get(route('seguridad.evaluaciones-owd.index'), debouncedForm, { preserveState: true, replace: true });
     }, [debouncedForm]);
 
     const limpiarFiltros = () => {
         setForm(vacio);
-        router.get(route('seguridad.evaluaciones-owd.index'), {}, { preserveState: true, replace: true });
     };
 
     const set = (campo: keyof Filtros) => (v: string) => setForm((f) => ({ ...f, [campo]: v === 'todos' ? '' : v }));
@@ -141,7 +185,8 @@ export default function EvaluacionesOwdIndex({
                     <HeadingSmall
                         title="Evaluaciones OWD"
                         description="Observaciones de trabajo seguro importadas desde Excel, una fila por pregunta evaluada."
-                     pageTitle />
+                        pageTitle
+                    />
                     <div className="flex gap-2">
                         <Button variant="outline" asChild>
                             <a href={exportUrl('seguridad.evaluaciones-owd.exportar')}>
@@ -173,12 +218,11 @@ export default function EvaluacionesOwdIndex({
                         value={form.evaluador}
                         onChange={(e) => setForm({ ...form, evaluador: e.target.value })}
                     />
-                    <Select value={form.mes || 'todos'} onValueChange={set('mes')}>
+                    <Select value={form.mes || mesActual} onValueChange={set('mes')}>
                         <SelectTrigger>
                             <SelectValue placeholder="Mes" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="todos">Todos los meses</SelectItem>
                             {MESES.map((mes, index) => (
                                 <SelectItem key={mes} value={String(index + 1)}>
                                     {mes}
@@ -186,7 +230,14 @@ export default function EvaluacionesOwdIndex({
                             ))}
                         </SelectContent>
                     </Select>
-                    <Input placeholder="Año" value={form.anio} onChange={(e) => setForm({ ...form, anio: e.target.value })} />
+                    <Input
+                        type="number"
+                        min={2000}
+                        max={2100}
+                        placeholder="Año"
+                        value={form.anio}
+                        onChange={(e) => setForm({ ...form, anio: e.target.value })}
+                    />
 
                     <Select value={form.type || 'todos'} onValueChange={set('type')}>
                         <SelectTrigger>
@@ -235,7 +286,72 @@ export default function EvaluacionesOwdIndex({
                     </div>
                 </form>
 
-                <div className="overflow-x-auto rounded-lg border border-sidebar-border/70 dark:border-sidebar-border">
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Card className="border-sidebar-border/70 dark:border-sidebar-border">
+                        <CardHeader>
+                            <CardTitle className="text-muted-foreground text-sm font-medium">Cumplimiento por pilar</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {cumplimientoPorPillar.length === 0 ? (
+                                <p className="text-muted-foreground py-8 text-center text-sm">Sin datos para este período.</p>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={260}>
+                                    <BarChart data={cumplimientoPorPillar}>
+                                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                        <XAxis dataKey="grupo" tick={{ fontSize: 12 }} interval={0} angle={-20} textAnchor="end" height={60} />
+                                        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} unit="%" />
+                                        <Tooltip formatter={(value) => [`${Number(value).toFixed(1)}%`, 'Cumplimiento']} />
+                                        <Bar dataKey="porcentaje" fill="#3F7A22" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="border-sidebar-border/70 dark:border-sidebar-border">
+                        <CardHeader>
+                            <CardTitle className="text-muted-foreground text-sm font-medium">Cumplimiento por proceso</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {cumplimientoPorProceso.length === 0 ? (
+                                <p className="text-muted-foreground py-8 text-center text-sm">Sin datos para este período.</p>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={260}>
+                                    <BarChart data={cumplimientoPorProceso}>
+                                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                        <XAxis dataKey="grupo" tick={{ fontSize: 12 }} interval={0} angle={-20} textAnchor="end" height={60} />
+                                        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} unit="%" />
+                                        <Tooltip formatter={(value) => [`${Number(value).toFixed(1)}%`, 'Cumplimiento']} />
+                                        <Bar dataKey="porcentaje" fill="#B45309" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="border-sidebar-border/70 dark:border-sidebar-border">
+                        <CardHeader>
+                            <CardTitle className="text-muted-foreground text-sm font-medium">Tareas con más incumplimientos</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {tareasMasIncumplidas.length === 0 ? (
+                                <p className="text-muted-foreground py-8 text-center text-sm">Sin incumplimientos para este período.</p>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={280}>
+                                    <BarChart data={tareasMasIncumplidas}>
+                                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                        <XAxis dataKey="grupo" tick={{ fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={80} />
+                                        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                                        <Tooltip />
+                                        <Bar dataKey="total" name="Incumplimientos" fill="#B91C1C" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div className="border-sidebar-border/70 dark:border-sidebar-border overflow-x-auto rounded-lg border">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -252,7 +368,7 @@ export default function EvaluacionesOwdIndex({
                         <TableBody>
                             {preguntas.data.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={8} className="py-6 text-center text-muted-foreground">
+                                    <TableCell colSpan={8} className="text-muted-foreground py-6 text-center">
                                         No hay evaluaciones que coincidan con los filtros.
                                     </TableCell>
                                 </TableRow>
@@ -277,11 +393,15 @@ export default function EvaluacionesOwdIndex({
                                     <TableCell>{pregunta.evaluacion_owd.pillar ?? '—'}</TableCell>
                                     <TableCell className="max-w-xs">
                                         <p className="truncate text-sm">{pregunta.proceso ?? '—'}</p>
-                                        <p className="truncate text-xs text-muted-foreground">{pregunta.tarea ?? '—'}</p>
+                                        <p className="text-muted-foreground truncate text-xs">{pregunta.tarea ?? '—'}</p>
                                     </TableCell>
                                     <TableCell>{badgePuntuacion(pregunta.puntuacion)}</TableCell>
                                     <TableCell>
-                                        {pregunta.requiere_plan_accion ? <Badge variant="destructive">SI</Badge> : <span className="text-muted-foreground">—</span>}
+                                        {pregunta.requiere_plan_accion ? (
+                                            <Badge variant="destructive">SI</Badge>
+                                        ) : (
+                                            <span className="text-muted-foreground">—</span>
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end">

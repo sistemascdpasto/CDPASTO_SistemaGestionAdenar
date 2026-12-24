@@ -62,4 +62,97 @@ class EvaluacionOwdIndicadorTest extends TestCase
                 ->has('colaboradoresCumplimiento.data', 1)
             );
     }
+
+    public function test_vista_principal_muestra_cumplimiento_por_pilar_y_proceso(): void
+    {
+        $user = $this->seguridadUser();
+
+        $evaluacion = EvaluacionOwd::create([
+            'qr_safety' => 'EVALUADO10',
+            'fecha_evaluacion' => now(),
+            'pillar' => 'WAREHOUSE',
+            'agencia' => 'PASTO',
+        ]);
+
+        EvaluacionOwdPregunta::create([
+            'evaluacion_owd_id' => $evaluacion->id,
+            'proceso' => 'Abastecimiento',
+            'tarea' => 'Uso de EPP',
+            'puntuacion' => 'OK',
+        ]);
+
+        $this->actingAs($user)->get(route('seguridad.evaluaciones-owd.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('seguridad/evaluaciones-owd/index')
+                ->where('cumplimientoPorPillar.0.grupo', 'WAREHOUSE')
+                ->where('cumplimientoPorPillar.0.total', 1)
+                ->where('cumplimientoPorPillar.0.porcentaje', 100)
+                ->where('cumplimientoPorProceso.0.grupo', 'Abastecimiento')
+                ->where('cumplimientoPorProceso.0.porcentaje', 100)
+            );
+    }
+
+    public function test_indicador_tareas_muestra_las_tareas_con_mas_incumplimientos(): void
+    {
+        $user = $this->seguridadUser();
+        $evaluacion = EvaluacionOwd::create([
+            'qr_safety' => 'EVALUADO11',
+            'fecha_evaluacion' => now(),
+            'pillar' => 'WAREHOUSE',
+        ]);
+
+        foreach (['No OK', 'No OK', 'OK', 'Not Applicable'] as $puntuacion) {
+            EvaluacionOwdPregunta::create([
+                'evaluacion_owd_id' => $evaluacion->id,
+                'proceso' => 'Abastecimiento',
+                'tarea' => 'Uso de EPP',
+                'puntuacion' => $puntuacion,
+            ]);
+        }
+
+        $this->actingAs($user)->get(route('seguridad.evaluaciones-owd.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('seguridad/evaluaciones-owd/index')
+                ->where('tareasMasIncumplidas.0.grupo', 'Uso de EPP')
+                ->where('tareasMasIncumplidas.0.total', 2)
+            );
+    }
+
+    public function test_historial_json_por_colaborador_devuelve_sus_preguntas_del_periodo(): void
+    {
+        $user = $this->seguridadUser();
+        $colaborador = Colaborador::create([
+            'cedula' => '900999887',
+            'nombres' => 'Ana',
+            'apellidos' => 'Perez',
+            'estado_registro' => 'completo',
+            'codigo_qr_skap' => 'EVALUADO11',
+        ]);
+        $evaluacion = EvaluacionOwd::create([
+            'qr_safety' => 'EVALUADO11',
+            'colaborador_id' => $colaborador->id,
+            'fecha_evaluacion' => now(),
+            'pillar' => 'WAREHOUSE',
+            'agencia' => 'PASTO',
+        ]);
+        EvaluacionOwdPregunta::create([
+            'evaluacion_owd_id' => $evaluacion->id,
+            'proceso' => 'Abastecimiento',
+            'tarea' => 'Uso de EPP',
+            'puntuacion' => 'No OK',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('seguridad.evaluaciones-owd.cumplimiento.historial', [
+                'colaborador' => $colaborador->id,
+                'mes' => now()->month,
+                'anio' => now()->year,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('historial.data.0.tarea', 'Uso de EPP')
+            ->assertJsonPath('historial.data.0.proceso', 'Abastecimiento')
+            ->assertJsonPath('historial.data.0.evaluacion_owd.pillar', 'WAREHOUSE');
+    }
 }

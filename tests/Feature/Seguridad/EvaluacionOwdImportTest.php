@@ -120,9 +120,13 @@ class EvaluacionOwdImportTest extends TestCase
 
         $archivo = $this->construirExcel([$filaBase('Uso de EPP'), $filaBase('Orden y aseo'), $filaSinQr]);
 
-        $response = $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), ['archivos' => [$archivo]]);
+        $response = $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), [
+            'archivos' => [$archivo],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
-        $response->assertRedirect(route('seguridad.evaluaciones-owd.index'));
+        $response->assertRedirect(route('seguridad.evaluaciones-owd.index', ['mes' => 8, 'anio' => 2026]));
         $response->assertSessionHas('status', function ($status) {
             return $status['type'] === 'warning'
                 && str_contains($status['message'], '2 evaluaciones')
@@ -171,13 +175,21 @@ class EvaluacionOwdImportTest extends TestCase
         // quedar una pregunta nueva, la otra se cuenta como duplicada.
         $archivo = $this->construirExcel([$fila, $fila]);
 
-        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), ['archivos' => [$archivo]]);
+        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), [
+            'archivos' => [$archivo],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
         $this->assertSame(1, EvaluacionOwdPregunta::count());
 
         // Reimportar el mismo archivo no debe duplicar tampoco.
         $response = $this->actingAs($user)
-            ->post(route('seguridad.evaluaciones-owd.importar'), ['archivos' => [$this->construirExcel([$fila, $fila])]]);
+            ->post(route('seguridad.evaluaciones-owd.importar'), [
+                'archivos' => [$this->construirExcel([$fila, $fila])],
+                'mes' => 8,
+                'anio' => 2026,
+            ]);
 
         $response->assertSessionHas('status', function ($status) {
             return str_contains($status['message'], '0 preguntas nuevas') && str_contains($status['message'], '2 duplicadas');
@@ -206,7 +218,11 @@ class EvaluacionOwdImportTest extends TestCase
 
         $archivo = $this->construirExcel([$fila], nombreHoja: '  data owd  ', encabezadosExtra: ['Columna Futura']);
 
-        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), ['archivos' => [$archivo]]);
+        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), [
+            'archivos' => [$archivo],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
         $pregunta = EvaluacionOwdPregunta::firstOrFail();
         $this->assertSame(['Columna Futura' => 'Valor de columna nueva'], $pregunta->datos_adicionales);
@@ -231,12 +247,75 @@ class EvaluacionOwdImportTest extends TestCase
             'Versión' => '4',
         ]);
 
-        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), ['archivos' => [$this->construirExcel([$fila])]]);
+        $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), [
+            'archivos' => [$this->construirExcel([$fila])],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
 
         $pregunta = EvaluacionOwdPregunta::firstOrFail();
         $this->assertTrue($pregunta->requiere_plan_accion);
 
         $plan = PlanAccionOwd::where('evaluacion_owd_pregunta_id', $pregunta->id)->firstOrFail();
         $this->assertSame(PlanAccionOwd::ESTADO_PENDIENTE, $plan->estado);
+    }
+
+    public function test_solo_importa_filas_del_mes_y_anio_seleccionados(): void
+    {
+        $user = $this->seguridadUser();
+        $filaDelPeriodo = $this->fila([
+            'QR Safety' => 'EVALUADO1',
+            'Fecha evaluación' => '2026-08-03 14:22:40',
+            'Pillar' => 'WAREHOUSE',
+            'Proceso' => 'Abastecimiento',
+            'Tarea' => 'Uso de EPP',
+            'Puntuación' => 'OK',
+            'Versión' => '4',
+        ]);
+        $filaFueraDelPeriodo = $this->fila([
+            'QR Safety' => 'EVALUADO2',
+            'Fecha evaluación' => '2026-09-03 14:22:40',
+            'Pillar' => 'WAREHOUSE',
+            'Proceso' => 'Abastecimiento',
+            'Tarea' => 'Trabajo en altura',
+            'Puntuación' => 'No OK',
+            'Versión' => '4',
+        ]);
+
+        $response = $this->actingAs($user)->post(route('seguridad.evaluaciones-owd.importar'), [
+            'archivos' => [$this->construirExcel([$filaDelPeriodo, $filaFueraDelPeriodo])],
+            'mes' => 8,
+            'anio' => 2026,
+        ]);
+
+        $response->assertSessionHas('status', function ($status) {
+            return $status['type'] === 'warning'
+                && str_contains($status['message'], '1 fuera del período (no importadas)');
+        });
+
+        $this->assertSame(1, EvaluacionOwd::count());
+        $this->assertSame(1, EvaluacionOwdPregunta::count());
+        $this->assertDatabaseHas('evaluaciones_owd', ['qr_safety' => 'EVALUADO1']);
+        $this->assertDatabaseMissing('evaluaciones_owd', ['qr_safety' => 'EVALUADO2']);
+    }
+
+    public function test_el_periodo_es_obligatorio_para_importar(): void
+    {
+        $user = $this->seguridadUser();
+        $fila = $this->fila([
+            'QR Safety' => 'EVALUADO1',
+            'Fecha evaluación' => '2026-08-03 14:22:40',
+            'Tarea' => 'Uso de EPP',
+            'Puntuación' => 'OK',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('seguridad.evaluaciones-owd.importar'), [
+                'archivos' => [$this->construirExcel([$fila])],
+            ])
+            ->assertSessionHasErrors(['mes', 'anio']);
+
+        $this->assertSame(0, EvaluacionOwd::count());
+        $this->assertSame(0, EvaluacionOwdImportacion::count());
     }
 }

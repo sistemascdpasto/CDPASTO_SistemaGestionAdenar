@@ -97,8 +97,7 @@ export default function AciShow({ aci }: { aci: AciDetalle }) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Dashboard', href: '/dashboard' },
         { title: 'Seguridad', href: '/modules/seguridad' },
-        { title: 'ACIS', href: '/modules/seguridad/acis' },
-        { title: 'Reportes ACI', href: '/modules/seguridad/acis' },
+        { title: 'Reporte de ACIS', href: '/modules/seguridad/acis' },
         { title: aci.folio, href: `/modules/seguridad/acis/${aci.id}` },
     ];
 
