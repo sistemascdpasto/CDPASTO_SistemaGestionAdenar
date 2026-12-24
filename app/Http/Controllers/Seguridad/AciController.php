@@ -19,6 +19,16 @@ class AciController extends Controller
     public function index(Request $request): Response
     {
         $filtros = $request->only(['folio', 'fecha_desde', 'fecha_hasta', 'colaborador', 'tipo_riesgo', 'mes', 'anio', 'area', 'centro']);
+        if (
+            blank($filtros['fecha_desde'] ?? null)
+            && blank($filtros['fecha_hasta'] ?? null)
+            && blank($filtros['mes'] ?? null)
+            && blank($filtros['anio'] ?? null)
+        ) {
+            $mesActual = now();
+            $filtros['fecha_desde'] = $mesActual->copy()->startOfMonth()->toDateString();
+            $filtros['fecha_hasta'] = $mesActual->copy()->endOfMonth()->toDateString();
+        }
 
         $acisQuery = Aci::query()
             ->when($filtros['folio'] ?? null, fn ($query, $folio) => $query->where('folio', 'like', "%{$folio}%"))

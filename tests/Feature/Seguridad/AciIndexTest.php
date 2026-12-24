@@ -42,7 +42,11 @@ class AciIndexTest extends TestCase
         Aci::create(['folio' => 'A2', 'fecha_incidente' => '2026-08-10', 'colaborador_id' => $beto->id, 'area' => 'Patios']);
         Aci::create(['folio' => 'A3', 'fecha_incidente' => '2026-05-10', 'colaborador_id' => $ana->id, 'area' => 'Ruta']);
 
-        $porFolio = $this->actingAs($user)->get(route('seguridad.acis.index', ['folio' => 'A1']));
+        $porFolio = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'folio' => 'A1',
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-08-31',
+        ]));
         $porFolio->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A1')->where('acis.data', fn ($data) => count($data) === 1));
 
         $porMes = $this->actingAs($user)->get(route('seguridad.acis.index', ['mes' => '8', 'anio' => '2026']));
@@ -57,13 +61,25 @@ class AciIndexTest extends TestCase
             ->where('acis.data.0.folio', 'A2')
         );
 
-        $porColaborador = $this->actingAs($user)->get(route('seguridad.acis.index', ['colaborador' => 'Beto']));
+        $porColaborador = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'colaborador' => 'Beto',
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-08-31',
+        ]));
         $porColaborador->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
 
-        $porArea = $this->actingAs($user)->get(route('seguridad.acis.index', ['area' => 'Patios']));
+        $porArea = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'area' => 'Patios',
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-08-31',
+        ]));
         $porArea->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
 
-        $porCentro = $this->actingAs($user)->get(route('seguridad.acis.index', ['centro' => 'UD']));
+        $porCentro = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'centro' => 'UD',
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-08-31',
+        ]));
         $porCentro->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
     }
 
@@ -77,7 +93,10 @@ class AciIndexTest extends TestCase
         Aci::create(['folio' => 'AUG-2', 'fecha_incidente' => '2026-08-22', 'colaborador_id' => $ana->id]);
         Aci::create(['folio' => 'SEP-1', 'fecha_incidente' => '2026-09-02', 'colaborador_id' => $beto->id]);
 
-        $response = $this->actingAs($user)->get(route('seguridad.acis.index'));
+        $response = $this->actingAs($user)->get(route('seguridad.acis.index', [
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-09-30',
+        ]));
 
         $response->assertInertia(fn ($page) => $page
             ->where('colaboradores.total', 2)
@@ -88,6 +107,36 @@ class AciIndexTest extends TestCase
                     && $porColaborador[$ana->id]['cantidad'] === 2
                     && $porColaborador[$beto->id]['cantidad'] === 1;
             })
+        );
+    }
+
+    public function test_vista_precarga_mes_actual_y_aplica_su_rango_a_los_reportes(): void
+    {
+        $user = $this->seguridadUser();
+        $colaborador = $this->crearColaborador('900141414', 'Actual', 'UC');
+        $inicioMes = now()->startOfMonth();
+        $finMes = now()->endOfMonth();
+
+        Aci::create([
+            'folio' => 'MES-ACTUAL',
+            'fecha_incidente' => $inicioMes->copy()->addDay()->toDateString(),
+            'colaborador_id' => $colaborador->id,
+            'area' => 'Ruta',
+        ]);
+        Aci::create([
+            'folio' => 'MES-ANTERIOR',
+            'fecha_incidente' => $inicioMes->copy()->subDay()->toDateString(),
+            'colaborador_id' => $colaborador->id,
+            'area' => 'Patios',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('seguridad.acis.index'));
+
+        $response->assertInertia(fn ($page) => $page
+            ->where('filters.fecha_desde', $inicioMes->toDateString())
+            ->where('filters.fecha_hasta', $finMes->toDateString())
+            ->where('acis.total', 1)
+            ->where('aciPorArea', fn ($areas) => count($areas) === 1 && $areas[0]['area'] === 'Ruta')
         );
     }
 

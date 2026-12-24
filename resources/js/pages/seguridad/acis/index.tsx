@@ -333,8 +333,8 @@ export default function AcisIndex({
                     </div>
                 </div>
 
-                <div className="grid gap-6 xl:grid-cols-3">
-                    <Card className="shared-card border-border/70">
+                <div className="grid gap-6">
+                    <Card className="shared-card border-border/70 order-2">
                         <CardHeader>
                             <CardTitle className="text-sm font-semibold">
                                 ACI por área
@@ -360,7 +360,7 @@ export default function AcisIndex({
                         </CardContent>
                     </Card>
 
-                    <Card className="shared-card border-border/70 xl:col-span-2">
+                    <Card className="shared-card border-border/70 order-1">
                         <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                             <div className="flex items-center gap-2">
                                 <CardTitle className="text-sm font-semibold">
