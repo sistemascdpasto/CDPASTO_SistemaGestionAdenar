@@ -151,9 +151,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::post('plan-premiacion/toggle-novedades', [PlanPremiacionController::class, 'toggleNovedades'])
             ->name('plan-premiacion.toggle-novedades');
 
-        // Plan Premiación — toggle manual de ausentismo
-        Route::post('plan-premiacion/toggle-ausentismo', [PlanPremiacionController::class, 'toggleAusentismo'])
-            ->name('plan-premiacion.toggle-ausentismo');
         Route::post('plan-premiacion/actualizar-dpo', [PlanPremiacionController::class, 'actualizarDpo'])
             ->name('plan-premiacion.actualizar-dpo');
         Route::post('plan-premiacion/actualizar-marcaciones', [PlanPremiacionController::class, 'actualizarMalasMarcaciones'])
@@ -199,11 +196,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
         Route::post('calificaciones/limpiar', [ColaboradorCalificacionController::class, 'limpiar'])
             ->name('calificaciones.limpiar');
 
-        // Ausentismo (Escritura: Importar / Limpiar)
-        Route::post('ausentismo/importar', [AusentismoController::class, 'importar'])
-            ->name('ausentismo.importar');
-        Route::post('ausentismo/limpiar', [AusentismoController::class, 'limpiar'])
-            ->name('ausentismo.limpiar');
+        Route::post('ausentismo/actualizar', [AusentismoController::class, 'actualizar'])
+            ->name('ausentismo.actualizar');
 
         // Contratos - Subir y eliminar documentación de contrato
         Route::get('contratos/{colaborador}/archivos/{tipo}/{registro}', [ContratosController::class, 'descargarArchivo'])
@@ -307,11 +301,9 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
         Route::get('calificaciones/exportar', [ColaboradorCalificacionController::class, 'exportar'])
             ->name('calificaciones.exportar');
 
-        // Ausentismo (Lectura & Exportar)
+        // Ausentismo UC (Planeación + GeoVictoria y captura manual)
         Route::get('ausentismo', [AusentismoController::class, 'index'])
             ->name('ausentismo.index');
-        Route::get('ausentismo/exportar', [AusentismoController::class, 'exportar'])
-            ->name('ausentismo.exportar');
 
         // Contratos (Lectura)
         Route::get('contratos', [ContratosController::class, 'index'])

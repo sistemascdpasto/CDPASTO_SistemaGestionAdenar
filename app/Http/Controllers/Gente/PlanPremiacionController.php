@@ -11,6 +11,7 @@ use App\Models\Reparto\Sac;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
 use App\Services\Gente\ChecklistPremiacionService;
+use App\Services\Gente\AusentismoPlaneacionService;
 use App\Services\Flota\Inspeccion5sCumplimientoService;
 use App\Support\PlanPremiacionSupport;
 use Carbon\Carbon;
@@ -624,6 +625,9 @@ class PlanPremiacionController extends Controller
             ->where('anio', $anio)
             ->get()
             ->keyBy('colaborador_id');
+        $ausentismoPlaneacion = $centro === 'UC'
+            ? (new AusentismoPlaneacionService())->calcularPorPeriodo($colaboradores, $mes, $anio)
+            : [];
 
         $listadoChecklists = $colaboradores->map(fn ($colaborador) => [
             'id' => $colaborador->id,
@@ -655,6 +659,7 @@ class PlanPremiacionController extends Controller
         $todosCalculados = $colaboradores->map(function ($colaborador) use (
             $conteosPorColaborador, $preguntasRutaPorColaborador, $promediosCalificaciones,
             $malasMarcacionesIdentificacionesSet,
+            $ausentismoPlaneacion,
             $rechazosPorDocumento, $rechazosPorNombre,
             $adherenciaTiempoPorDocumento, $adherenciaTiempoPorNombre,
             $rmdPorDocumento, $rmdPorNombre,
@@ -698,7 +703,10 @@ class PlanPremiacionController extends Controller
             $porcentajeDpo          = $dpoOk ? 100.0 : 0.0;
             $porcentajeDpoLabel     = $dpoOk ? '100%' : '0%';
             $manualAusentismo       = $manualCheck;
-            $ausentismoAprobadoUc   = $manualAusentismo ? (bool) $manualAusentismo->ausentismo_ok : true;
+            $ausentismoUcManual     = (bool) ($manualAusentismo?->ausentismo_manualizado ?? false);
+            $ausentismoAprobadoUc   = $ausentismoUcManual
+                ? (bool) $manualAusentismo->ausentismo_ok
+                : (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true);
             $ausentismoAprobadoUd   = (bool) ($manualAusentismo?->ausentismo_ud_ok ?? true);
             $llegadasTardeAprobado  = (bool) ($manualAusentismo?->llegadas_tarde_ok ?? true);
             $ausentismoAprobado     = $centro === 'UD' ? $ausentismoAprobadoUd : $ausentismoAprobadoUc;
@@ -970,6 +978,10 @@ class PlanPremiacionController extends Controller
                 'dpo_observacion'               => $manualCheck?->dpo_observacion,
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
                 'porcentaje_ausentismo_label'  => $porcentajeAusentismoLabel,
+                'ausentismo_es_manual' => $centro === 'UC' && $ausentismoUcManual,
+                'ausentismo_observacion' => $centro === 'UC' && $ausentismoUcManual
+                    ? $manualAusentismo?->ausentismo_observacion
+                    : null,
                 'porcentaje_llegadas_tarde'    => $porcentajeLlegadasTarde,
                 'porcentaje_llegadas_tarde_label' => $porcentajeLlegadasTardeLabel,
                 'porcentaje_malas_marcaciones' => $porcentajeMalasMarcaciones,
@@ -1572,10 +1584,17 @@ class PlanPremiacionController extends Controller
         $porcentajeDpo = $dpoOk ? 100.0 : 0.0;
         $porcentajeDpoLabel = $dpoOk ? '100%' : '0%';
 
-        // ── Ausentismo manual, con estado independiente por centro ────────
+        // ── Ausentismo UC usa Planeación + GeoVictoria si no hay captura manual;
+        // UD conserva el estado que ya se gestiona desde Planeación.
+        $ausentismoUcManual = (bool) ($manualCheck?->ausentismo_manualizado ?? false);
+        $ausentismoPlaneacion = $centro === 'UC'
+            ? (new AusentismoPlaneacionService())->calcularPorPeriodo(collect([$colaborador]), $mes, $anio)
+            : [];
         $ausentismoAprobado = $centro === 'UD'
             ? (bool) ($manualCheck?->ausentismo_ud_ok ?? true)
-            : ($manualCheck ? (bool) $manualCheck->ausentismo_ok : true);
+            : ($ausentismoUcManual
+                ? (bool) $manualCheck->ausentismo_ok
+                : (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true));
         $porcentajeAusentismo = $ausentismoAprobado ? 100.0 : 0.0;
         $llegadasTardeAprobado = (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
         $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
@@ -1639,7 +1658,18 @@ class PlanPremiacionController extends Controller
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO',
                     'meta_desc' => 'Manual · Default 100%',
                 ],
-                'ausentismo'     => ['valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%', 'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo', 'meta_desc' => 'Default 100% · Manual'],
+                'ausentismo'     => [
+                    'valor' => $porcentajeAusentismo,
+                    'label' => $ausentismoAprobado ? '100%' : '0%',
+                    'observacion' => $centro === 'UC' && $ausentismoUcManual
+                        ? $manualCheck?->ausentismo_observacion
+                        : null,
+                    'es_manual' => $centro === 'UC' && $ausentismoUcManual,
+                    'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo',
+                    'meta_desc' => $centro === 'UC'
+                        ? 'Planeación + Entrada GeoVictoria; captura manual prioritaria'
+                        : 'Manual · Default 100%',
+                ],
                 'marcaciones'    => [
                     'valor' => $porcentajeMalasMarcaciones,
                     'label' => $porcentajeMalasMarcacionesLabel,
@@ -1780,50 +1810,6 @@ class PlanPremiacionController extends Controller
         return back();
     }
 
-    /**
-     * Alterna manualmente el estado del ausentismo para un colaborador en un mes/año.
-     * POST /modules/gente/plan-premiacion/toggle-ausentismo
-     */
-    public function toggleAusentismo(Request $request): \Illuminate\Http\RedirectResponse
-    {
-        $validated = $request->validate([
-            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
-            'mes'            => ['required', 'integer', 'min:1', 'max:12'],
-            'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
-            'centro'         => ['required', 'string', 'in:UC,UD'],
-        ]);
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
-        }
-
-        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
-        $centroSolicitado = $validated['centro'];
-        $this->asegurarColaboradorDelCentro($colaborador, $validated['mes'], $validated['anio'], $centroSolicitado);
-
-        $record = ChecklistPlanPremiacion::firstOrCreate(
-            [
-                'colaborador_id' => $validated['colaborador_id'],
-                'mes'            => $validated['mes'],
-                'anio'           => $validated['anio'],
-            ],
-            [
-                'cl_pre'         => true,
-                'cl_post'        => true,
-                'ausentismo_ok'  => true,
-                'ausentismo_ud_ok' => true,
-                'llegadas_tarde_ok' => true,
-                'updated_by'     => $request->user()?->id,
-            ]
-        );
-
-        $field = $centroSolicitado === 'UC' ? 'ausentismo_ok' : 'ausentismo_ud_ok';
-        $record->{$field} = ! $record->{$field};
-        $record->updated_by    = $request->user()?->id;
-        $record->save();
-
-        return back();
-    }
-
     public function actualizarDpo(Request $request): \Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
@@ -1948,7 +1934,7 @@ class PlanPremiacionController extends Controller
     }
 
     /**
-     * Alterna Llegadas Tarde de UD, iniciando en 100%.
+     * Alterna Ausentismo o Llegadas Tarde de UD, iniciando en 100%.
      * POST /modules/gente/plan-premiacion/toggle-gente
      */
     public function toggleGente(Request $request): \Illuminate\Http\RedirectResponse
@@ -1959,7 +1945,7 @@ class PlanPremiacionController extends Controller
             'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
             'mes'            => ['required', 'integer', 'min:1', 'max:12'],
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
-            'tipo'           => ['required', 'string', 'in:llegadas_tarde'],
+            'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
             'centro'         => ['required', 'string', 'in:UD'],
         ]);
         if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
@@ -1983,7 +1969,9 @@ class PlanPremiacionController extends Controller
             ]
         );
 
-        $field = 'llegadas_tarde_ok';
+        $field = $validated['tipo'] === 'ausentismo'
+            ? 'ausentismo_ud_ok'
+            : 'llegadas_tarde_ok';
         $record->{$field} = ! $record->{$field};
         $record->updated_by = $request->user()?->id;
         $record->save();

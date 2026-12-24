@@ -326,11 +326,12 @@ class PlanPremiacionTest extends TestCase
             }));
 
         // Hacer toggle → ausentismo UD = false → 0%
-        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-gente'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
             'anio' => 2026,
             'centro' => 'UD',
+            'tipo' => 'ausentismo',
         ]);
 
         $response2 = $this->actingAs($user)->get(route('gente.plan-premiacion.index', [
@@ -1341,6 +1342,7 @@ class PlanPremiacionTest extends TestCase
             'cedula' => '20000009',
             'nombres' => 'Sin',
             'apellidos' => 'Centro',
+            'area' => 'Operativa',
             'is_active' => true,
         ]);
 
@@ -1359,12 +1361,14 @@ class PlanPremiacionTest extends TestCase
             ->assertNotFound();
 
         $this->actingAs($user)
-            ->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+            ->post(route('gente.ausentismo.actualizar'), [
                 'colaborador_id' => $colab->id,
                 'mes' => 9,
                 'anio' => 2026,
+                'manual' => true,
+                'ausentismo_ok' => true,
             ])
-            ->assertSessionHasErrors('centro');
+            ->assertForbidden();
     }
 
     public function test_admin_plan_premiacion_detail_route_is_removed(): void
@@ -1722,10 +1726,11 @@ class PlanPremiacionTest extends TestCase
                 ->where('colaboradores.0.porcentaje_llegadas_tarde_label', '100%')
             );
 
-        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-gente'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
             'anio' => 2026,
+            'tipo' => 'ausentismo',
             'centro' => 'UD',
         ])->assertRedirect();
 
@@ -1778,11 +1783,13 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($user)->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+        $this->actingAs($user)->post(route('gente.ausentismo.actualizar'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
             'anio' => 2026,
-            'centro' => 'UC',
+            'manual' => true,
+            'ausentismo_ok' => false,
+            'ausentismo_observacion' => 'Validado manualmente.',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('checklist_plan_premiacion', [
@@ -1790,6 +1797,8 @@ class PlanPremiacionTest extends TestCase
             'mes' => 9,
             'anio' => 2026,
             'ausentismo_ok' => false,
+            'ausentismo_manualizado' => true,
+            'ausentismo_observacion' => 'Validado manualmente.',
             'ausentismo_ud_ok' => true,
         ]);
 
@@ -2093,11 +2102,12 @@ class PlanPremiacionTest extends TestCase
             );
 
         $this->actingAs($user)
-            ->post(route('gente.plan-premiacion.toggle-ausentismo'), [
+            ->post(route('gente.ausentismo.actualizar'), [
                 'colaborador_id' => $colab->id,
                 'mes' => 12,
                 'anio' => 2026,
-                'centro' => 'UC',
+                'manual' => true,
+                'ausentismo_ok' => false,
             ])
             ->assertRedirect()
             ->assertSessionHasErrors('mes');

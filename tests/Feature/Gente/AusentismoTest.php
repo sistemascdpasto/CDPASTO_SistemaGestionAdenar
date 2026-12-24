@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Gente;
 
-use App\Models\Gente\Ausentismo;
+use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\GeovictoriaAsistencia;
+use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -23,147 +27,174 @@ class AusentismoTest extends TestCase
         return $user;
     }
 
-    public function test_carga_vista_ausentismo_exitosamente(): void
+    public function test_vista_calcula_ausentismo_uc_con_planeacion_y_campo_entrada(): void
     {
         $user = $this->genteUser();
+        [$mes, $anio, $fecha] = $this->periodoAnterior();
+        $sinEntrada = $this->colaborador('10000001', 'Sin', 'Entrada', 'UC');
+        $conEntrada = $this->colaborador('10000002', 'Con', 'Entrada', 'UC');
+        $sinRegistro = $this->colaborador('10000003', 'Sin', 'Registro', 'UC');
+        $sinProgramacion = $this->colaborador('10000004', 'Sin', 'Programacion', 'UC');
+        $ud = $this->colaborador('10000005', 'No', 'Aplicar', 'UD');
 
-        Ausentismo::create([
-            'apellidos' => 'Perez',
-            'nombres' => 'Juan',
-            'identificador' => '12345678',
-            'grupo' => 'Grupo A',
-            'fecha' => '2026-09-01',
-            'permiso' => 'Ninguno',
-            'turno' => 'Turno Mañana',
-            'entro_1' => '07:00',
-            'atraso_1' => '00:00',
-            'salio_1' => '12:00',
-            'adelanto_1' => '00:00',
-            'entro_2' => '13:00',
-            'atraso_2' => '00:00',
-            'salio_2' => '17:00',
-            'adelanto_2' => '00:00',
+        $this->programar($sinEntrada, 'UC', $fecha);
+        $this->programar($conEntrada, 'UC', $fecha);
+        $this->programar($sinRegistro, 'UC', $fecha);
+        $this->programar($ud, 'UD', $fecha);
+        GeovictoriaAsistencia::create([
+            'identificador' => $conEntrada->cedula,
+            'fecha' => $fecha,
+            'entrada' => '07:00',
+        ]);
+        GeovictoriaAsistencia::create([
+            'identificador' => $sinEntrada->cedula,
+            'fecha' => $fecha,
+            'entrada' => null,
         ]);
 
-        $response = $this->actingAs($user)->get(route('gente.ausentismo.index'));
+        $this->actingAs($user)
+            ->get(route('gente.ausentismo.index', ['mes' => $mes, 'anio' => $anio]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('gente/ausentismo/index')
+                ->where('colaboradores', function ($rows) use ($sinEntrada, $conEntrada, $sinRegistro, $sinProgramacion, $ud, $fecha) {
+                    $porId = collect($rows)->keyBy('id');
 
-        $response->assertOk();
-        $response->assertInertia(fn ($page) => $page
-            ->component('gente/ausentismo/index')
-            ->where('kpis.total', 1)
-            ->where('kpis.total_colaboradores', 1)
-            ->where('registros.data.0.identificador', '12345678')
-            ->where('registros.data.0.apellidos', 'Perez')
-        );
+                    return ! Schema::hasTable('ausentismos')
+                        && isset($porId[$sinEntrada->id], $porId[$conEntrada->id], $porId[$sinRegistro->id], $porId[$sinProgramacion->id])
+                        && ! isset($porId[$ud->id])
+                        && $porId[$sinEntrada->id]['estado_label'] === '0%'
+                        && $porId[$sinEntrada->id]['fechas_sin_entrada'] === [$fecha]
+                        && $porId[$sinRegistro->id]['estado_label'] === '0%'
+                        && $porId[$conEntrada->id]['estado_label'] === '100%'
+                        && $porId[$sinProgramacion->id]['estado_label'] === '100%';
+                }));
     }
 
-    public function test_importar_ausentismo_desde_csv_con_columnas_duplicadas(): void
+    public function test_captura_manual_uc_con_observacion_prevalece_y_puede_restablecerse(): void
     {
         $user = $this->genteUser();
-
-        Colaborador::create([
-            'cedula' => '87654321',
-            'nombres' => 'Maria',
-            'apellidos' => 'Gomez',
-            'codigo_qr_skap' => 'QR-87654',
-            'is_active' => true,
+        [$mes, $anio, $fecha] = $this->periodoAnterior();
+        $colaborador = $this->colaborador('20000001', 'Ana', 'Rojas', 'UC');
+        $this->programar($colaborador, 'UC', $fecha);
+        GeovictoriaAsistencia::create([
+            'identificador' => $colaborador->cedula,
+            'fecha' => $fecha,
+            'entrada' => '',
         ]);
 
-        $csvContent = "Apellidos,Nombres,Identificador,Grupo,Fecha,Permiso,Turno,Entró,Atraso,Salió,Adelanto,Entró,Atraso,Salió,Adelanto\n"
-            ."Gomez,Maria,87654321,Grupo B,2026-09-02,Citas Medicas,Turno 1,07:15,00:15,12:00,00:00,13:00,00:00,17:00,00:00\n";
+        $this->actingAs($user)
+            ->post(route('gente.ausentismo.actualizar'), [
+                'colaborador_id' => $colaborador->id,
+                'mes' => $mes,
+                'anio' => $anio,
+                'manual' => true,
+                'ausentismo_ok' => true,
+                'ausentismo_observacion' => 'Validado manualmente.',
+            ])
+            ->assertRedirect();
 
-        $file = UploadedFile::fake()->createWithContent('ausentismo.csv', $csvContent);
-
-        $response = $this->actingAs($user)->post(route('gente.ausentismo.importar'), [
-            'archivo' => $file,
-        ]);
-
-        $response->assertRedirect();
-
-        $this->assertDatabaseHas('ausentismos', [
-            'identificador' => '87654321',
-            'apellidos' => 'Gomez',
-            'nombres' => 'Maria',
-            'grupo' => 'Grupo B',
-            'fecha' => '2026-09-02',
-            'permiso' => 'Citas Medicas',
-            'entro_1' => '07:15',
-            'atraso_1' => '00:15',
-            'salio_1' => '12:00',
-            'entro_2' => '13:00',
-            'salio_2' => '17:00',
-        ]);
-    }
-
-    public function test_importar_ausentismo_con_encabezados_exactos_del_excel_14_columnas(): void
-    {
-        $user = $this->genteUser();
-
-        $colaborador = Colaborador::create([
-            'cedula' => '10203040',
-            'nombres' => 'Carlos',
-            'apellidos' => 'Santana',
-            'is_active' => true,
-        ]);
-
-        $csvContent = "Apellidos,Nombres,Identificador,Grup,Fecha,Permiso,Turno,Entro,Atraso,Salio,Adelant,Entro,Atraso,Salio\n"
-            ."Santana,Carlos,10203040,Reparto,04/09/2026,Ninguno,Turno 1,07:00,00:00,12:00,00:00,13:00,00:00,17:30\n";
-
-        $file = UploadedFile::fake()->createWithContent('ausentismo_14cols.csv', $csvContent);
-
-        $response = $this->actingAs($user)->post(route('gente.ausentismo.importar'), [
-            'archivo' => $file,
-        ]);
-
-        $response->assertRedirect();
-
-        $this->assertDatabaseHas('ausentismos', [
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
             'colaborador_id' => $colaborador->id,
-            'identificador' => '10203040',
-            'apellidos' => 'Santana',
-            'nombres' => 'Carlos',
-            'grupo' => 'Reparto',
-            'fecha' => '2026-09-04',
-            'entro_1' => '07:00',
-            'salio_1' => '12:00',
-            'entro_2' => '13:00',
-            'salio_2' => '17:30',
+            'mes' => $mes,
+            'anio' => $anio,
+            'ausentismo_ok' => true,
+            'ausentismo_manualizado' => true,
+            'ausentismo_observacion' => 'Validado manualmente.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($rows) use ($colaborador) {
+                    $row = collect($rows)->firstWhere('id', $colaborador->id);
+
+                    return $row['porcentaje_ausentismo_label'] === '100%'
+                        && $row['ausentismo_es_manual'] === true
+                        && $row['ausentismo_observacion'] === 'Validado manualmente.';
+                }));
+
+        $this->actingAs($user)
+            ->post(route('gente.ausentismo.actualizar'), [
+                'colaborador_id' => $colaborador->id,
+                'mes' => $mes,
+                'anio' => $anio,
+                'manual' => false,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('checklist_plan_premiacion', [
+            'colaborador_id' => $colaborador->id,
+            'ausentismo_manualizado' => false,
+            'ausentismo_observacion' => null,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($rows) use ($colaborador) {
+                    $row = collect($rows)->firstWhere('id', $colaborador->id);
+
+                    return $row['porcentaje_ausentismo_label'] === '0%'
+                        && $row['ausentismo_es_manual'] === false;
+                }));
+    }
+
+    public function test_ausentismo_manual_no_permite_colaboradores_ud(): void
+    {
+        $user = $this->genteUser();
+        [$mes, $anio] = $this->periodoAnterior();
+        $colaborador = $this->colaborador('30000001', 'Colaborador', 'UD', 'UD');
+
+        $this->actingAs($user)
+            ->post(route('gente.ausentismo.actualizar'), [
+                'colaborador_id' => $colaborador->id,
+                'mes' => $mes,
+                'anio' => $anio,
+                'manual' => true,
+                'ausentismo_ok' => false,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('checklist_plan_premiacion', [
+            'colaborador_id' => $colaborador->id,
+            'mes' => $mes,
+            'anio' => $anio,
         ]);
     }
 
-    public function test_exportar_ausentismo_csv(): void
+    private function periodoAnterior(): array
     {
-        $user = $this->genteUser();
+        $fecha = Carbon::today()->subMonthNoOverflow()->startOfMonth()->addDays(4);
 
-        Ausentismo::create([
-            'apellidos' => 'Lopez',
-            'nombres' => 'Carlos',
-            'identificador' => '555555',
-            'grupo' => 'Grupo C',
-            'fecha' => '2026-09-03',
-        ]);
-
-        $response = $this->actingAs($user)->get(route('gente.ausentismo.exportar'));
-
-        $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $this->assertStringContainsString('ausentismo', $response->headers->get('content-disposition'));
+        return [$fecha->month, $fecha->year, $fecha->toDateString()];
     }
 
-    public function test_limpiar_registros_ausentismo(): void
+    private function colaborador(string $cedula, string $nombres, string $apellidos, string $centro): Colaborador
     {
-        $user = $this->genteUser();
+        return Colaborador::create([
+            'cedula' => $cedula,
+            'nombres' => $nombres,
+            'apellidos' => $apellidos,
+            'cargo' => 'Auxiliar',
+            'area' => 'Operativa',
+            'centro' => $centro,
+            'is_active' => true,
+        ]);
+    }
 
-        Ausentismo::create([
-            'identificador' => '999999',
-            'fecha' => '2026-09-04',
+    private function programar(Colaborador $colaborador, string $centro, string $fecha): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => $fecha,
+            'centro' => $centro,
         ]);
 
-        $this->assertDatabaseCount('ausentismos', 1);
-
-        $response = $this->actingAs($user)->post(route('gente.ausentismo.limpiar'));
-
-        $response->assertRedirect();
-        $this->assertDatabaseCount('ausentismos', 0);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'ABC123',
+            'colaborador_id' => $colaborador->id,
+            'cedula' => $colaborador->cedula,
+        ]);
     }
 }

@@ -5,7 +5,6 @@ namespace App\Services\Dashboard;
 use App\Models\Flota\ActaTaller;
 use App\Models\Flota\Varada;
 use App\Models\Flota\Vehiculo;
-use App\Models\Gente\Ausentismo;
 use App\Models\Gente\Sac;
 use App\Models\Reparto\CincoPorque;
 use App\Models\Reparto\EventosTripulacion;
@@ -160,10 +159,6 @@ class DashboardResumenService
 
     private function gente(Carbon $desde, Carbon $hasta): array
     {
-        $ausentismos = Ausentismo::query()
-            ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
-            ->get(['fecha']);
-
         $sacRango = Sac::query()
             ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
             ->get(['fecha']);
@@ -179,18 +174,15 @@ class DashboardResumenService
             'href' => '/modules/gente',
             'kpis' => [
                 ['label' => 'Colaboradores registrados', 'value' => Colaborador::query()->count()],
-                ['label' => 'Ausentismos', 'value' => $ausentismos->count(), 'hint' => 'en el rango'],
                 ['label' => 'SAC abiertos', 'value' => $sacAbiertos, 'tone' => $sacAbiertos > 0 ? 'warn' : 'good'],
                 ['label' => 'SAC resueltos', 'value' => $sacResueltos, 'hint' => 'en el rango', 'tone' => 'good'],
             ],
             'tendencia' => $this->serieMensual($desde, $hasta, [
-                'total' => $ausentismos->groupBy(fn ($a) => Carbon::parse($a->fecha)->format('Y-m')),
-                'serie2' => $sacRango->groupBy(fn ($s) => Carbon::parse($s->fecha)->format('Y-m')),
+                'total' => $sacRango->groupBy(fn ($s) => Carbon::parse($s->fecha)->format('Y-m')),
             ]),
-            'tendencia_titulo' => 'Ausentismos y SAC por mes',
+            'tendencia_titulo' => 'SAC por mes',
             'tendencia_series' => [
-                ['key' => 'total', 'label' => 'Ausentismos', 'color' => '#E3A11E'],
-                ['key' => 'serie2', 'label' => 'SAC', 'color' => '#0369A1'],
+                ['key' => 'total', 'label' => 'SAC', 'color' => '#0369A1'],
             ],
             'pendientes' => [
                 ['label' => 'SAC sin resolver', 'value' => $sacAbiertos, 'href' => '/modules/reparto/sac', 'tone' => 'warn'],

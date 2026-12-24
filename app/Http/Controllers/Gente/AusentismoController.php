@@ -3,198 +3,183 @@
 namespace App\Http\Controllers\Gente;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Gente\ImportarAusentismoRequest;
-use App\Models\Gente\Ausentismo;
-use App\Services\Gente\AusentismoImportService;
+use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\Seguridad\Colaborador;
+use App\Services\Gente\AusentismoPlaneacionService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AusentismoController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, AusentismoPlaneacionService $service): Response
     {
-        $search = trim($request->input('search', ''));
-        $grupo = trim($request->input('grupo', ''));
-        $permiso = trim($request->input('permiso', ''));
-        $fechaDesde = trim($request->input('fecha_desde', ''));
-        $fechaHasta = trim($request->input('fecha_hasta', ''));
+        [$mes, $anio] = $this->periodoSeleccionado($request);
+        $search = $request->string('search')->trim()->toString();
 
-        $query = Ausentismo::query();
+        $colaboradores = Colaborador::query()
+            ->where('is_active', true)
+            ->whereRaw("LOWER(TRIM(COALESCE(area, ''))) = 'operativa'")
+            ->get(['id', 'cedula', 'codigo_qr_skap', 'nombres', 'apellidos', 'cargo', 'area', 'centro']);
 
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('nombres', 'like', "%{$search}%")
-                  ->orWhere('apellidos', 'like', "%{$search}%")
-                  ->orWhere('identificador', 'like', "%{$search}%")
-                  ->orWhere('turno', 'like', "%{$search}%");
-            });
-        }
+        $programacion = $service->calcularPorPeriodo($colaboradores, $mes, $anio);
+        $checklists = ChecklistPlanPremiacion::query()
+            ->whereIn('colaborador_id', $colaboradores->pluck('id'))
+            ->where('mes', $mes)
+            ->where('anio', $anio)
+            ->get()
+            ->keyBy('colaborador_id');
 
-        if ($grupo !== '') {
-            $query->where('grupo', $grupo);
-        }
+        $filas = $colaboradores
+            ->filter(function (Colaborador $colaborador) use ($programacion, $checklists) {
+                $centro = mb_strtoupper(trim((string) $colaborador->centro), 'UTF-8');
+                if ($centro === 'UC') {
+                    return true;
+                }
 
-        if ($permiso !== '') {
-            $query->where('permiso', $permiso);
-        }
+                if ($centro !== '') {
+                    return false;
+                }
 
-        if ($fechaDesde !== '') {
-            $query->where('fecha', '>=', $fechaDesde);
-        }
+                $checklist = $checklists->get($colaborador->id);
+                return ! empty($programacion[$colaborador->id]['fechas_programadas'])
+                    || (bool) ($checklist?->ausentismo_manualizado ?? false);
+            })
+            ->map(function (Colaborador $colaborador) use ($programacion, $checklists) {
+                $calculado = $programacion[$colaborador->id] ?? [
+                    'fechas_programadas' => [],
+                    'fechas_sin_entrada' => [],
+                    'calculado_ok' => true,
+                ];
+                $checklist = $checklists->get($colaborador->id);
+                $esManual = (bool) ($checklist?->ausentismo_manualizado ?? false);
+                $estadoOk = $esManual
+                    ? (bool) $checklist->ausentismo_ok
+                    : $calculado['calculado_ok'];
 
-        if ($fechaHasta !== '') {
-            $query->where('fecha', '<=', $fechaHasta);
-        }
+                return [
+                    'id' => (int) $colaborador->id,
+                    'cedula' => $colaborador->cedula,
+                    'nombre_completo' => trim("{$colaborador->nombres} {$colaborador->apellidos}"),
+                    'cargo' => $colaborador->cargo,
+                    'fechas_programadas' => $calculado['fechas_programadas'],
+                    'fechas_sin_entrada' => $calculado['fechas_sin_entrada'],
+                    'estado_ok' => $estadoOk,
+                    'estado_label' => $estadoOk ? '100%' : '0%',
+                    'es_manual' => $esManual,
+                    'observacion' => $esManual ? $checklist->ausentismo_observacion : null,
+                ];
+            })
+            ->filter(function (array $fila) use ($search) {
+                if ($search === '') {
+                    return true;
+                }
 
-        $registros = $query->orderBy('fecha', 'desc')
-            ->orderBy('apellidos')
-            ->paginate(15)
-            ->withQueryString();
+                $texto = mb_strtolower(implode(' ', [
+                    $fila['nombre_completo'],
+                    $fila['cedula'] ?? '',
+                    $fila['cargo'] ?? '',
+                ]), 'UTF-8');
 
-        // KPIs
-        $totalRegistros = Ausentismo::count();
-        $totalColaboradores = Ausentismo::distinct('identificador')->count('identificador');
-        $totalConPermiso = Ausentismo::whereNotNull('permiso')
-            ->where('permiso', '!=', '')
-            ->where('permiso', '!=', '0')
-            ->count();
-        $totalConAtraso = Ausentismo::where(function ($q) {
-            $q->where(function ($q2) {
-                $q2->whereNotNull('atraso_1')
-                   ->where('atraso_1', '!=', '')
-                   ->where('atraso_1', '!=', '00:00:00')
-                   ->where('atraso_1', '!=', '00:00')
-                   ->where('atraso_1', '!=', '0');
-            })->orWhere(function ($q3) {
-                $q3->whereNotNull('atraso_2')
-                   ->where('atraso_2', '!=', '')
-                   ->where('atraso_2', '!=', '00:00:00')
-                   ->where('atraso_2', '!=', '00:00')
-                   ->where('atraso_2', '!=', '0');
-            });
-        })->count();
-
-        // Opciones de filtros
-        $grupos = Ausentismo::whereNotNull('grupo')->distinct()->pluck('grupo')->filter()->values();
-        $permisos = Ausentismo::whereNotNull('permiso')->distinct()->pluck('permiso')->filter()->values();
+                return str_contains($texto, mb_strtolower($search, 'UTF-8'));
+            })
+            ->sortBy('nombre_completo')
+            ->values();
 
         return Inertia::render('gente/ausentismo/index', [
-            'registros' => $registros,
+            'colaboradores' => $filas,
             'filters' => [
+                'mes' => $mes,
+                'anio' => $anio,
                 'search' => $search,
-                'grupo' => $grupo,
-                'permiso' => $permiso,
-                'fecha_desde' => $fechaDesde,
-                'fecha_hasta' => $fechaHasta,
             ],
-            'options' => [
-                'grupos' => $grupos,
-                'permisos' => $permisos,
-            ],
-            'kpis' => [
-                'total' => $totalRegistros,
-                'total_colaboradores' => $totalColaboradores,
-                'total_con_permiso' => $totalConPermiso,
-                'total_con_atraso' => $totalConAtraso,
-            ],
+            'puede_editar' => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
         ]);
     }
 
-    public function importar(ImportarAusentismoRequest $request, AusentismoImportService $service): RedirectResponse
+    public function actualizar(Request $request, AusentismoPlaneacionService $service): RedirectResponse
     {
-        $archivo = $request->file('archivo');
-        $resultado = $service->importar($archivo->getRealPath());
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
 
-        $msg = "Importación de Ausentismo completada: {$resultado['creados']} creados, {$resultado['actualizados']} actualizados, {$resultado['procesados']} procesados en total.";
-        if ($resultado['errores'] > 0) {
-            $msg .= " Se presentaron {$resultado['errores']} errores en filas.";
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'anio' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'manual' => ['required', 'boolean'],
+            'ausentismo_ok' => ['required_if:manual,1', 'boolean'],
+            'ausentismo_observacion' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($this->esPeriodoFuturo($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
         }
 
-        return redirect()->back()->with('success', $msg);
+        $colaborador = Colaborador::query()
+            ->whereKey($validated['colaborador_id'])
+            ->where('is_active', true)
+            ->whereRaw("LOWER(TRIM(COALESCE(area, ''))) = 'operativa'")
+            ->firstOrFail();
+
+        $programacion = $service->calcularPorPeriodo(collect([$colaborador]), $validated['mes'], $validated['anio']);
+        $fechasProgramadas = $programacion[$colaborador->id]['fechas_programadas'] ?? [];
+        $centro = mb_strtoupper(trim((string) $colaborador->centro), 'UTF-8');
+        $checklist = ChecklistPlanPremiacion::query()
+            ->where('colaborador_id', $colaborador->id)
+            ->where('mes', $validated['mes'])
+            ->where('anio', $validated['anio'])
+            ->first();
+
+        abort_unless(
+            $centro === 'UC'
+                || ($centro === '' && ($fechasProgramadas !== [] || (bool) ($checklist?->ausentismo_manualizado ?? false))),
+            403
+        );
+
+        $calculadoOk = $programacion[$colaborador->id]['calculado_ok'] ?? true;
+        $record = $checklist ?? ChecklistPlanPremiacion::firstOrNew([
+            'colaborador_id' => $colaborador->id,
+            'mes' => $validated['mes'],
+            'anio' => $validated['anio'],
+        ]);
+
+        $esManual = $request->boolean('manual');
+        $record->ausentismo_ok = $esManual
+            ? $request->boolean('ausentismo_ok')
+            : $calculadoOk;
+        $record->ausentismo_manualizado = $esManual;
+        $record->ausentismo_observacion = $esManual && filled($validated['ausentismo_observacion'] ?? null)
+            ? trim($validated['ausentismo_observacion'])
+            : null;
+        $record->updated_by = $request->user()?->id;
+        $record->save();
+
+        return back()->with('success', $esManual
+            ? 'El ausentismo manual fue guardado.'
+            : 'El ausentismo volvió al cálculo de Planeación y GeoVictoria.');
     }
 
-    public function exportar(Request $request): StreamedResponse
+    /**
+     * @return array{int, int}
+     */
+    private function periodoSeleccionado(Request $request): array
     {
-        $search = trim($request->input('search', ''));
-        $grupo = trim($request->input('grupo', ''));
-        $permiso = trim($request->input('permiso', ''));
-        $fechaDesde = trim($request->input('fecha_desde', ''));
-        $fechaHasta = trim($request->input('fecha_hasta', ''));
+        $mes = $request->integer('mes') ?: (int) now()->month;
+        $anio = $request->integer('anio') ?: (int) now()->year;
+        abort_if($mes < 1 || $mes > 12 || $anio < 2000 || $anio > 2100, 404);
 
-        $query = Ausentismo::query();
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('nombres', 'like', "%{$search}%")
-                  ->orWhere('apellidos', 'like', "%{$search}%")
-                  ->orWhere('identificador', 'like', "%{$search}%")
-                  ->orWhere('turno', 'like', "%{$search}%");
-            });
+        if ($this->esPeriodoFuturo($mes, $anio)) {
+            return [(int) now()->month, (int) now()->year];
         }
 
-        if ($grupo !== '') {
-            $query->where('grupo', $grupo);
-        }
-
-        if ($permiso !== '') {
-            $query->where('permiso', $permiso);
-        }
-
-        if ($fechaDesde !== '') {
-            $query->where('fecha', '>=', $fechaDesde);
-        }
-
-        if ($fechaHasta !== '') {
-            $query->where('fecha', '<=', $fechaHasta);
-        }
-
-        $headers = [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="ausentismo_' . date('Y-m-d_H-i') . '.csv"',
-        ];
-
-        return response()->stream(function () use ($query) {
-            $handle = fopen('php://output', 'w');
-            fputs($handle, "\xEF\xBB\xBF");
-
-            fputcsv($handle, [
-                'Apellidos', 'Nombres', 'Identificador', 'Grupo', 'Fecha', 'Permiso', 'Turno',
-                'Entró 1', 'Atraso 1', 'Salió 1', 'Adelanto 1',
-                'Entró 2', 'Atraso 2', 'Salió 2', 'Adelanto 2',
-            ], ';');
-
-            $query->orderBy('fecha', 'desc')->chunk(500, function ($filas) use ($handle) {
-                foreach ($filas as $f) {
-                    fputcsv($handle, [
-                        $f->apellidos,
-                        $f->nombres,
-                        $f->identificador,
-                        $f->grupo,
-                        $f->fecha ? $f->fecha->format('Y-m-d') : '',
-                        $f->permiso,
-                        $f->turno,
-                        $f->entro_1,
-                        $f->atraso_1,
-                        $f->salio_1,
-                        $f->adelanto_1,
-                        $f->entro_2,
-                        $f->atraso_2,
-                        $f->salio_2,
-                        $f->adelanto_2,
-                    ], ';');
-                }
-            });
-
-            fclose($handle);
-        }, 200, $headers);
+        return [$mes, $anio];
     }
 
-    public function limpiar(): RedirectResponse
+    private function esPeriodoFuturo(int $mes, int $anio): bool
     {
-        Ausentismo::truncate();
-        return redirect()->back()->with('success', 'Todos los registros de Ausentismo fueron eliminados.');
+        $hoy = Carbon::today();
+
+        return $anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month);
     }
 }

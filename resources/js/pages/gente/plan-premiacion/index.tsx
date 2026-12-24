@@ -86,6 +86,8 @@ interface ColaboradorItem {
     malas_marcaciones_tiene_incidencia: boolean;
     porcentaje_ausentismo: number | null;
     porcentaje_ausentismo_label: string;
+    ausentismo_es_manual: boolean;
+    ausentismo_observacion: string | null;
     porcentaje_llegadas_tarde: number;
     porcentaje_llegadas_tarde_label: string;
     porcentaje_malas_marcaciones: number;
@@ -481,16 +483,17 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         );
     };
 
-    const handleToggleAusentismo = (colaboradorId: number, e: React.MouseEvent) => {
+    const handleToggleAusentismoUd = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar) return;
+        if (!puede_editar || centro !== 'UD') return;
         router.post(
-            '/modules/gente/plan-premiacion/toggle-ausentismo',
+            '/modules/gente/plan-premiacion/toggle-gente',
             {
                 colaborador_id: colaboradorId,
                 mes,
                 anio,
-                centro,
+                centro: 'UD',
+                tipo: 'ausentismo',
             },
             { preserveScroll: true }
         );
@@ -1297,18 +1300,32 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 </TableCell>
                                                 )}
 
-                                                {/* % Ausentismo — toggle manual */}
+                                                {/* Ausentismo UC se edita desde su módulo; UD conserva su captura actual */}
                                                 {cv('ausentismo') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
-                                                    <button
-                                                        type="button"
-                                                        disabled={!puede_editar}
-                                                        onClick={(e) => handleToggleAusentismo(colab.id, e)}
-                                                        title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_ausentismo !== null && colab.porcentaje_ausentismo >= 100 ? '0%' : '100%'}` : undefined}
-                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
-                                                    >
-                                                        {colab.porcentaje_ausentismo_label}
-                                                    </button>
+                                                    {centro === 'UD' ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={!puede_editar}
+                                                            onClick={(e) => handleToggleAusentismoUd(colab.id, e)}
+                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_ausentismo >= 100 ? '0%' : '100%'}` : undefined}
+                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                        >
+                                                            {colab.porcentaje_ausentismo_label}
+                                                        </button>
+                                                    ) : (
+                                                        <span
+                                                            title={colab.ausentismo_observacion || (colab.ausentismo_es_manual
+                                                                ? 'Resultado manual'
+                                                                : 'Cálculo automático: Planeación y Entrada de GeoVictoria')}
+                                                            className="text-foreground"
+                                                        >
+                                                            {colab.porcentaje_ausentismo_label}
+                                                            {colab.ausentismo_observacion && (
+                                                                <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
+                                                            )}
+                                                        </span>
+                                                    )}
                                                 </TableCell>
                                                 )}
 
