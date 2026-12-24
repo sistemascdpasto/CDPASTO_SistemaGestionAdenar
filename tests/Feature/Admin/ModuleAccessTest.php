@@ -159,7 +159,7 @@ class ModuleAccessTest extends TestCase
 
         $this->assertCount(25, $registro['seguridad']);
         $this->assertCount(17, $registro['reparto']);
-        $this->assertCount(8, $registro['gente']);
+        $this->assertCount(7, $registro['gente']);
         $this->assertCount(10, $registro['flota']);
     }
 
