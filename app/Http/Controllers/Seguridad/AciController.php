@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Seguridad\ConsultarHistorialAciRequest;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,6 +21,12 @@ class AciController extends Controller
         $filtros = $request->only(['folio', 'fecha_desde', 'fecha_hasta', 'colaborador', 'tipo_riesgo', 'mes', 'anio', 'area', 'centro']);
 
         $acis = Aci::query()
+            ->addSelect([
+                'cantidad_mes_colaborador' => DB::table('acis as acis_mes')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn('acis_mes.colaborador_id', 'acis.colaborador_id')
+                    ->whereRaw('SUBSTR(acis_mes.fecha_incidente, 1, 7) = SUBSTR(acis.fecha_incidente, 1, 7)'),
+            ])
             ->with('colaborador:id,nombres,apellidos,cedula,centro')
             ->when($filtros['folio'] ?? null, fn ($query, $folio) => $query->where('folio', 'like', "%{$folio}%"))
             ->when($filtros['fecha_desde'] ?? null, fn ($query, $fecha) => $query->whereDate('fecha_incidente', '>=', $fecha))

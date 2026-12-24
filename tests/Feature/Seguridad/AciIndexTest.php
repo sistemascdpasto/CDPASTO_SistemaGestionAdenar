@@ -67,6 +67,26 @@ class AciIndexTest extends TestCase
         $porCentro->assertInertia(fn ($page) => $page->where('acis.data.0.folio', 'A2'));
     }
 
+    public function test_lista_muestra_el_total_de_aci_del_colaborador_en_cada_mes(): void
+    {
+        $user = $this->seguridadUser();
+        $ana = $this->crearColaborador('900121212', 'Ana', 'UC');
+
+        Aci::create(['folio' => 'AUG-1', 'fecha_incidente' => '2026-08-03', 'colaborador_id' => $ana->id]);
+        Aci::create(['folio' => 'AUG-2', 'fecha_incidente' => '2026-08-22', 'colaborador_id' => $ana->id]);
+        Aci::create(['folio' => 'SEP-1', 'fecha_incidente' => '2026-09-02', 'colaborador_id' => $ana->id]);
+
+        $response = $this->actingAs($user)->get(route('seguridad.acis.index'));
+
+        $response->assertInertia(fn ($page) => $page->where('acis.data', function ($rows) {
+            $porFolio = collect($rows)->keyBy('folio');
+
+            return (int) $porFolio['AUG-1']['cantidad_mes_colaborador'] === 2
+                && (int) $porFolio['AUG-2']['cantidad_mes_colaborador'] === 2
+                && (int) $porFolio['SEP-1']['cantidad_mes_colaborador'] === 1;
+        }));
+    }
+
     public function test_indicador_por_area_respeta_el_rango_de_fechas(): void
     {
         $user = $this->seguridadUser();

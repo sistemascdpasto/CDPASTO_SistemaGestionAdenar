@@ -20,8 +20,8 @@ import AppLayout from '@/layouts/app-layout';
 import { ImportarAcisDialog } from '@/pages/seguridad/acis/importar-dialog';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, Eye, Filter, History, LoaderCircle, Upload, Users, X } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CircleAlert, Eye, Filter, LoaderCircle, Upload, Users, X } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useEffect, useRef, useState } from 'react';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
@@ -53,6 +53,7 @@ interface AciRow {
     area: string | null;
     clasificacion: string | null;
     estatus_asignacion: string | null;
+    cantidad_mes_colaborador: number | string;
     colaborador: { id: number; nombres: string; apellidos: string; cedula: string; centro: string | null } | null;
 }
 
@@ -143,6 +144,11 @@ export default function AcisIndex({
     const [historialCargando, setHistorialCargando] = useState(false);
     const [historialError, setHistorialError] = useState<string | null>(null);
     const historialRequest = useRef<AbortController | null>(null);
+    const datosCumplimiento = cumplimiento.data.map((fila) => ({
+        ...fila,
+        etiqueta: `${fila.colaborador} — ${formatearPeriodo(fila.periodo)}`,
+    }));
+    const maximoAci = Math.max(5, ...datosCumplimiento.map((fila) => fila.cantidad + 1));
 
     useEffect(() => {
         if (isFirst.current) { isFirst.current = false; return; }
@@ -188,6 +194,23 @@ export default function AcisIndex({
         setFilaSeleccionada(fila);
         setHistorialOpen(true);
         void cargarHistorial(fila);
+    };
+
+    const abrirHistorialReporte = (aci: AciRow) => {
+        if (!aci.colaborador || !aci.fecha_incidente) return;
+
+        const cantidad = Number(aci.cantidad_mes_colaborador);
+        const periodo = aci.fecha_incidente.slice(0, 7);
+        abrirHistorial({
+            id: `${periodo}:${aci.colaborador.id}`,
+            periodo,
+            colaborador_id: aci.colaborador.id,
+            colaborador: `${aci.colaborador.apellidos} ${aci.colaborador.nombres}`,
+            cedula: aci.colaborador.cedula,
+            cantidad,
+            faltantes: Math.max(0, 4 - cantidad),
+            cumple: cantidad >= 4,
+        });
     };
 
     return (
@@ -294,7 +317,7 @@ export default function AcisIndex({
                     </div>
                 </div>
 
-                <div className="grid gap-6 xl:grid-cols-2">
+                <div className="grid gap-6 xl:grid-cols-3">
                     <Card className="shared-card border-border/70">
                         <CardHeader>
                             <CardTitle className="text-sm font-semibold">
@@ -321,68 +344,68 @@ export default function AcisIndex({
                         </CardContent>
                     </Card>
 
-                    <SharedTableCard>
-                        <SharedTableToolbar className="flex-col sm:flex-row">
-                            <div className="shared-table-heading">
-                                <Users className="shared-table-title-icon h-5 w-5" />
-                                <h2 className="shared-table-title">Cumplimiento por colaborador y mes</h2>
+                    <Card className="shared-card border-border/70 xl:col-span-2">
+                        <CardHeader className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                            <div className="flex items-center gap-2">
+                                <Users className="text-muted-foreground size-5" />
+                                <CardTitle className="text-sm font-semibold">Cumplimiento por colaborador y mes</CardTitle>
                             </div>
                             <Badge className="border border-emerald-400/40 bg-emerald-500/20 text-[10px] whitespace-nowrap text-emerald-900 sm:text-xs dark:text-emerald-100">
                                 Meta: 4 por mes
                             </Badge>
-                        </SharedTableToolbar>
-                        <p className="text-muted-foreground px-4 pb-3 text-xs">
-                            El rango de fechas selecciona los meses; el cumplimiento se calcula sobre cada mes calendario completo.
-                        </p>
-                        <div className="max-w-full overflow-x-auto">
-                            <Table className="w-full whitespace-nowrap">
-                                <TableHeader>
-                                    <TableRow className="shared-table-head-row">
-                                        <TableHead className="shared-table-head-cell">Mes</TableHead>
-                                        <TableHead className="shared-table-head-cell">Colaborador</TableHead>
-                                        <TableHead className="shared-table-head-cell text-right">Faltantes</TableHead>
-                                        <TableHead className="shared-table-head-cell">Cédula</TableHead>
-                                        <TableHead className="shared-table-head-cell text-right">ACI</TableHead>
-                                        <TableHead className="shared-table-head-cell">Cumplimiento</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {cumplimiento.data.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
-                                                No hay colaboradores activos con QR SKAP en el período seleccionado.
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        cumplimiento.data.map((fila) => (
-                                            <TableRow key={fila.id} className="divide-border/60 divide-x text-sm">
-                                                <TableCell>{formatearPeriodo(fila.periodo)}</TableCell>
-                                                <TableCell>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => abrirHistorial(fila)}
-                                                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                                                    >
-                                                        <History className="size-3.5" />
-                                                        {fila.colaborador}
-                                                    </button>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <Badge variant={fila.faltantes > 0 ? 'destructive' : 'default'}>{fila.faltantes}</Badge>
-                                                </TableCell>
-                                                <TableCell className="font-mono text-xs text-muted-foreground">{fila.cedula}</TableCell>
-                                                <TableCell className="text-right font-semibold">{fila.cantidad}/4</TableCell>
-                                                <TableCell>
-                                                    <Badge variant={fila.cumple ? 'default' : 'secondary'}>
-                                                        {fila.cumple ? 'Cumple' : 'No cumple'}
-                                                    </Badge>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="text-muted-foreground mb-3 text-xs">
+                                El rango selecciona los meses; el cumplimiento se calcula sobre cada mes calendario completo.
+                            </p>
+                            {datosCumplimiento.length === 0 ? (
+                                <p className="text-muted-foreground py-8 text-center text-sm">
+                                    No hay colaboradores activos con QR SKAP en el período seleccionado.
+                                </p>
+                            ) : (
+                                <div className="max-w-full overflow-x-auto">
+                                    <ResponsiveContainer width="100%" height={Math.max(300, datosCumplimiento.length * 40)}>
+                                        <BarChart
+                                            data={datosCumplimiento}
+                                            layout="vertical"
+                                            margin={{ top: 8, right: 32, bottom: 8, left: 4 }}
+                                            barCategoryGap="18%"
+                                        >
+                                            <CartesianGrid horizontal={false} strokeDasharray="3 3" className="stroke-muted" />
+                                            <XAxis type="number" domain={[0, maximoAci]} allowDecimals={false} tick={{ fontSize: 11 }} />
+                                            <YAxis
+                                                type="category"
+                                                dataKey="etiqueta"
+                                                width={240}
+                                                tick={{ fontSize: 10 }}
+                                                interval={0}
+                                            />
+                                            <Tooltip />
+                                            <ReferenceLine
+                                                x={4}
+                                                stroke="#dc2626"
+                                                strokeDasharray="4 4"
+                                                label={{ value: 'Meta 4', position: 'top', fontSize: 10 }}
+                                            />
+                                            <Bar
+                                                dataKey="cantidad"
+                                                name="ACI reportados"
+                                                barSize={18}
+                                                radius={[0, 4, 4, 0]}
+                                            >
+                                                {datosCumplimiento.map((fila) => (
+                                                    <Cell
+                                                        key={fila.id}
+                                                        fill={fila.cumple ? '#3F7A22' : '#E3A11E'}
+                                                    />
+                                                ))}
+                                                <LabelList dataKey="cantidad" position="right" fontSize={10} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </CardContent>
                         <SharedTableFooter>
                             <span>
                                 Mostrando {cumplimiento.from ?? 0}–{cumplimiento.to ?? 0} de {cumplimiento.total} registros
@@ -406,7 +429,7 @@ export default function AcisIndex({
                                 </div>
                             )}
                         </SharedTableFooter>
-                    </SharedTableCard>
+                    </Card>
 
                     <Sheet
                         open={historialOpen}
@@ -561,7 +584,18 @@ export default function AcisIndex({
                                                 {aci.fecha_incidente ? new Date(aci.fecha_incidente).toLocaleDateString() : '—'}
                                             </TableCell>
                                             <TableCell>
-                                                {aci.colaborador ? `${aci.colaborador.apellidos} ${aci.colaborador.nombres}` : '—'}
+                                                {aci.colaborador ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => abrirHistorialReporte(aci)}
+                                                        className="inline-flex items-center gap-2 text-left font-medium hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                                                    >
+                                                        <Badge variant="outline" aria-label={`${Number(aci.cantidad_mes_colaborador)} ACI en el mes`}>
+                                                            {Number(aci.cantidad_mes_colaborador)}
+                                                        </Badge>
+                                                        {aci.colaborador.apellidos} {aci.colaborador.nombres}
+                                                    </button>
+                                                ) : '—'}
                                             </TableCell>
                                             <TableCell>{aci.area ?? '—'}</TableCell>
                                             <TableCell>{aci.clasificacion ?? '—'}</TableCell>
