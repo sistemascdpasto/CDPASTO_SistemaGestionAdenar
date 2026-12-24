@@ -5,6 +5,7 @@ namespace Tests\Feature\Colaborador;
 use App\Models\Seguridad\Aci;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
+use App\Models\UserSubmoduleAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -146,5 +147,25 @@ class AciPortalTest extends TestCase
         $this->actingAs($user)
             ->get(route('portal.mis-acis'))
             ->assertForbidden();
+    }
+
+    public function test_personalizacion_de_usuario_controla_el_acceso_a_mis_acis(): void
+    {
+        [$user] = $this->colaboradorUser();
+        $user->update(['modulos_personalizados' => true]);
+
+        $this->actingAs($user)
+            ->get(route('portal.mis-acis'))
+            ->assertForbidden();
+
+        UserSubmoduleAccess::create([
+            'user_id' => $user->id,
+            'module_slug' => 'seguridad',
+            'submodule_key' => 'mis-acis',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('portal.mis-acis'))
+            ->assertOk();
     }
 }

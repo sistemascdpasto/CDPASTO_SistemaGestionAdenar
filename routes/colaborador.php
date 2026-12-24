@@ -18,7 +18,9 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Administrador|Seguridad']
         Route::get('/', [PortalController::class, 'index'])->name('index');
         Route::get('perfil', [PortalController::class, 'perfil'])->name('perfil');
         Route::get('pruebas', [PortalController::class, 'pruebas'])->name('pruebas');
-        Route::get('mis-acis', [AciPortalController::class, 'index'])->name('mis-acis');
+        Route::get('mis-acis', [AciPortalController::class, 'index'])
+            ->middleware('submodule.access')
+            ->name('mis-acis');
         Route::get('mis-rutas-reparto', [PortalController::class, 'misRutasReparto'])->name('mis-rutas-reparto');
         Route::get('mis-indicadores-reparto', [PortalController::class, 'misIndicadoresReparto'])->name('mis-indicadores-reparto');
         Route::get('mi-plan-premiacion', [PortalController::class, 'miPlanPremiacion'])->name('mi-plan-premiacion');

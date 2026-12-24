@@ -27,6 +27,7 @@ class EnsureSubmoduleAccess
      */
     private const SPECIAL_PREFIXES = [
         'cinco-porques' => ['reparto', 'cinco-porques'],
+        'portal/mis-acis' => ['seguridad', 'mis-acis'],
     ];
 
     public function handle(Request $request, Closure $next): Response
@@ -54,13 +55,14 @@ class EnsureSubmoduleAccess
      */
     private function resolve(array $segments): array
     {
-        $first = $segments[0] ?? null;
-
-        if ($first !== null && isset(self::SPECIAL_PREFIXES[$first])) {
-            return self::SPECIAL_PREFIXES[$first];
+        foreach (self::SPECIAL_PREFIXES as $prefix => $target) {
+            $prefixSegments = explode('/', $prefix);
+            if (array_slice($segments, 0, count($prefixSegments)) === $prefixSegments) {
+                return $target;
+            }
         }
 
-        if ($first === 'modules' && isset($segments[1], $segments[2])) {
+        if (($segments[0] ?? null) === 'modules' && isset($segments[1], $segments[2])) {
             return [$segments[1], $segments[2]];
         }
 

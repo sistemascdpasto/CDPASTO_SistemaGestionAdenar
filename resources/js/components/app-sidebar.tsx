@@ -133,7 +133,9 @@ export function AppSidebar() {
               { title: 'Medición de Tiempos en Inventario', url: '/modules/reparto/medicion-tiempos-inventario/create', icon: Clock, color: '#D4102A' },
               { title: 'Mi Compensación Diaria', url: '/portal/mi-compensacion', icon: Calendar, color: '#0891B2' },
               { title: 'Mi Compensación Variable', url: '/portal/mi-compensacion-variable', icon: DollarSign, color: '#15803d' },
-              { title: 'Mis ACI', url: '/portal/mis-acis', icon: ClipboardList, color: '#3F7A22' },
+              ...(auth.accessibleSubmodules.seguridad?.includes('mis-acis')
+                  ? [{ title: 'Mis ACI', url: '/portal/mis-acis', icon: ClipboardList, color: '#3F7A22' }]
+                  : []),
               { title: 'Mi Perfil', url: '/portal/perfil', icon: User, color: '#3F7A22' },
               { title: 'Mi Plan Padrinos', url: '/modules/gente/plan-padrinos/parejas', icon: UserCheck, color: '#7C3AED' },
               { title: 'Mi Plan Premiación', url: '/portal/mi-plan-premiacion', icon: Trophy, color: '#D97706' },

@@ -5,8 +5,9 @@
  * granular por usuario (ver App\Support\ModuleAccessRegistry).
  *
  * Debe mantenerse en sincronía manualmente con resources/js/data/modules.ts
- * (ahí vive el equivalente para la navegación del sidebar). Cada clave es el
- * mismo "slug" usado en la URL (/modules/{modulo}/{slug}) y en modules.ts.
+ * (ahí vive el equivalente para la navegación del sidebar). Las rutas que no
+ * usan /modules/{modulo}/{slug} deben registrarse en
+ * EnsureSubmoduleAccess::SPECIAL_PREFIXES.
  *
  * Cada entrada es:
  *   - un string: la etiqueta, y el submódulo hereda el/los rol(es) dueños
@@ -30,7 +31,7 @@ return [
         'alertas' => 'Alertas',
         'acis' => 'Reportes ACI',
         'acis-indicadores' => 'Indicadores ACI',
-        'acis-consultar-qr' => 'Consultar QR SKAP',
+        'mis-acis' => ['label' => 'ACI del colaborador', 'roles' => ['Colaborador', 'Seguridad']],
         'evaluaciones-owd' => 'Evaluaciones OWD',
         'evaluaciones-owd-indicadores' => 'Indicadores OWD',
         'evaluaciones-owd-incumplimientos' => 'Incumplimientos OWD',

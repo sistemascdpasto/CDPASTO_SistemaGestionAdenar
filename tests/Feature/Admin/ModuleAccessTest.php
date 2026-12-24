@@ -161,6 +161,23 @@ class ModuleAccessTest extends TestCase
         $this->assertCount(17, $registro['reparto']);
         $this->assertCount(7, $registro['gente']);
         $this->assertCount(10, $registro['flota']);
+        $this->assertTrue(ModuleAccessRegistry::exists('seguridad', 'mis-acis'));
+        $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'acis-consultar-qr'));
+    }
+
+    public function test_editar_usuario_muestra_mis_acis_y_omite_consultar_qr_skap(): void
+    {
+        $admin = $this->usuario('Administrador');
+        $user = $this->usuario('Colaborador');
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.edit', $user))
+            ->assertInertia(fn ($page) => $page->where('moduleRegistry.seguridad', function ($entries) {
+                $keys = collect($entries)->pluck('key')->all();
+
+                return in_array('mis-acis', $keys, true)
+                    && ! in_array('acis-consultar-qr', $keys, true);
+            }));
     }
 
     public function test_extintores_es_personalizable_y_su_ruta_respeta_la_personalizacion(): void
