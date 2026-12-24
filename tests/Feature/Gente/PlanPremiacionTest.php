@@ -1361,7 +1361,7 @@ class PlanPremiacionTest extends TestCase
             ->assertNotFound();
 
         $this->actingAs($user)
-            ->post(route('gente.ausentismo.actualizar'), [
+            ->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
                 'colaborador_id' => $colab->id,
                 'mes' => 9,
                 'anio' => 2026,
@@ -1783,7 +1783,7 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($user)->post(route('gente.ausentismo.actualizar'), [
+        $this->actingAs($user)->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
             'colaborador_id' => $colab->id,
             'mes' => 9,
             'anio' => 2026,
@@ -2102,7 +2102,7 @@ class PlanPremiacionTest extends TestCase
             );
 
         $this->actingAs($user)
-            ->post(route('gente.ausentismo.actualizar'), [
+            ->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
                 'colaborador_id' => $colab->id,
                 'mes' => 12,
                 'anio' => 2026,

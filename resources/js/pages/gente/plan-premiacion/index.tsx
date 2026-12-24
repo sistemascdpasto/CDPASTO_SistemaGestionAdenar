@@ -88,6 +88,7 @@ interface ColaboradorItem {
     porcentaje_ausentismo_label: string;
     ausentismo_es_manual: boolean;
     ausentismo_observacion: string | null;
+    ausentismo_observacion_manual: string | null;
     porcentaje_llegadas_tarde: number;
     porcentaje_llegadas_tarde_label: string;
     porcentaje_malas_marcaciones: number;
@@ -563,14 +564,14 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
             anio,
             manual: true,
             ausentismo_ok: colaborador.porcentaje_ausentismo >= 100,
-            ausentismo_observacion: colaborador.ausentismo_observacion ?? '',
+            ausentismo_observacion: colaborador.ausentismo_observacion_manual ?? '',
         });
         setAusentismoEditando(colaborador);
     };
 
     const guardarAusentismo = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        ausentismoForm.post(route('gente.ausentismo.actualizar'), {
+        ausentismoForm.post(route('gente.plan-premiacion.actualizar-ausentismo'), {
             preserveScroll: true,
             onSuccess: () => setAusentismoEditando(null),
         });
@@ -580,7 +581,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         if (!ausentismoEditando) return;
 
         router.post(
-            route('gente.ausentismo.actualizar'),
+            route('gente.plan-premiacion.actualizar-ausentismo'),
             {
                 colaborador_id: ausentismoEditando.id,
                 mes,
@@ -1450,7 +1451,9 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                         >
                                                             {colab.porcentaje_ausentismo_label}
                                                             {colab.ausentismo_observacion && (
-                                                                <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
+                                                                <span className="ml-1 inline-block max-w-48 whitespace-normal text-left text-[10px] text-muted-foreground" title={colab.ausentismo_observacion}>
+                                                                    {colab.ausentismo_observacion}
+                                                                </span>
                                                             )}
                                                             {colab.ausentismo_es_manual && (
                                                                 <span className="ml-1 text-[10px] text-muted-foreground">Manual</span>

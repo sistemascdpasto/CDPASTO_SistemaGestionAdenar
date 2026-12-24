@@ -123,6 +123,38 @@ class PlanPremiacionController extends Controller
     }
 
     /**
+     * @param array{fechas_sin_entrada?: array<int, string>} $calculo
+     */
+    private function observacionAusentismo(
+        string $centro,
+        bool $esManual,
+        bool $aprobado,
+        ?string $observacionManual,
+        array $calculo,
+    ): ?string {
+        if ($centro !== 'UC') {
+            return null;
+        }
+
+        $observaciones = filled($observacionManual) && $esManual
+            ? [trim($observacionManual)]
+            : [];
+
+        if (! $aprobado) {
+            $diasFaltados = array_map(
+                fn (string $fecha): string => Carbon::parse($fecha)->format('d/m'),
+                $calculo['fechas_sin_entrada'] ?? [],
+            );
+
+            if ($diasFaltados !== []) {
+                $observaciones[] = 'Días sin entrada: '.implode(', ', $diasFaltados);
+            }
+        }
+
+        return $observaciones !== [] ? implode(' · ', $observaciones) : null;
+    }
+
+    /**
      * SAC se asigna a toda la tripulación de la modulación del período que
      * comparte el documento de transporte del caso.
      *
@@ -712,6 +744,13 @@ class PlanPremiacionController extends Controller
             $ausentismoAprobado     = $centro === 'UD' ? $ausentismoAprobadoUd : $ausentismoAprobadoUc;
             $porcentajeAusentismo   = $ausentismoAprobado ? 100.0 : 0.0;
             $porcentajeAusentismoLabel = $ausentismoAprobado ? '100%' : '0%';
+            $ausentismoObservacion = $this->observacionAusentismo(
+                $centro,
+                $ausentismoUcManual,
+                $ausentismoAprobadoUc,
+                $manualAusentismo?->ausentismo_observacion,
+                $ausentismoPlaneacion[$colaborador->id] ?? [],
+            );
             $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
             $porcentajeLlegadasTardeLabel = $llegadasTardeAprobado ? '100%' : '0%';
 
@@ -979,7 +1018,8 @@ class PlanPremiacionController extends Controller
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
                 'porcentaje_ausentismo_label'  => $porcentajeAusentismoLabel,
                 'ausentismo_es_manual' => $centro === 'UC' && $ausentismoUcManual,
-                'ausentismo_observacion' => $centro === 'UC' && $ausentismoUcManual
+                'ausentismo_observacion' => $ausentismoObservacion,
+                'ausentismo_observacion_manual' => $centro === 'UC' && $ausentismoUcManual
                     ? $manualAusentismo?->ausentismo_observacion
                     : null,
                 'porcentaje_llegadas_tarde'    => $porcentajeLlegadasTarde,
@@ -1596,6 +1636,13 @@ class PlanPremiacionController extends Controller
                 ? (bool) $manualCheck->ausentismo_ok
                 : (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true));
         $porcentajeAusentismo = $ausentismoAprobado ? 100.0 : 0.0;
+        $ausentismoObservacion = $this->observacionAusentismo(
+            $centro,
+            $ausentismoUcManual,
+            $ausentismoAprobado,
+            $manualCheck?->ausentismo_observacion,
+            $ausentismoPlaneacion[$colaborador->id] ?? [],
+        );
         $llegadasTardeAprobado = (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
         $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
 
@@ -1661,9 +1708,7 @@ class PlanPremiacionController extends Controller
                 'ausentismo'     => [
                     'valor' => $porcentajeAusentismo,
                     'label' => $ausentismoAprobado ? '100%' : '0%',
-                    'observacion' => $centro === 'UC' && $ausentismoUcManual
-                        ? $manualCheck?->ausentismo_observacion
-                        : null,
+                    'observacion' => $ausentismoObservacion,
                     'es_manual' => $centro === 'UC' && $ausentismoUcManual,
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo',
                     'meta_desc' => $centro === 'UC'

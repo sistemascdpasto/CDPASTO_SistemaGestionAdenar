@@ -153,6 +153,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
 
         Route::post('plan-premiacion/actualizar-dpo', [PlanPremiacionController::class, 'actualizarDpo'])
             ->name('plan-premiacion.actualizar-dpo');
+        Route::post('plan-premiacion/actualizar-ausentismo', [AusentismoController::class, 'actualizar'])
+            ->name('plan-premiacion.actualizar-ausentismo');
         Route::post('plan-premiacion/actualizar-marcaciones', [PlanPremiacionController::class, 'actualizarMalasMarcaciones'])
             ->name('plan-premiacion.actualizar-marcaciones');
 
@@ -195,9 +197,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('calificaciones.importar');
         Route::post('calificaciones/limpiar', [ColaboradorCalificacionController::class, 'limpiar'])
             ->name('calificaciones.limpiar');
-
-        Route::post('ausentismo/actualizar', [AusentismoController::class, 'actualizar'])
-            ->name('ausentismo.actualizar');
 
         // Contratos - Subir y eliminar documentación de contrato
         Route::get('contratos/{colaborador}/archivos/{tipo}/{registro}', [ContratosController::class, 'descargarArchivo'])
@@ -300,10 +299,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad|Reparto|Flota
             ->name('calificaciones.index');
         Route::get('calificaciones/exportar', [ColaboradorCalificacionController::class, 'exportar'])
             ->name('calificaciones.exportar');
-
-        // Ausentismo UC (Planeación + GeoVictoria y captura manual)
-        Route::get('ausentismo', [AusentismoController::class, 'index'])
-            ->name('ausentismo.index');
 
         // Contratos (Lectura)
         Route::get('contratos', [ContratosController::class, 'index'])

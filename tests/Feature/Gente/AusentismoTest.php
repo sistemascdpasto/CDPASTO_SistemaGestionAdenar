@@ -27,7 +27,7 @@ class AusentismoTest extends TestCase
         return $user;
     }
 
-    public function test_vista_calcula_ausentismo_uc_con_planeacion_y_campo_entrada(): void
+    public function test_plan_premiacion_calcula_ausentismo_uc_con_planeacion_y_campo_entrada(): void
     {
         $user = $this->genteUser();
         [$mes, $anio, $fecha] = $this->periodoAnterior();
@@ -53,25 +53,25 @@ class AusentismoTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('gente.ausentismo.index', ['mes' => $mes, 'anio' => $anio]))
+            ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('gente/ausentismo/index')
+                ->component('gente/plan-premiacion/index')
                 ->where('colaboradores', function ($rows) use ($sinEntrada, $conEntrada, $sinRegistro, $sinProgramacion, $ud, $fecha) {
                     $porId = collect($rows)->keyBy('id');
 
                     return ! Schema::hasTable('ausentismos')
                         && isset($porId[$sinEntrada->id], $porId[$conEntrada->id], $porId[$sinRegistro->id], $porId[$sinProgramacion->id])
                         && ! isset($porId[$ud->id])
-                        && $porId[$sinEntrada->id]['estado_label'] === '0%'
-                        && $porId[$sinEntrada->id]['fechas_sin_entrada'] === [$fecha]
-                        && $porId[$sinRegistro->id]['estado_label'] === '0%'
-                        && $porId[$conEntrada->id]['estado_label'] === '100%'
-                        && $porId[$sinProgramacion->id]['estado_label'] === '100%';
+                        && $porId[$sinEntrada->id]['porcentaje_ausentismo_label'] === '0%'
+                        && $porId[$sinEntrada->id]['ausentismo_observacion'] === 'Días sin entrada: '.Carbon::parse($fecha)->format('d/m')
+                        && $porId[$sinRegistro->id]['porcentaje_ausentismo_label'] === '0%'
+                        && $porId[$conEntrada->id]['porcentaje_ausentismo_label'] === '100%'
+                        && $porId[$sinProgramacion->id]['porcentaje_ausentismo_label'] === '100%';
                 }));
     }
 
-    public function test_calculo_considera_toda_la_programacion_del_mes_y_excluye_los_meses_vecinos(): void
+    public function test_plan_premiacion_muestra_solo_los_dias_sin_entrada_del_mes_seleccionado(): void
     {
         $user = $this->genteUser();
         [$mes, $anio] = $this->periodoAnterior();
@@ -96,17 +96,15 @@ class AusentismoTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('gente.ausentismo.index', ['mes' => $mes, 'anio' => $anio]))
+            ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
+            ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('colaboradores', function ($rows) use ($colaborador, $inicio, $fin) {
+                ->component('gente/plan-premiacion/index')
+                ->where('colaboradores', function ($rows) use ($colaborador, $inicio) {
                     $row = collect($rows)->firstWhere('id', $colaborador->id);
 
-                    return $row['fechas_programadas'] === [
-                        $inicio->toDateString(),
-                        $fin->toDateString(),
-                    ]
-                        && $row['fechas_sin_entrada'] === [$inicio->toDateString()]
-                        && $row['estado_label'] === '0%';
+                    return $row['porcentaje_ausentismo_label'] === '0%'
+                        && $row['ausentismo_observacion'] === 'Días sin entrada: '.$inicio->format('d/m');
                 }));
     }
 
@@ -123,7 +121,7 @@ class AusentismoTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('gente.ausentismo.actualizar'), [
+            ->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
                 'colaborador_id' => $colaborador->id,
                 'mes' => $mes,
                 'anio' => $anio,
@@ -169,7 +167,7 @@ class AusentismoTest extends TestCase
                 }));
 
         $this->actingAs($user)
-            ->post(route('gente.ausentismo.actualizar'), [
+            ->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
                 'colaborador_id' => $colaborador->id,
                 'mes' => $mes,
                 'anio' => $anio,
@@ -186,11 +184,12 @@ class AusentismoTest extends TestCase
         $this->actingAs($user)
             ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
             ->assertInertia(fn ($page) => $page
-                ->where('colaboradores', function ($rows) use ($colaborador) {
+                ->where('colaboradores', function ($rows) use ($colaborador, $fecha) {
                     $row = collect($rows)->firstWhere('id', $colaborador->id);
 
                     return $row['porcentaje_ausentismo_label'] === '0%'
-                        && $row['ausentismo_es_manual'] === false;
+                        && $row['ausentismo_es_manual'] === false
+                        && $row['ausentismo_observacion'] === 'Días sin entrada: '.Carbon::parse($fecha)->format('d/m');
                 }));
     }
 
@@ -201,7 +200,7 @@ class AusentismoTest extends TestCase
         $colaborador = $this->colaborador('30000001', 'Colaborador', 'UD', 'UD');
 
         $this->actingAs($user)
-            ->post(route('gente.ausentismo.actualizar'), [
+            ->post(route('gente.plan-premiacion.actualizar-ausentismo'), [
                 'colaborador_id' => $colaborador->id,
                 'mes' => $mes,
                 'anio' => $anio,
