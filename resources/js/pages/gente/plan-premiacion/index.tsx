@@ -265,6 +265,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : null
     );
     const [dpoEditando, setDpoEditando] = useState<ColaboradorItem | null>(null);
+    const [ausentismoEditando, setAusentismoEditando] = useState<ColaboradorItem | null>(null);
     const [marcacionesEditando, setMarcacionesEditando] = useState<ColaboradorItem | null>(null);
     const dpoForm = useForm({
         colaborador_id: 0,
@@ -273,6 +274,14 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         centro: 'UC',
         dpo_ok: true,
         dpo_observacion: '',
+    });
+    const ausentismoForm = useForm({
+        colaborador_id: 0,
+        mes,
+        anio,
+        manual: true,
+        ausentismo_ok: true,
+        ausentismo_observacion: '',
     });
     const marcacionesForm = useForm({
         colaborador_id: 0,
@@ -543,6 +552,48 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         });
     };
 
+    const abrirEdicionAusentismo = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!puede_editar || centro !== 'UC') return;
+
+        ausentismoForm.clearErrors();
+        ausentismoForm.setData({
+            colaborador_id: colaborador.id,
+            mes,
+            anio,
+            manual: true,
+            ausentismo_ok: colaborador.porcentaje_ausentismo >= 100,
+            ausentismo_observacion: colaborador.ausentismo_observacion ?? '',
+        });
+        setAusentismoEditando(colaborador);
+    };
+
+    const guardarAusentismo = (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        ausentismoForm.post(route('gente.ausentismo.actualizar'), {
+            preserveScroll: true,
+            onSuccess: () => setAusentismoEditando(null),
+        });
+    };
+
+    const restablecerAusentismoAutomatico = () => {
+        if (!ausentismoEditando) return;
+
+        router.post(
+            route('gente.ausentismo.actualizar'),
+            {
+                colaborador_id: ausentismoEditando.id,
+                mes,
+                anio,
+                manual: false,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setAusentismoEditando(null),
+            },
+        );
+    };
+
     const abrirEdicionMarcaciones = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
         e.stopPropagation();
         if (!puede_editar || centro !== 'UC') return;
@@ -647,6 +698,80 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                             </Button>
                             <Button type="submit" disabled={dpoForm.processing}>
                                 {dpoForm.processing ? 'Guardando...' : 'Guardar DPO'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={ausentismoEditando !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setAusentismoEditando(null);
+                        ausentismoForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Editar Ausentismo manual</DialogTitle>
+                        <DialogDescription>
+                            {ausentismoEditando?.nombre_completo} · {mes}/{anio} · El resultado manual prevalece sobre Planeación y GeoVictoria para este mes.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={guardarAusentismo} className="space-y-4">
+                        <InputError message={ausentismoForm.errors.mes} />
+                        <div className="grid gap-2">
+                            <label htmlFor="plan-ausentismo-estado" className="text-sm font-medium">Resultado manual</label>
+                            <Select
+                                value={ausentismoForm.data.ausentismo_ok ? '100' : '0'}
+                                onValueChange={(value) => ausentismoForm.setData('ausentismo_ok', value === '100')}
+                                disabled={ausentismoForm.processing}
+                            >
+                                <SelectTrigger id="plan-ausentismo-estado">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="100">100% — Cumple</SelectItem>
+                                    <SelectItem value="0">0% — No cumple</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError message={ausentismoForm.errors.ausentismo_ok} />
+                        </div>
+                        <div className="grid gap-2">
+                            <label htmlFor="plan-ausentismo-observacion" className="text-sm font-medium">Observación (opcional)</label>
+                            <Textarea
+                                id="plan-ausentismo-observacion"
+                                value={ausentismoForm.data.ausentismo_observacion}
+                                onChange={(event) => ausentismoForm.setData('ausentismo_observacion', event.target.value)}
+                                maxLength={2000}
+                                rows={4}
+                                disabled={ausentismoForm.processing}
+                            />
+                            <InputError message={ausentismoForm.errors.ausentismo_observacion} />
+                        </div>
+                        <DialogFooter>
+                            {ausentismoEditando?.ausentismo_es_manual && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={ausentismoForm.processing}
+                                    onClick={restablecerAusentismoAutomatico}
+                                >
+                                    Restablecer automático
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={ausentismoForm.processing}
+                                onClick={() => setAusentismoEditando(null)}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={ausentismoForm.processing}>
+                                {ausentismoForm.processing ? 'Guardando...' : 'Guardar Ausentismo'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1300,7 +1425,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 </TableCell>
                                                 )}
 
-                                                {/* Ausentismo UC se edita desde su módulo; UD conserva su captura actual */}
+                                                {/* Ausentismo UC se captura manualmente por mes; UD conserva su toggle */}
                                                 {cv('ausentismo') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
                                                     {centro === 'UD' ? (
@@ -1314,17 +1439,23 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                             {colab.porcentaje_ausentismo_label}
                                                         </button>
                                                     ) : (
-                                                        <span
+                                                        <button
+                                                            type="button"
+                                                            disabled={!puede_editar}
+                                                            onClick={(event) => abrirEdicionAusentismo(colab, event)}
                                                             title={colab.ausentismo_observacion || (colab.ausentismo_es_manual
-                                                                ? 'Resultado manual'
-                                                                : 'Cálculo automático: Planeación y Entrada de GeoVictoria')}
-                                                            className="text-foreground"
+                                                                ? 'Editar resultado manual de Ausentismo'
+                                                                : 'Editar manualmente; sin cambios se conserva el cálculo de Planeación y GeoVictoria')}
+                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                         >
                                                             {colab.porcentaje_ausentismo_label}
                                                             {colab.ausentismo_observacion && (
                                                                 <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
                                                             )}
-                                                        </span>
+                                                            {colab.ausentismo_es_manual && (
+                                                                <span className="ml-1 text-[10px] text-muted-foreground">Manual</span>
+                                                            )}
+                                                        </button>
                                                     )}
                                                 </TableCell>
                                                 )}

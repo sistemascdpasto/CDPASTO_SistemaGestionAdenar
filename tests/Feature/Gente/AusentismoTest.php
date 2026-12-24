@@ -71,6 +71,45 @@ class AusentismoTest extends TestCase
                 }));
     }
 
+    public function test_calculo_considera_toda_la_programacion_del_mes_y_excluye_los_meses_vecinos(): void
+    {
+        $user = $this->genteUser();
+        [$mes, $anio] = $this->periodoAnterior();
+        $colaborador = $this->colaborador('15000001', 'Mes', 'Completo', 'UC');
+        $inicio = Carbon::create($anio, $mes, 1)->startOfMonth();
+        $fin = $inicio->copy()->endOfMonth();
+        $fechasProgramadas = [
+            $inicio->toDateString(),
+            $fin->toDateString(),
+            $inicio->copy()->subDay()->toDateString(),
+            $fin->copy()->addDay()->toDateString(),
+        ];
+
+        foreach ($fechasProgramadas as $fecha) {
+            $this->programar($colaborador, 'UC', $fecha);
+        }
+
+        GeovictoriaAsistencia::create([
+            'identificador' => $colaborador->cedula,
+            'fecha' => $fin->toDateString(),
+            'entrada' => '07:00',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('gente.ausentismo.index', ['mes' => $mes, 'anio' => $anio]))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($rows) use ($colaborador, $inicio, $fin) {
+                    $row = collect($rows)->firstWhere('id', $colaborador->id);
+
+                    return $row['fechas_programadas'] === [
+                        $inicio->toDateString(),
+                        $fin->toDateString(),
+                    ]
+                        && $row['fechas_sin_entrada'] === [$inicio->toDateString()]
+                        && $row['estado_label'] === '0%';
+                }));
+    }
+
     public function test_captura_manual_uc_con_observacion_prevalece_y_puede_restablecerse(): void
     {
         $user = $this->genteUser();
@@ -102,6 +141,21 @@ class AusentismoTest extends TestCase
             'ausentismo_manualizado' => true,
             'ausentismo_observacion' => 'Validado manualmente.',
         ]);
+
+        $mesAnterior = Carbon::create($anio, $mes, 1)->subMonthNoOverflow();
+        $this->actingAs($user)
+            ->get(route('gente.plan-premiacion.index', [
+                'mes' => $mesAnterior->month,
+                'anio' => $mesAnterior->year,
+                'centro' => 'UC',
+            ]))
+            ->assertInertia(fn ($page) => $page
+                ->where('colaboradores', function ($rows) use ($colaborador) {
+                    $row = collect($rows)->firstWhere('id', $colaborador->id);
+
+                    return $row['porcentaje_ausentismo_label'] === '100%'
+                        && $row['ausentismo_es_manual'] === false;
+                }));
 
         $this->actingAs($user)
             ->get(route('gente.plan-premiacion.index', ['mes' => $mes, 'anio' => $anio, 'centro' => 'UC']))
