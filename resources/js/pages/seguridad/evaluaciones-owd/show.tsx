@@ -159,6 +159,7 @@ export default function EvaluacionOwdShow({ evaluacionOwd }: { evaluacionOwd: Ev
                         <Table>
                             <TableHeader>
                                 <TableRow>
+                                    <TableHead>Fecha</TableHead>
                                     <TableHead>Proceso</TableHead>
                                     <TableHead>Actividad</TableHead>
                                     <TableHead>Tarea</TableHead>
@@ -171,6 +172,11 @@ export default function EvaluacionOwdShow({ evaluacionOwd }: { evaluacionOwd: Ev
                             <TableBody>
                                 {evaluacionOwd.preguntas.map((pregunta) => (
                                     <TableRow key={pregunta.id} className={pregunta.puntuacion === 'No OK' ? 'bg-destructive/5' : undefined}>
+                                        <TableCell>
+                                            {evaluacionOwd.fecha_evaluacion
+                                                ? new Date(evaluacionOwd.fecha_evaluacion).toLocaleString()
+                                                : '—'}
+                                        </TableCell>
                                         <TableCell className="max-w-48">{pregunta.proceso ?? '—'}</TableCell>
                                         <TableCell className="max-w-48">{pregunta.actividad ?? '—'}</TableCell>
                                         <TableCell className="max-w-xs">

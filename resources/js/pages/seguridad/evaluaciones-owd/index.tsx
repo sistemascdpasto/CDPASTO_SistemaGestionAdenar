@@ -24,7 +24,6 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 
 interface EvaluacionResumen {
     id: number;
-    fecha_evaluacion: string | null;
     pillar: string | null;
     preguntas_filtradas_count: number;
 }
@@ -330,13 +329,10 @@ export default function EvaluacionesOwdIndex({
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>Fecha</TableHead>
                                 <TableHead>Evaluado</TableHead>
                                 <TableHead>Evaluador</TableHead>
-                                <TableHead>Pillar</TableHead>
-                                <TableHead>Proceso / Tarea</TableHead>
-                                <TableHead>Puntuación</TableHead>
-                                <TableHead>Plan de acción</TableHead>
+                                <TableHead>Evaluaciones</TableHead>
+                                <TableHead>Última fecha</TableHead>
                                 <TableHead className="text-right">Acciones</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -376,7 +372,6 @@ export default function EvaluacionesOwdIndex({
                                                     <Table>
                                                         <TableHeader>
                                                             <TableRow>
-                                                                <TableHead>Fecha</TableHead>
                                                                 <TableHead>Pillar</TableHead>
                                                                 <TableHead>Preguntas coincidentes</TableHead>
                                                                 <TableHead className="text-right">Acciones</TableHead>
@@ -385,11 +380,6 @@ export default function EvaluacionesOwdIndex({
                                                         <TableBody>
                                                             {grupo.evaluaciones.map((evaluacion) => (
                                                                 <TableRow key={evaluacion.id}>
-                                                                    <TableCell>
-                                                                        {evaluacion.fecha_evaluacion
-                                                                            ? new Date(evaluacion.fecha_evaluacion).toLocaleString()
-                                                                            : '—'}
-                                                                    </TableCell>
                                                                     <TableCell>{evaluacion.pillar ?? '—'}</TableCell>
                                                                     <TableCell>{evaluacion.preguntas_filtradas_count}</TableCell>
                                                                     <TableCell className="text-right">

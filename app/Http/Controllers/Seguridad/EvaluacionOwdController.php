@@ -161,7 +161,6 @@ class EvaluacionOwdController extends Controller
                 'ultima_fecha' => $grupo->ultima_fecha,
                 'evaluaciones' => $evaluacionesDelGrupo->map(fn (EvaluacionOwd $evaluacion) => [
                     'id' => $evaluacion->id,
-                    'fecha_evaluacion' => $evaluacion->fecha_evaluacion,
                     'pillar' => $evaluacion->pillar,
                     'preguntas_filtradas_count' => $evaluacion->preguntas_filtradas_count,
                 ])->values(),

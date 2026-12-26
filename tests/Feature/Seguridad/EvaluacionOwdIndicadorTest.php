@@ -23,7 +23,7 @@ class EvaluacionOwdIndicadorTest extends TestCase
         return $user;
     }
 
-    public function test_lista_agrupa_por_evaluador_y_evaluado_y_detalla_las_fechas(): void
+    public function test_lista_agrupa_por_evaluador_y_evaluado_en_el_mes(): void
     {
         $user = $this->seguridadUser();
         $crearColaborador = fn (string $cedula, string $nombre, string $qr) => Colaborador::create([
@@ -71,7 +71,6 @@ class EvaluacionOwdIndicadorTest extends TestCase
                 ->has('grupos.data', 3)
                 ->where('grupos.data.0.evaluaciones_count', 2)
                 ->has('grupos.data.0.evaluaciones', 2)
-                ->where('grupos.data.0.evaluaciones.0.fecha_evaluacion', fn ($fecha) => is_string($fecha) && $fecha !== '')
             );
     }
 
