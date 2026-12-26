@@ -28,6 +28,7 @@ class EnsureSubmoduleAccess
     private const SPECIAL_PREFIXES = [
         'cinco-porques' => ['reparto', 'cinco-porques'],
         'portal/mis-acis' => ['seguridad', 'mis-acis'],
+        'portal/mis-evaluaciones-owd' => ['seguridad', 'mis-evaluaciones-owd'],
     ];
 
     public function handle(Request $request, Closure $next): Response

@@ -8,6 +8,7 @@ use App\Http\Controllers\Colaborador\CompensacionVariableColaboradorController;
 use App\Http\Controllers\Colaborador\CondicionSaludController;
 use App\Http\Controllers\Colaborador\EncuestaMorbilidadController;
 use App\Http\Controllers\Colaborador\IncidenciaGeovictoriaController;
+use App\Http\Controllers\Colaborador\EvaluacionOwdPortalController;
 use App\Http\Controllers\Colaborador\PortalController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +22,9 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Administrador|Seguridad']
         Route::get('mis-acis', [AciPortalController::class, 'index'])
             ->middleware('submodule.access')
             ->name('mis-acis');
+        Route::get('mis-evaluaciones-owd', [EvaluacionOwdPortalController::class, 'index'])
+            ->middleware('submodule.access')
+            ->name('mis-evaluaciones-owd');
         Route::get('mis-rutas-reparto', [PortalController::class, 'misRutasReparto'])->name('mis-rutas-reparto');
         Route::get('mis-indicadores-reparto', [PortalController::class, 'misIndicadoresReparto'])->name('mis-indicadores-reparto');
         Route::get('mi-plan-premiacion', [PortalController::class, 'miPlanPremiacion'])->name('mi-plan-premiacion');

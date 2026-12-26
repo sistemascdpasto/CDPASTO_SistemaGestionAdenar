@@ -16,7 +16,6 @@ use App\Http\Controllers\Seguridad\EvaluacionMedicaExportController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdCumplimientoController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdExportController;
-use App\Http\Controllers\Seguridad\EvaluacionOwdImportacionController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdImportController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdIndicadorController;
 use App\Http\Controllers\Seguridad\EvaluacionRecomendacionController;
@@ -104,8 +103,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad', 'submodule.
         Route::post('evaluaciones-owd/importar', [EvaluacionOwdImportController::class, 'store'])->name('evaluaciones-owd.importar');
         Route::get('evaluaciones-owd/exportar', [EvaluacionOwdExportController::class, 'evaluaciones'])->name('evaluaciones-owd.exportar');
         Route::get('evaluaciones-owd-indicadores', [EvaluacionOwdIndicadorController::class, 'index'])->name('evaluaciones-owd.indicadores');
-        Route::get('evaluaciones-owd-incumplimientos', [EvaluacionOwdController::class, 'incumplimientos'])->name('evaluaciones-owd.incumplimientos');
-        Route::get('evaluaciones-owd-importaciones', [EvaluacionOwdImportacionController::class, 'index'])->name('evaluaciones-owd.importaciones');
+        Route::redirect('evaluaciones-owd-incumplimientos', '/modules/seguridad/evaluaciones-owd')->name('evaluaciones-owd.incumplimientos');
+        Route::redirect('evaluaciones-owd-importaciones', '/modules/seguridad/evaluaciones-owd')->name('evaluaciones-owd.importaciones');
         Route::get('evaluaciones-owd-cumplimiento/{colaborador}/historial', [EvaluacionOwdCumplimientoController::class, 'historial'])
             ->name('evaluaciones-owd.cumplimiento.historial');
         Route::get('evaluaciones-owd-cumplimiento/{colaborador}', [EvaluacionOwdCumplimientoController::class, 'show'])
@@ -116,9 +115,9 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad', 'submodule.
         Route::get('evaluaciones-owd/{evaluacionOwd}', [EvaluacionOwdController::class, 'show'])->name('evaluaciones-owd.show');
 
         // Planes de accion generados a partir de incumplimientos OWD (HU-039/042).
-        Route::get('planes-accion-owd/priorizacion', [PlanAccionOwdController::class, 'priorizacion'])->name('planes-accion-owd.priorizacion');
+        Route::redirect('planes-accion-owd/priorizacion', '/modules/seguridad/evaluaciones-owd')->name('planes-accion-owd.priorizacion');
         Route::get('planes-accion-owd/exportar', [EvaluacionOwdExportController::class, 'planesAccion'])->name('planes-accion-owd.exportar');
-        Route::get('planes-accion-owd', [PlanAccionOwdController::class, 'index'])->name('planes-accion-owd.index');
+        Route::redirect('planes-accion-owd', '/modules/seguridad/evaluaciones-owd')->name('planes-accion-owd.index');
         Route::patch('planes-accion-owd/{planAccionOwd}', [PlanAccionOwdController::class, 'update'])->name('planes-accion-owd.update');
         Route::post('planes-accion-owd/{planAccionOwd}/seguimientos', [PlanAccionOwdSeguimientoController::class, 'store'])
             ->name('planes-accion-owd.seguimientos.store');

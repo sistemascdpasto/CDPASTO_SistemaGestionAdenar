@@ -29,8 +29,8 @@ import {
     MapPinned,
     ShieldCheck,
     Shirt,
-    Stethoscope,
     Star,
+    Stethoscope,
     TestTube,
     Timer,
     Trophy,
@@ -115,9 +115,6 @@ export const modules: ModuleDef[] = [
                 submodules: [
                     { title: 'Evaluaciones', slug: 'evaluaciones-owd', icon: ClipboardList },
                     { title: 'Indicadores', slug: 'evaluaciones-owd-indicadores', icon: BarChart3 },
-                    { title: 'Incumplimientos', slug: 'evaluaciones-owd-incumplimientos', icon: AlertTriangle },
-                    { title: 'Planes de Acción', slug: 'planes-accion-owd', icon: ListTodo },
-                    { title: 'Historial de Cargas', slug: 'evaluaciones-owd-importaciones', icon: FileStack },
                 ],
             },
             {
@@ -177,7 +174,12 @@ export const modules: ModuleDef[] = [
                 allowedRoles: ['Administrador', 'Colaborador', 'Reparto'],
                 submodules: [
                     { title: 'Eventos Diarios', slug: 'eventos-tripulacion', moduleSlugOverride: 'reparto', icon: Users },
-                    { title: 'Compensación Variable Diaria', slug: 'compensacion-variable-diaria', moduleSlugOverride: 'reparto', icon: CalendarDays },
+                    {
+                        title: 'Compensación Variable Diaria',
+                        slug: 'compensacion-variable-diaria',
+                        moduleSlugOverride: 'reparto',
+                        icon: CalendarDays,
+                    },
                     { title: 'Compensación Variable', slug: 'compensacion-variable', moduleSlugOverride: 'reparto', icon: DollarSign },
                 ],
             },

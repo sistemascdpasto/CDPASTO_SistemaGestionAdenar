@@ -84,4 +84,25 @@ class PlanAccionOwdTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    public function test_vista_de_planes_de_accion_redirige_a_evaluaciones_owd(): void
+    {
+        $user = $this->seguridadUser();
+
+        $this->actingAs($user)
+            ->get(route('seguridad.evaluaciones-owd.incumplimientos'))
+            ->assertRedirect(route('seguridad.evaluaciones-owd.index'));
+
+        $this->actingAs($user)
+            ->get(route('seguridad.evaluaciones-owd.importaciones'))
+            ->assertRedirect(route('seguridad.evaluaciones-owd.index'));
+
+        $this->actingAs($user)
+            ->get(route('seguridad.planes-accion-owd.index'))
+            ->assertRedirect(route('seguridad.evaluaciones-owd.index'));
+
+        $this->actingAs($user)
+            ->get(route('seguridad.planes-accion-owd.priorizacion'))
+            ->assertRedirect(route('seguridad.evaluaciones-owd.index'));
+    }
 }

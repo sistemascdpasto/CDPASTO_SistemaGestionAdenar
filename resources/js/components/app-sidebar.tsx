@@ -17,9 +17,9 @@ import {
     AlertTriangle,
     BellRing,
     Calendar,
-    Clock,
     ClipboardCheck,
     ClipboardList,
+    Clock,
     DollarSign,
     Fuel,
     GraduationCap,
@@ -130,11 +130,19 @@ export function AppSidebar() {
               { title: 'Alertas', url: '/portal/alertas', icon: BellRing, color: '#3F7A22' },
               { title: 'Condición de Salud', url: '/portal/condicion-salud', icon: HeartPulse, color: '#3F7A22' },
               { title: 'Encuesta de Morbilidad', url: '/portal/encuesta-morbilidad', icon: Stethoscope, color: '#3F7A22' },
-              { title: 'Medición de Tiempos en Inventario', url: '/modules/reparto/medicion-tiempos-inventario/create', icon: Clock, color: '#D4102A' },
+              {
+                  title: 'Medición de Tiempos en Inventario',
+                  url: '/modules/reparto/medicion-tiempos-inventario/create',
+                  icon: Clock,
+                  color: '#D4102A',
+              },
               { title: 'Mi Compensación Diaria', url: '/portal/mi-compensacion', icon: Calendar, color: '#0891B2' },
               { title: 'Mi Compensación Variable', url: '/portal/mi-compensacion-variable', icon: DollarSign, color: '#15803d' },
               ...(auth.accessibleSubmodules.seguridad?.includes('mis-acis')
                   ? [{ title: 'Mis ACI', url: '/portal/mis-acis', icon: ClipboardList, color: '#3F7A22' }]
+                  : []),
+              ...(auth.accessibleSubmodules.seguridad?.includes('mis-evaluaciones-owd')
+                  ? [{ title: 'Mis Evaluaciones OWD', url: '/portal/mis-evaluaciones-owd', icon: ClipboardList, color: '#3F7A22' }]
                   : []),
               { title: 'Mi Perfil', url: '/portal/perfil', icon: User, color: '#3F7A22' },
               { title: 'Mi Plan Padrinos', url: '/modules/gente/plan-padrinos/parejas', icon: UserCheck, color: '#7C3AED' },
