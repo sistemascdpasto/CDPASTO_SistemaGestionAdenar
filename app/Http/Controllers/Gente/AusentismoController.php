@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Gente;
 
 use App\Http\Controllers\Controller;
 use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\Gente\PlanPremiacionGenteConfiguracion;
 use App\Models\Seguridad\Colaborador;
 use App\Services\Gente\AusentismoPlaneacionService;
 use Carbon\Carbon;
@@ -25,8 +26,8 @@ class AusentismoController extends Controller
             'ausentismo_observacion' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        if ($this->esPeriodoFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
         }
 
         $colaborador = Colaborador::query()
@@ -38,6 +39,16 @@ class AusentismoController extends Controller
         $programacion = $service->calcularPorPeriodo(collect([$colaborador]), $validated['mes'], $validated['anio']);
         $fechasProgramadas = $programacion[$colaborador->id]['fechas_programadas'] ?? [];
         $centro = mb_strtoupper(trim((string) $colaborador->centro), 'UTF-8');
+        $modoGente = $centro === 'UC' ? PlanPremiacionGenteConfiguracion::query()
+            ->where('centro', 'UC')
+            ->where('mes', $validated['mes'])
+            ->where('anio', $validated['anio'])
+            ->value('modo_gente') : null;
+        if ($modoGente === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO
+            || ($modoGente === PlanPremiacionGenteConfiguracion::MODO_MANUAL && ! $request->boolean('manual'))) {
+            return back()->withErrors(['modo_gente' => 'El modo de Gente seleccionado no permite este cambio individual.']);
+        }
+
         $checklist = ChecklistPlanPremiacion::query()
             ->where('colaborador_id', $colaborador->id)
             ->where('mes', $validated['mes'])
@@ -73,10 +84,16 @@ class AusentismoController extends Controller
             : 'El ausentismo volvió al cálculo de Planeación y GeoVictoria.');
     }
 
-    private function esPeriodoFuturo(int $mes, int $anio): bool
+    private function periodoNoPermitido(int $mes, int $anio): bool
     {
         $hoy = Carbon::today();
 
-        return $anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month);
+        $anioInicio = (int) config('plan-premiacion.anio_inicio');
+        $mesInicio = (int) config('plan-premiacion.mes_inicio');
+
+        return $anio < $anioInicio
+            || ($anio === $anioInicio && $mes < $mesInicio)
+            || $anio > $hoy->year
+            || ($anio === $hoy->year && $mes > $hoy->month);
     }
 }

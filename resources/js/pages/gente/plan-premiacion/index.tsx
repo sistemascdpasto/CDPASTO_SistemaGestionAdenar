@@ -49,13 +49,8 @@ const MESES = [
     { value: 12, label: 'Diciembre' },
 ];
 
-const ANIOS = [2024, 2025, 2026, 2027];
-
 const ANIO_ACTUAL = new Date().getFullYear();
 const MES_ACTUAL  = new Date().getMonth() + 1; // 1-based
-
-// Solo mostrar años que ya ocurrieron o el actual (nunca años futuros)
-const ANIOS_DISPONIBLES = ANIOS.filter((a) => a <= ANIO_ACTUAL);
 
 interface ColaboradorItem {
     id: number;
@@ -125,6 +120,8 @@ interface ColaboradorItem {
     dias_5s_incumplidos: number;
     dias_5s_excluidos: number;
     puntos_inspeccion_5s: number | null;
+    novedades_es_manual: boolean;
+    novedades_observacion: string | null;
     puntos_novedades: number | null;
     resultado_reparto: number;
     resultado_reparto_label: string;
@@ -141,21 +138,19 @@ interface ColaboradorItem {
 function ChecklistScoreCell({
     porcentaje,
     label,
-    diasEvaluables,
     diasCumplidos,
     puntos,
-    pesoMaximo,
+    diasEvaluables,
+    onShowDetalle,
 }: {
     porcentaje: number | null;
     label: string;
-    diasEvaluables: number | null;
     diasCumplidos: number | null;
     puntos: number | null;
-    pesoMaximo: number;
+    diasEvaluables: number | null;
+    onShowDetalle: (diasCumplidos: number, diasPlaneados: number) => void;
 }) {
-    const tieneDias = (diasEvaluables ?? 0) > 0;
-    const tienePuntos = puntos !== null;
-    const puntosLabel = (puntos ?? 0).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+    const esAplicable = puntos !== null;
     const colorClass = porcentaje === null
         ? 'text-muted-foreground'
         : porcentaje >= 100
@@ -166,23 +161,22 @@ function ChecklistScoreCell({
 
     return (
         <TableCell className="px-2 py-1 text-right text-xs">
-            <span
-                title={
-                    tieneDias
-                        ? `${diasCumplidos}/${diasEvaluables} días evaluables · ${puntosLabel}/${pesoMaximo.toLocaleString('es-CO')} puntos`
-                        : tienePuntos
-                          ? `Sin días evaluables · 0/${pesoMaximo.toLocaleString('es-CO')} puntos`
-                          : 'No aplica para este cargo'
-                }
-                className={`cursor-help tabular-nums ${colorClass}`}
-            >
-                {label}
-                {tienePuntos ? (
-                    <span className="ml-1 text-[10px] text-muted-foreground">
-                        ({tieneDias ? `${diasCumplidos}/${diasEvaluables} · ` : ''}{puntosLabel}/{pesoMaximo.toLocaleString('es-CO')} pts)
-                    </span>
-                ) : null}
-            </span>
+            {esAplicable ? (
+                <button
+                    type="button"
+                    title="Ver días cumplidos de los días planeados"
+                    aria-label={`Ver detalle de días: ${label}`}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onShowDetalle(diasCumplidos ?? 0, diasEvaluables ?? 0);
+                    }}
+                    className={`cursor-pointer tabular-nums underline-offset-2 hover:underline ${colorClass}`}
+                >
+                    {label}
+                </button>
+            ) : (
+                <span className={`tabular-nums ${colorClass}`}>{label}</span>
+            )}
         </TableCell>
     );
 }
@@ -213,8 +207,10 @@ interface Props {
     peores2?: ColaboradorItem[];
     cargos?: string[];
     filters: Filters;
+    periodo_minimo: { mes: number; anio: number };
     peso_componente_flota: number;
     puede_editar?: boolean;
+    modo_gente: 'actual' | 'manual' | 'automatico';
 }
 
 function CentroSelector({
@@ -251,9 +247,13 @@ const parseCargosFilter = (filterStr?: string): string[] => {
 };
 
 
-export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores2: _peores2 = [], cargos = [], filters, peso_componente_flota, puede_editar = false }: Props) {
+export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores2: _peores2 = [], cargos = [], filters, periodo_minimo, peso_componente_flota, puede_editar = false, modo_gente }: Props) {
     const [mes, setMes] = useState<number>(filters.mes || new Date().getMonth() + 1);
     const [anio, setAnio] = useState<number>(filters.anio || new Date().getFullYear());
+    const aniosDisponibles = Array.from(
+        { length: Math.max(0, ANIO_ACTUAL - periodo_minimo.anio + 1) },
+        (_, index) => periodo_minimo.anio + index,
+    );
     const [search, setSearch] = useState<string>(filters.search || '');
     const debouncedSearch = useDebouncedValue(search);
     const isFirstSearch = useRef(true);
@@ -265,9 +265,13 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const [centro, setCentro] = useState<'UC' | 'UD' | null>(
         filters.centro === 'UC' || filters.centro === 'UD' ? filters.centro : null
     );
+    const puedeEditarGente = puede_editar && modo_gente !== 'automatico';
     const [dpoEditando, setDpoEditando] = useState<ColaboradorItem | null>(null);
     const [ausentismoEditando, setAusentismoEditando] = useState<ColaboradorItem | null>(null);
     const [marcacionesEditando, setMarcacionesEditando] = useState<ColaboradorItem | null>(null);
+    const [novedadesEditando, setNovedadesEditando] = useState<ColaboradorItem | null>(null);
+    const [novedadesRestableciendo, setNovedadesRestableciendo] = useState(false);
+    const [detalleDias, setDetalleDias] = useState<{ cumplidos: number; planeados: number } | null>(null);
     const dpoForm = useForm({
         colaborador_id: 0,
         mes,
@@ -291,6 +295,15 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         centro: 'UC',
         malas_marcaciones_ok: true,
         malas_marcaciones_observacion: '',
+    });
+    const novedadesForm = useForm({
+        colaborador_id: 0,
+        mes,
+        anio,
+        centro: 'UC' as 'UC' | 'UD',
+        manual: true,
+        novedades_ok: true,
+        novedades_observacion: '',
     });
 
     // Paginación
@@ -452,9 +465,11 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     const handleAnioChange = (val: string) => {
         const a = parseInt(val, 10);
         setAnio(a);
-        // Si el año seleccionado es el actual y el mes actual supera el mes actual,
-        // lo recortamos al mes actual para no mostrar meses futuros.
-        const mesFinal = (a === ANIO_ACTUAL && mes > MES_ACTUAL) ? MES_ACTUAL : mes;
+        const mesInicial = a === periodo_minimo.anio ? periodo_minimo.mes : 1;
+        const mesFinal = Math.min(
+            Math.max(mes, mesInicial),
+            a === ANIO_ACTUAL ? MES_ACTUAL : 12,
+        );
         if (mesFinal !== mes) setMes(mesFinal);
         handleFilter(mesFinal, a, search, estado, selectedCargos);
     };
@@ -483,19 +498,73 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
         handleFilter(mes, anio, '', estado, [], newCentro);
     };
 
-    const handleToggleNovedades = (colaboradorId: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!puede_editar) return;
+    const handleModoGenteChange = (modo: string) => {
+        if (!puede_editar || !centro || !['actual', 'manual', 'automatico'].includes(modo)) return;
+
         router.post(
-            '/modules/gente/plan-premiacion/toggle-novedades',
-            { colaborador_id: colaboradorId, mes, anio, centro },
-            { preserveScroll: true }
+            route('gente.plan-premiacion.configurar-gente'),
+            { centro, mes, anio, modo_gente: modo },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setDpoEditando(null);
+                    setAusentismoEditando(null);
+                    setMarcacionesEditando(null);
+                },
+            },
+        );
+    };
+
+    const abrirEdicionNovedades = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!puede_editar || !centro) return;
+
+        novedadesForm.clearErrors();
+        novedadesForm.setData({
+            colaborador_id: colaborador.id,
+            mes,
+            anio,
+            centro,
+            manual: true,
+            novedades_ok: colaborador.porcentaje_novedades === null || colaborador.porcentaje_novedades >= 100,
+            novedades_observacion: colaborador.novedades_observacion ?? '',
+        });
+        setNovedadesEditando(colaborador);
+    };
+
+    const guardarNovedades = (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        novedadesForm.post(route('gente.plan-premiacion.actualizar-novedades'), {
+            preserveScroll: true,
+            onSuccess: () => setNovedadesEditando(null),
+        });
+    };
+
+    const restablecerNovedadesAutomatico = () => {
+        if (!novedadesEditando || !centro) return;
+
+        novedadesForm.clearErrors();
+        router.post(
+            route('gente.plan-premiacion.actualizar-novedades'),
+            {
+                colaborador_id: novedadesEditando.id,
+                mes,
+                anio,
+                centro,
+                manual: false,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setNovedadesRestableciendo(true),
+                onFinish: () => setNovedadesRestableciendo(false),
+                onSuccess: () => setNovedadesEditando(null),
+            },
         );
     };
 
     const handleToggleAusentismoUd = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UD') return;
+        if (!puedeEditarGente || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-gente',
             {
@@ -511,7 +580,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const handleToggleLlegadasTarde = (colaboradorId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UD') return;
+        if (!puedeEditarGente || centro !== 'UD') return;
         router.post(
             '/modules/gente/plan-premiacion/toggle-gente',
             { colaborador_id: colaboradorId, mes, anio, tipo: 'llegadas_tarde', centro },
@@ -531,7 +600,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const abrirEdicionDpo = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puedeEditarGente || centro !== 'UC') return;
 
         dpoForm.clearErrors();
         dpoForm.setData({
@@ -555,7 +624,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const abrirEdicionAusentismo = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puedeEditarGente || centro !== 'UC') return;
 
         ausentismoForm.clearErrors();
         ausentismoForm.setData({
@@ -597,7 +666,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
 
     const abrirEdicionMarcaciones = (colaborador: ColaboradorItem, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!puede_editar || centro !== 'UC') return;
+        if (!puedeEditarGente || centro !== 'UC') return;
 
         marcacionesForm.clearErrors();
         marcacionesForm.setData({
@@ -640,6 +709,19 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Plan Premiación - Módulo Gente" />
+
+            <Dialog open={detalleDias !== null} onOpenChange={(open) => {
+                if (!open) setDetalleDias(null);
+            }}>
+                <DialogContent className="sm:max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle>Días planeados</DialogTitle>
+                        <DialogDescription>
+                            {detalleDias && `${detalleDias.cumplidos} ${detalleDias.cumplidos === 1 ? 'día cumplido' : 'días cumplidos'} de ${detalleDias.planeados} ${detalleDias.planeados === 1 ? 'día planeado' : 'días planeados'}.`}
+                        </DialogDescription>
+                    </DialogHeader>
+                </DialogContent>
+            </Dialog>
 
             <Dialog
                 open={dpoEditando !== null}
@@ -753,7 +835,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                             <InputError message={ausentismoForm.errors.ausentismo_observacion} />
                         </div>
                         <DialogFooter>
-                            {ausentismoEditando?.ausentismo_es_manual && (
+                            {ausentismoEditando?.ausentismo_es_manual && modo_gente !== 'manual' && (
                                 <Button
                                     type="button"
                                     variant="ghost"
@@ -842,6 +924,80 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                             </Button>
                             <Button type="submit" disabled={marcacionesForm.processing}>
                                 {marcacionesForm.processing ? 'Guardando...' : 'Guardar Marcaciones'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={novedadesEditando !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setNovedadesEditando(null);
+                        novedadesForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Editar Novedades manual</DialogTitle>
+                        <DialogDescription>
+                            {novedadesEditando?.nombre_completo} · {mes}/{anio} · Este valor reemplaza la regla actual de Novedades para este período.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={guardarNovedades} className="space-y-4">
+                        <InputError message={novedadesForm.errors.mes} />
+                        <div className="grid gap-2">
+                            <label htmlFor="plan-novedades-estado" className="text-sm font-medium">Resultado manual</label>
+                            <Select
+                                value={novedadesForm.data.novedades_ok ? '100' : '0'}
+                                onValueChange={(value) => novedadesForm.setData('novedades_ok', value === '100')}
+                                disabled={novedadesForm.processing || novedadesRestableciendo}
+                            >
+                                <SelectTrigger id="plan-novedades-estado">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="100">100% — Cumple</SelectItem>
+                                    <SelectItem value="0">0% — No cumple</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <InputError message={novedadesForm.errors.novedades_ok} />
+                        </div>
+                        <div className="grid gap-2">
+                            <label htmlFor="plan-novedades-observacion" className="text-sm font-medium">Observación (opcional)</label>
+                            <Textarea
+                                id="plan-novedades-observacion"
+                                value={novedadesForm.data.novedades_observacion}
+                                onChange={(event) => novedadesForm.setData('novedades_observacion', event.target.value)}
+                                maxLength={2000}
+                                rows={4}
+                                disabled={novedadesForm.processing || novedadesRestableciendo}
+                            />
+                            <InputError message={novedadesForm.errors.novedades_observacion} />
+                        </div>
+                        <DialogFooter>
+                            {novedadesEditando?.novedades_es_manual && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={novedadesForm.processing || novedadesRestableciendo}
+                                    onClick={restablecerNovedadesAutomatico}
+                                >
+                                    Restablecer automático
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={novedadesForm.processing || novedadesRestableciendo}
+                                onClick={() => setNovedadesEditando(null)}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={novedadesForm.processing || novedadesRestableciendo}>
+                                {novedadesForm.processing ? 'Guardando...' : 'Guardar Novedades'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1031,6 +1187,36 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                     </div>
                 )}
 
+                {centro && (
+                    <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 shared-card">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h2 className="text-sm font-semibold text-foreground">Configuración de Gente · {centro} · {MESES[mes - 1]?.label} {anio}</h2>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    {modo_gente === 'automatico'
+                                        ? 'Se aplican las reglas actuales del módulo y se conservan las capturas manuales guardadas.'
+                                        : modo_gente === 'manual'
+                                          ? 'Los indicadores manuales se pueden editar por colaborador con los valores establecidos en cada módulo.'
+                                          : 'Se conserva el comportamiento actual de cada indicador.'}
+                                </p>
+                            </div>
+                            <div className="w-full sm:w-64">
+                                <label className="mb-1 block text-[11px] font-medium text-foreground">Modo de cálculo para este mes</label>
+                                <Select value={modo_gente} onValueChange={handleModoGenteChange} disabled={!puede_editar}>
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="actual">Configuración actual</SelectItem>
+                                        <SelectItem value="manual">Manual</SelectItem>
+                                        <SelectItem value="automatico">Automático</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* ── Filtros ───────────────────────────────────────────────────── */}
                 <div className="rounded-2xl border border-border/70 bg-card shadow-sm px-6 py-5 shared-card">
                     <div className="flex items-center justify-between mb-3">
@@ -1057,7 +1243,7 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                     <SelectValue placeholder="Seleccionar Año" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {ANIOS_DISPONIBLES.map((a) => (
+                                    {aniosDisponibles.map((a) => (
                                         <SelectItem key={a} value={String(a)}>{a}</SelectItem>
                                     ))}
                                 </SelectContent>
@@ -1072,7 +1258,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                     <SelectValue placeholder="Seleccionar Mes" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {MESES.filter((m) => anio < ANIO_ACTUAL || m.value <= MES_ACTUAL).map((m) => (
+                                    {MESES.filter((m) =>
+                                        (anio > periodo_minimo.anio || m.value >= periodo_minimo.mes)
+                                        && (anio < ANIO_ACTUAL || m.value <= MES_ACTUAL)
+                                    ).map((m) => (
                                         <SelectItem key={m.value} value={String(m.value)}>{m.label}</SelectItem>
                                     ))}
                                 </SelectContent>
@@ -1413,10 +1602,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 <TableCell className="px-2 py-1 text-right text-xs">
                                                     <button
                                                         type="button"
-                                                        disabled={!puede_editar}
+                                                        disabled={!puedeEditarGente}
                                                         onClick={(event) => abrirEdicionDpo(colab, event)}
-                                                        title={colab.dpo_observacion || (puede_editar ? 'Editar DPO y observación' : undefined)}
-                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                        title={colab.dpo_observacion || (puedeEditarGente ? 'Editar DPO y observación' : undefined)}
+                                                        className={`text-foreground ${puedeEditarGente ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                     >
                                                         {colab.porcentaje_dpo_label}
                                                         {colab.dpo_observacion && (
@@ -1432,22 +1621,22 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                     {centro === 'UD' ? (
                                                         <button
                                                             type="button"
-                                                            disabled={!puede_editar}
+                                                            disabled={!puedeEditarGente}
                                                             onClick={(e) => handleToggleAusentismoUd(colab.id, e)}
-                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_ausentismo >= 100 ? '0%' : '100%'}` : undefined}
-                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                            title={puedeEditarGente ? `Haz clic para cambiar a ${colab.porcentaje_ausentismo >= 100 ? '0%' : '100%'}` : undefined}
+                                                            className={`text-foreground ${puedeEditarGente ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                         >
                                                             {colab.porcentaje_ausentismo_label}
                                                         </button>
                                                     ) : (
                                                         <button
                                                             type="button"
-                                                            disabled={!puede_editar}
+                                                            disabled={!puedeEditarGente}
                                                             onClick={(event) => abrirEdicionAusentismo(colab, event)}
                                                             title={colab.ausentismo_observacion || (colab.ausentismo_es_manual
                                                                 ? 'Editar resultado manual de Ausentismo'
                                                                 : 'Editar manualmente; sin cambios se conserva el cálculo de Planeación y GeoVictoria')}
-                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                            className={`text-foreground ${puedeEditarGente ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                         >
                                                             {colab.porcentaje_ausentismo_label}
                                                             {colab.ausentismo_observacion && (
@@ -1467,10 +1656,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
                                                     <button
                                                         type="button"
-                                                        disabled={!puede_editar}
+                                                        disabled={!puedeEditarGente}
                                                         onClick={(e) => handleToggleLlegadasTarde(colab.id, e)}
-                                                        title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_llegadas_tarde >= 100 ? '0%' : '100%'}` : undefined}
-                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                        title={puedeEditarGente ? `Haz clic para cambiar a ${colab.porcentaje_llegadas_tarde >= 100 ? '0%' : '100%'}` : undefined}
+                                                        className={`text-foreground ${puedeEditarGente ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                     >
                                                         {colab.porcentaje_llegadas_tarde_label}
                                                     </button>
@@ -1482,10 +1671,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                 <TableCell className="px-2 py-1 text-right text-xs">
                                                     <button
                                                         type="button"
-                                                        disabled={!puede_editar || centro !== 'UC'}
+                                                        disabled={!puedeEditarGente || centro !== 'UC'}
                                                         onClick={(event) => abrirEdicionMarcaciones(colab, event)}
-                                                        title={colab.malas_marcaciones_observacion || (puede_editar ? 'Editar Malas Marcaciones y observación' : undefined)}
-                                                        className={`text-foreground ${puede_editar && centro === 'UC' ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
+                                                        title={colab.malas_marcaciones_observacion || (puedeEditarGente ? 'Editar Malas Marcaciones y observación' : undefined)}
+                                                        className={`text-foreground ${puedeEditarGente && centro === 'UC' ? 'cursor-pointer underline-offset-2 hover:underline' : 'cursor-default'}`}
                                                     >
                                                         {colab.porcentaje_malas_marcaciones_label}
                                                         {colab.malas_marcaciones_observacion && (
@@ -1553,10 +1742,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                     <ChecklistScoreCell
                                                         porcentaje={colab.porcentaje_checklist_pre}
                                                         label={colab.porcentaje_checklist_pre_label}
-                                                        diasEvaluables={colab.dias_checklist_pre_evaluables}
                                                         diasCumplidos={colab.dias_checklist_pre_cumplidos}
                                                         puntos={colab.puntos_checklist_pre}
-                                                        pesoMaximo={peso_componente_flota}
+                                                        diasEvaluables={colab.dias_checklist_pre_evaluables}
+                                                        onShowDetalle={(cumplidos, planeados) => setDetalleDias({ cumplidos, planeados })}
                                                     />
                                                 )}
 
@@ -1565,10 +1754,10 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                     <ChecklistScoreCell
                                                         porcentaje={colab.porcentaje_checklist_post}
                                                         label={colab.porcentaje_checklist_post_label}
-                                                        diasEvaluables={colab.dias_checklist_post_evaluables}
                                                         diasCumplidos={colab.dias_checklist_post_cumplidos}
                                                         puntos={colab.puntos_checklist_post}
-                                                        pesoMaximo={peso_componente_flota}
+                                                        diasEvaluables={colab.dias_checklist_post_evaluables}
+                                                        onShowDetalle={(cumplidos, planeados) => setDetalleDias({ cumplidos, planeados })}
                                                     />
                                                 )}
 
@@ -1577,42 +1766,41 @@ export default function PlanPremiacionIndex({ colaboradores, top3: _top3, peores
                                                     <ChecklistScoreCell
                                                         porcentaje={colab.porcentaje_inspeccion_5s}
                                                         label={colab.porcentaje_inspeccion_5s_label}
-                                                        diasEvaluables={colab.dias_5s_evaluables}
                                                         diasCumplidos={colab.dias_5s_cumplidos}
                                                         puntos={colab.puntos_inspeccion_5s}
-                                                        pesoMaximo={peso_componente_flota}
+                                                        diasEvaluables={colab.dias_5s_evaluables}
+                                                        onShowDetalle={(cumplidos, planeados) => setDetalleDias({ cumplidos, planeados })}
                                                     />
                                                 )}
 
                                                 {cv('novedades') && (
                                                 <TableCell className="px-2 py-1 text-right text-xs" onClick={(e) => e.stopPropagation()}>
-                                                    {colab.porcentaje_novedades !== null && colab.porcentaje_novedades !== undefined ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled={!puede_editar}
-                                                            onClick={(e) => handleToggleNovedades(colab.id, e)}
-                                                            title={puede_editar ? `Haz clic para cambiar a ${colab.porcentaje_novedades >= 100 ? '0%' : '100%'}` : undefined}
-                                                            className={`text-foreground ${puede_editar ? 'cursor-pointer hover:underline underline-offset-2' : 'cursor-default'}`}
-                                                        >
-                                                            {colab.porcentaje_novedades}%
+                                                    <button
+                                                        type="button"
+                                                        disabled={!puede_editar}
+                                                        onClick={(event) => abrirEdicionNovedades(colab, event)}
+                                                        title={colab.novedades_observacion || (puede_editar
+                                                            ? colab.novedades_es_manual
+                                                                ? 'Editar resultado manual de Novedades'
+                                                                : 'Configurar Novedades manualmente'
+                                                            : undefined)}
+                                                        className={`text-foreground ${puede_editar ? 'cursor-pointer hover:underline underline-offset-2' : 'cursor-default'}`}
+                                                    >
+                                                        {colab.porcentaje_novedades === null ? 'N/A' : `${colab.porcentaje_novedades}%`}
+                                                        {colab.novedades_es_manual && (
+                                                            <span className="ml-1 text-[10px] text-muted-foreground">
+                                                                Manual
+                                                            </span>
+                                                        )}
+                                                        {colab.novedades_observacion && (
+                                                            <span className="ml-1 text-[10px] text-muted-foreground">Obs.</span>
+                                                        )}
+                                                        {colab.porcentaje_novedades !== null && (
                                                             <span className="ml-1 text-[10px] text-muted-foreground">
                                                                 ({(colab.puntos_novedades ?? 0).toLocaleString('es-CO', { maximumFractionDigits: 2 })}/{(colab.peso_novedades ?? peso_componente_flota).toLocaleString('es-CO')} pts)
                                                             </span>
-                                                        </button>
-                                                    ) : (
-                                                        puede_editar ? (
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => handleToggleNovedades(colab.id, e)}
-                                                                title="Asignar manualmente Novedades: 100%"
-                                                                className="text-muted-foreground cursor-pointer hover:text-foreground hover:underline underline-offset-2"
-                                                            >
-                                                                Asignar 100%
-                                                            </button>
-                                                        ) : (
-                                                            <span className="text-foreground">N/A</span>
-                                                        )
-                                                    )}
+                                                        )}
+                                                    </button>
                                                 </TableCell>
                                                 )}
 

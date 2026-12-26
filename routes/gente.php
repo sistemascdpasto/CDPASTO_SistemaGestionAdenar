@@ -150,6 +150,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
 
         Route::post('plan-premiacion/toggle-novedades', [PlanPremiacionController::class, 'toggleNovedades'])
             ->name('plan-premiacion.toggle-novedades');
+        Route::post('plan-premiacion/actualizar-novedades', [PlanPremiacionController::class, 'actualizarNovedades'])
+            ->name('plan-premiacion.actualizar-novedades');
 
         Route::post('plan-premiacion/actualizar-dpo', [PlanPremiacionController::class, 'actualizarDpo'])
             ->name('plan-premiacion.actualizar-dpo');
@@ -157,6 +159,8 @@ Route::middleware(['auth', 'active', 'role:Administrador|Gente|Contratos', 'subm
             ->name('plan-premiacion.actualizar-ausentismo');
         Route::post('plan-premiacion/actualizar-marcaciones', [PlanPremiacionController::class, 'actualizarMalasMarcaciones'])
             ->name('plan-premiacion.actualizar-marcaciones');
+        Route::post('plan-premiacion/configurar-gente', [PlanPremiacionController::class, 'configurarGente'])
+            ->name('plan-premiacion.configurar-gente');
 
         // Plan Premiación UC — toggle manual de Pausas Activas y EPP
         Route::post('plan-premiacion/toggle-seguridad', [PlanPremiacionController::class, 'toggleSeguridad'])

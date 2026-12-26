@@ -22,6 +22,7 @@ class ChecklistPlanPremiacion extends Model
         'cl_pre',
         'cl_post',
         'novedades_ok',
+        'novedades_observacion',
         'ausentismo_ok',
         'ausentismo_manualizado',
         'ausentismo_observacion',

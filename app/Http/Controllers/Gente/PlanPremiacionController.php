@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Gente;
 
 use App\Http\Controllers\Controller;
 use App\Models\Gente\ChecklistPlanPremiacion;
+use App\Models\Gente\PlanPremiacionGenteConfiguracion;
 use App\Models\GeovictoriaAsistencia;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
@@ -26,6 +27,21 @@ class PlanPremiacionController extends Controller
 {
     public const META_BASE    = 32; // Meta anual total de ACIs
     public const META_MENSUAL = 4;  // Meta mensual para calificación (÷ 4 × 100)
+    private function periodoInicio(): Carbon
+    {
+        return Carbon::create(
+            (int) config('plan-premiacion.anio_inicio'),
+            (int) config('plan-premiacion.mes_inicio'),
+            1,
+        );
+    }
+
+    private function periodoAnteriorAlInicio(int $mes, int $anio): bool
+    {
+        $inicio = $this->periodoInicio();
+
+        return Carbon::create($anio, $mes, 1)->lt($inicio);
+    }
 
     private function centroSeleccionado(Request $request): ?string
     {
@@ -44,6 +60,12 @@ class PlanPremiacionController extends Controller
 
     private function periodoHastaHoy(int $mes, int $anio): array
     {
+        if ($this->periodoAnteriorAlInicio($mes, $anio)) {
+            $inicio = $this->periodoInicio();
+
+            return [$inicio->month, $inicio->year];
+        }
+
         $hoy = Carbon::today();
 
         if ($anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month)) {
@@ -51,6 +73,15 @@ class PlanPremiacionController extends Controller
         }
 
         return [$mes, $anio];
+    }
+
+    private function modoGenteParaPeriodo(int $mes, int $anio, string $centro): string
+    {
+        return PlanPremiacionGenteConfiguracion::query()
+            ->where('centro', $centro)
+            ->where('mes', $mes)
+            ->where('anio', $anio)
+            ->value('modo_gente') ?? PlanPremiacionGenteConfiguracion::MODO_ACTUAL;
     }
 
     private function limitarFechasHastaHoy($query, string $columna, int $anio, array $meses): void
@@ -93,11 +124,13 @@ class PlanPremiacionController extends Controller
             ->all();
     }
 
-    private function periodoEsFuturo(int $mes, int $anio): bool
+    private function periodoNoPermitido(int $mes, int $anio): bool
     {
         $hoy = Carbon::today();
 
-        return $anio > $hoy->year || ($anio === $hoy->year && $mes > $hoy->month);
+        return $this->periodoAnteriorAlInicio($mes, $anio)
+            || $anio > $hoy->year
+            || ($anio === $hoy->year && $mes > $hoy->month);
     }
 
     private function mesesChecklistHastaHoy(string $mesesChecklistStr, int $mes, int $anio): array
@@ -116,6 +149,12 @@ class PlanPremiacionController extends Controller
             $meses = array_values(array_filter(
                 $meses,
                 fn ($mesSeleccionado) => $mesSeleccionado <= $hoy->month
+                    && ! $this->periodoAnteriorAlInicio($mesSeleccionado, $anio)
+            ));
+        } elseif ($anio === $this->periodoInicio()->year) {
+            $meses = array_values(array_filter(
+                $meses,
+                fn ($mesSeleccionado) => ! $this->periodoAnteriorAlInicio($mesSeleccionado, $anio)
             ));
         }
 
@@ -446,7 +485,14 @@ class PlanPremiacionController extends Controller
             'peores2' => $peores2,
             'cargos'  => $cargosDisponibles,
             'peso_componente_flota' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA,
+            'periodo_minimo' => [
+                'mes' => (int) config('plan-premiacion.mes_inicio'),
+                'anio' => (int) config('plan-premiacion.anio_inicio'),
+            ],
             'puede_editar' => $request->user()?->hasAnyRole(['Administrador', 'Gente']) ?? false,
+            'modo_gente' => $centro === null
+                ? PlanPremiacionGenteConfiguracion::MODO_ACTUAL
+                : $this->modoGenteParaPeriodo($mes, $anio, $centro),
             'filters' => [
                 'mes'             => $mes,
                 'anio'            => $anio,
@@ -475,6 +521,7 @@ class PlanPremiacionController extends Controller
     ): array {
         $centro = strtoupper(trim($centro));
         [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
+        $modoGente = $this->modoGenteParaPeriodo($mes, $anio, $centro);
 
         $cargosSeleccionados = array_values(array_filter(
             array_map(fn ($c) => mb_strtoupper(trim($c), 'UTF-8'), explode(',', $filtroCargo)),
@@ -699,7 +746,7 @@ class PlanPremiacionController extends Controller
             $rmdPorDocumento, $rmdPorNombre,
             $sacPorColaboradorId,
             $checklistsManuales, $calificacionesChecklist, $normStr, $centro, $cumplimiento5s,
-            $conductorPorDocumento, $conductorPorNombre
+            $conductorPorDocumento, $conductorPorNombre, $modoGente
         ) {
             $aciRealizadas = (int) ($conteosPorColaborador[$colaborador->id] ?? 0);
             $porcentaje    = min(100.0, round(($aciRealizadas / self::META_BASE) * 100, 1));
@@ -733,16 +780,30 @@ class PlanPremiacionController extends Controller
 
             // Indicadores manuales de Gente
             $manualCheck            = $checklistsManuales->get($colaborador->id);
-            $dpoOk                  = (bool) ($manualCheck?->dpo_ok ?? true);
+            $modoManualGente        = $modoGente === PlanPremiacionGenteConfiguracion::MODO_MANUAL;
+            $modoAutomaticoGente    = $modoGente === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO;
+            $dpoOk                  = $modoAutomaticoGente || (bool) ($manualCheck?->dpo_ok ?? true);
             $porcentajeDpo          = $dpoOk ? 100.0 : 0.0;
             $porcentajeDpoLabel     = $dpoOk ? '100%' : '0%';
             $manualAusentismo       = $manualCheck;
-            $ausentismoUcManual     = (bool) ($manualAusentismo?->ausentismo_manualizado ?? false);
-            $ausentismoAprobadoUc   = $ausentismoUcManual
-                ? (bool) $manualAusentismo->ausentismo_ok
-                : (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true);
-            $ausentismoAprobadoUd   = (bool) ($manualAusentismo?->ausentismo_ud_ok ?? true);
-            $llegadasTardeAprobado  = (bool) ($manualAusentismo?->llegadas_tarde_ok ?? true);
+            $ausentismoUcManual     = $modoManualGente
+                || (! $modoAutomaticoGente && (bool) ($manualAusentismo?->ausentismo_manualizado ?? false));
+            $ausentismoCalculadoUc  = (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true);
+            $ausentismoAprobadoUc   = $modoAutomaticoGente
+                ? $ausentismoCalculadoUc
+                : ($modoManualGente
+                    ? ((bool) ($manualAusentismo?->ausentismo_manualizado ?? false)
+                        ? (bool) $manualAusentismo->ausentismo_ok
+                        : true)
+                    : ($ausentismoUcManual
+                        ? (bool) $manualAusentismo->ausentismo_ok
+                        : $ausentismoCalculadoUc));
+            $ausentismoAprobadoUd   = $modoAutomaticoGente
+                ? true
+                : (bool) ($manualAusentismo?->ausentismo_ud_ok ?? true);
+            $llegadasTardeAprobado  = $modoAutomaticoGente
+                ? true
+                : (bool) ($manualAusentismo?->llegadas_tarde_ok ?? true);
             $ausentismoAprobado     = $centro === 'UD' ? $ausentismoAprobadoUd : $ausentismoAprobadoUc;
             $porcentajeAusentismo   = $ausentismoAprobado ? 100.0 : 0.0;
             $porcentajeAusentismoLabel = $ausentismoAprobado ? '100%' : '0%';
@@ -756,7 +817,11 @@ class PlanPremiacionController extends Controller
             $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
             $porcentajeLlegadasTardeLabel = $llegadasTardeAprobado ? '100%' : '0%';
 
-            $malasMarcacionesManual = $manualCheck?->malas_marcaciones_ok;
+            $malasMarcacionesManual = $modoAutomaticoGente
+                ? null
+                : ($modoManualGente
+                    ? (bool) ($manualCheck?->malas_marcaciones_ok ?? true)
+                    : $manualCheck?->malas_marcaciones_ok);
             $tieneIncidenciaGeoVictoria = !empty($colaborador->cedula)
                 && isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->cedula)]);
             $malasMarcacionesOk = $malasMarcacionesManual !== null
@@ -846,6 +911,7 @@ class PlanPremiacionController extends Controller
                 || ($checklistPre['dias_evaluables'] ?? 0) > 0
                 || ($checklistPost['dias_evaluables'] ?? 0) > 0
                 || ($datos5s['dias_evaluables'] ?? 0) > 0;
+            $novedadesEsManual = $manualCheck?->novedades_ok !== null;
             $porcentajeNovedades = $esConductor
                 ? (($manualCheck?->novedades_ok ?? true) ? 100.0 : 0.0)
                 : ($manualCheck?->novedades_ok === null
@@ -1016,7 +1082,7 @@ class PlanPremiacionController extends Controller
                 'porcentaje_epp_label'         => $eppOk ? '100%' : '0%',
                 'porcentaje_dpo'               => $porcentajeDpo,
                 'porcentaje_dpo_label'         => $porcentajeDpoLabel,
-                'dpo_observacion'               => $manualCheck?->dpo_observacion,
+                'dpo_observacion'               => $modoAutomaticoGente ? null : $manualCheck?->dpo_observacion,
                 'porcentaje_ausentismo'        => $porcentajeAusentismo,
                 'porcentaje_ausentismo_label'  => $porcentajeAusentismoLabel,
                 'ausentismo_es_manual' => $centro === 'UC' && $ausentismoUcManual,
@@ -1029,7 +1095,7 @@ class PlanPremiacionController extends Controller
                 'porcentaje_malas_marcaciones' => $porcentajeMalasMarcaciones,
                 'porcentaje_malas_marcaciones_label' => $porcentajeMalasMarcacionesLabel,
                 'malas_marcaciones_manual' => $malasMarcacionesManual,
-                'malas_marcaciones_observacion' => $manualCheck?->malas_marcaciones_observacion,
+                'malas_marcaciones_observacion' => $modoAutomaticoGente ? null : $manualCheck?->malas_marcaciones_observacion,
                 'malas_marcaciones_tiene_incidencia' => $tieneIncidenciaGeoVictoria,
                 'resultado_asistencia'         => $resultadoAsistenciaVal,
                 'resultado_asistencia_label'   => $resultadoAsistenciaLabel,
@@ -1055,6 +1121,8 @@ class PlanPremiacionController extends Controller
                 'dias_checklist_post_cumplidos' => $esConductor ? ($checklistPost['dias_cumplidos'] ?? 0) : null,
                 'puntos_checklist_post' => $esConductor ? ($checklistPost['puntos_ponderados'] ?? 0.0) : null,
                 'porcentaje_novedades'         => $porcentajeNovedades,
+                'novedades_es_manual'          => $novedadesEsManual,
+                'novedades_observacion'        => $novedadesEsManual ? $manualCheck?->novedades_observacion : null,
                 'puntos_novedades' => $puntosNovedades,
                 'peso_novedades' => $pesoNovedades,
                 'porcentaje_inspeccion_5s'          => $porcentajeInspeccion5s,
@@ -1158,7 +1226,7 @@ class PlanPremiacionController extends Controller
             'G'=>'% DPO (5%)', 'H'=>'% Aus. (5%)', 'I'=>'% Marc. (5%)', 'J'=>'Resultado Gente',
             'K'=>'% Rechazos (11%)', 'L'=>'% SAC (8%)', 'M'=>'% Ad. Tiempo (8%)', 'N'=>'RMD (8%)', 'O'=>'Resultado Rep.',
             'P'=>'% CL Pre (3,75 pts)', 'Q'=>'% CL Post (3,75 pts)', 'R'=>'Inspección 5S (3,75 pts)',
-            'S'=>'Novedades (3,75 pts conductor / 15 pts manual no conductor)', 'T'=>'Resultado Flota (15 pts)',
+            'S'=>'Novedades (3,75 pts conductor / 15 pts no conductor)', 'T'=>'Resultado Flota (15 pts)',
             'U'=>'TOTAL 100%',
         ];
         $pilarBg = [
@@ -1283,7 +1351,7 @@ class PlanPremiacionController extends Controller
             'Ausentismo (7,5%)', 'Llegadas Tarde (7,5%)', 'Resultado Gente',
             '% Rechazos (11%)', '% SAC (8%)', '% Ad. Tiempo (8%)', 'RMD (8%)', 'Resultado Rep.',
             '% CL Pre (3,75 pts)', '% CL Post (3,75 pts)', 'Inspección 5S (3,75 pts)',
-            'Novedades (3,75 pts conductor / 15 pts manual no conductor)', 'Resultado Flota (15 pts)',
+            'Novedades (3,75 pts conductor / 15 pts no conductor)', 'Resultado Flota (15 pts)',
             'TOTAL 100%',
         ];
         $groupStyles = [
@@ -1468,6 +1536,9 @@ class PlanPremiacionController extends Controller
         $anio = $request->integer('anio') ?: (int) now()->year;
         [$mes, $anio] = $this->periodoHastaHoy($mes, $anio);
         $centro = $this->centroRequerido($request);
+        $modoGente = $this->modoGenteParaPeriodo($mes, $anio, $centro);
+        $modoManualGente = $modoGente === PlanPremiacionGenteConfiguracion::MODO_MANUAL;
+        $modoAutomaticoGente = $modoGente === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO;
         $monthExpr = PlanPremiacionSupport::monthExpression();
 
         if (! $this->colaboradorPerteneceCentro($colaborador, $mes, $anio, $centro)) {
@@ -1486,8 +1557,14 @@ class PlanPremiacionController extends Controller
 
         // ── Historial ACI últimos 6 meses ──────────────────────────────────
         $historialAci = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $fecha  = Carbon::create($anio, $mes, 1)->subMonths($i);
+        $fechaFinHistorial = Carbon::create($anio, $mes, 1);
+        $fechaInicioHistorial = $fechaFinHistorial->copy()->subMonths(5);
+        $fechaMinima = $this->periodoInicio();
+        if ($fechaInicioHistorial->lt($fechaMinima)) {
+            $fechaInicioHistorial = $fechaMinima;
+        }
+
+        for ($fecha = $fechaInicioHistorial; $fecha->lte($fechaFinHistorial); $fecha->addMonth()) {
             $historialQuery = Aci::whereMonth('fecha_incidente', $fecha->month)
                 ->whereYear('fecha_incidente', $fecha->year);
             $this->limitarFechasHastaHoy($historialQuery, 'fecha_incidente', $fecha->year, [$fecha->month]);
@@ -1612,6 +1689,7 @@ class PlanPremiacionController extends Controller
         $puntos5s = $porcentaje5s !== null
             ? round(($porcentaje5s / 100) * PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA, 2)
             : 0.0;
+        $novedadesEsManual = $manualCheck?->novedades_ok !== null;
         $porcentajeNovedades = $esConductor
             ? (($manualCheck?->novedades_ok ?? true) ? 100.0 : 0.0)
             : ($manualCheck?->novedades_ok === null
@@ -1624,21 +1702,29 @@ class PlanPremiacionController extends Controller
             ? round(($porcentajeNovedades / 100) * $pesoNovedades, 2)
             : null;
 
-        $dpoOk = (bool) ($manualCheck?->dpo_ok ?? true);
+        $dpoOk = $modoAutomaticoGente || (bool) ($manualCheck?->dpo_ok ?? true);
         $porcentajeDpo = $dpoOk ? 100.0 : 0.0;
         $porcentajeDpoLabel = $dpoOk ? '100%' : '0%';
 
         // ── Ausentismo UC usa Planeación + GeoVictoria si no hay captura manual;
         // UD conserva el estado que ya se gestiona desde Planeación.
-        $ausentismoUcManual = (bool) ($manualCheck?->ausentismo_manualizado ?? false);
+        $ausentismoUcManual = $modoManualGente
+            || (! $modoAutomaticoGente && (bool) ($manualCheck?->ausentismo_manualizado ?? false));
         $ausentismoPlaneacion = $centro === 'UC'
             ? (new AusentismoPlaneacionService())->calcularPorPeriodo(collect([$colaborador]), $mes, $anio)
             : [];
+        $ausentismoCalculadoUc = (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true);
         $ausentismoAprobado = $centro === 'UD'
-            ? (bool) ($manualCheck?->ausentismo_ud_ok ?? true)
-            : ($ausentismoUcManual
-                ? (bool) $manualCheck->ausentismo_ok
-                : (bool) ($ausentismoPlaneacion[$colaborador->id]['calculado_ok'] ?? true));
+            ? ($modoAutomaticoGente ? true : (bool) ($manualCheck?->ausentismo_ud_ok ?? true))
+            : ($modoAutomaticoGente
+                ? $ausentismoCalculadoUc
+                : ($modoManualGente
+                    ? ((bool) ($manualCheck?->ausentismo_manualizado ?? false)
+                        ? (bool) $manualCheck->ausentismo_ok
+                        : true)
+                    : ($ausentismoUcManual
+                        ? (bool) $manualCheck->ausentismo_ok
+                        : $ausentismoCalculadoUc)));
         $porcentajeAusentismo = $ausentismoAprobado ? 100.0 : 0.0;
         $ausentismoObservacion = $this->observacionAusentismo(
             $centro,
@@ -1647,7 +1733,9 @@ class PlanPremiacionController extends Controller
             $manualCheck?->ausentismo_observacion,
             $ausentismoPlaneacion[$colaborador->id] ?? [],
         );
-        $llegadasTardeAprobado = (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
+        $llegadasTardeAprobado = $modoAutomaticoGente
+            ? true
+            : (bool) ($manualCheck?->llegadas_tarde_ok ?? true);
         $porcentajeLlegadasTarde = $llegadasTardeAprobado ? 100.0 : 0.0;
 
         $malasMarcacionesIdentificacionesSet = $this->identificadoresGeoVictoriaConIncidencias(
@@ -1655,7 +1743,11 @@ class PlanPremiacionController extends Controller
             $anio,
             [$colaborador->cedula],
         );
-        $malasMarcacionesManual = $manualCheck?->malas_marcaciones_ok;
+        $malasMarcacionesManual = $modoAutomaticoGente
+            ? null
+            : ($modoManualGente
+                ? (bool) ($manualCheck?->malas_marcaciones_ok ?? true)
+                : $manualCheck?->malas_marcaciones_ok);
         $tieneIncidenciaGeoVictoria = !empty($colaborador->cedula)
             && isset($malasMarcacionesIdentificacionesSet[$normStr($colaborador->cedula)]);
         $malasMarcacionesOk = $malasMarcacionesManual !== null
@@ -1694,12 +1786,16 @@ class PlanPremiacionController extends Controller
                 'ausentismo' => [
                     'valor' => $porcentajeAusentismo, 'label' => $ausentismoAprobado ? '100%' : '0%',
                     'pilar' => 'Gente', 'peso' => 7.5, 'emoji' => '📅', 'titulo' => 'Ausentismo',
-                    'meta_desc' => 'Manual · Default 100%',
+                    'meta_desc' => $modoAutomaticoGente
+                        ? 'Regla actual del módulo: 100% por defecto.'
+                        : 'Manual · Default 100%',
                 ],
                 'llegadas_tarde' => [
                     'valor' => $porcentajeLlegadasTarde, 'label' => $llegadasTardeAprobado ? '100%' : '0%',
                     'pilar' => 'Gente', 'peso' => 7.5, 'emoji' => '⏰', 'titulo' => 'Llegadas Tarde',
-                    'meta_desc' => 'Manual · Default 100%',
+                    'meta_desc' => $modoAutomaticoGente
+                        ? 'Regla actual del módulo: 100% por defecto.'
+                        : 'Manual · Default 100%',
                 ],
             ]
             : [
@@ -1707,7 +1803,9 @@ class PlanPremiacionController extends Controller
                     'valor' => $porcentajeDpo,
                     'label' => $porcentajeDpoLabel,
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📚', 'titulo' => 'DPO',
-                    'meta_desc' => 'Manual · Default 100%',
+                    'meta_desc' => $modoAutomaticoGente
+                        ? 'Regla actual del módulo: 100% por defecto.'
+                        : 'Manual · Default 100%',
                 ],
                 'ausentismo'     => [
                     'valor' => $porcentajeAusentismo,
@@ -1716,15 +1814,21 @@ class PlanPremiacionController extends Controller
                     'es_manual' => $centro === 'UC' && $ausentismoUcManual,
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '📅', 'titulo' => 'Ausentismo',
                     'meta_desc' => $centro === 'UC'
-                        ? 'Planeación + Entrada GeoVictoria; captura manual prioritaria'
-                        : 'Manual · Default 100%',
+                        ? ($modoAutomaticoGente
+                            ? 'Planeación + Entrada GeoVictoria.'
+                            : 'Planeación + Entrada GeoVictoria; captura manual prioritaria')
+                        : ($modoAutomaticoGente
+                            ? 'Regla actual del módulo: 100% por defecto.'
+                            : 'Manual · Default 100%'),
                 ],
                 'marcaciones'    => [
                     'valor' => $porcentajeMalasMarcaciones,
                     'label' => $porcentajeMalasMarcacionesLabel,
-                    'observacion' => $manualCheck?->malas_marcaciones_observacion,
+                    'observacion' => $modoAutomaticoGente ? null : $manualCheck?->malas_marcaciones_observacion,
                     'pilar' => 'Gente', 'peso' => 5, 'emoji' => '🕐', 'titulo' => 'Malas Marcaciones',
-                    'meta_desc' => 'Captura manual prevalece; sin captura, incidencias de GeoVictoria = 0%',
+                    'meta_desc' => $modoAutomaticoGente
+                        ? 'Incidencias de GeoVictoria = 0%; sin incidencias = 100%.'
+                        : 'Captura manual prevalece; sin captura, incidencias de GeoVictoria = 0%',
                 ],
             ];
         $metricas = array_merge($metricasSeguridad, $metricasGente, [
@@ -1755,6 +1859,8 @@ class PlanPremiacionController extends Controller
             'novedades' => [
                 'valor' => $porcentajeNovedades,
                 'label' => $porcentajeNovedades === null ? 'N/A' : "{$porcentajeNovedades}%",
+                'es_manual' => $novedadesEsManual,
+                'observacion' => $novedadesEsManual ? $manualCheck?->novedades_observacion : null,
                 'pilar' => 'Flota', 'peso' => $pesoNovedades,
                 'emoji' => '🛠️', 'titulo' => 'Novedades (Pérdidas o daños)',
                 'meta_desc' => $esConductor
@@ -1782,8 +1888,12 @@ class PlanPremiacionController extends Controller
 
         // Meses disponibles para el selector
         $mesesDisponibles = [];
-        for ($i = 11; $i >= 0; $i--) {
-            $f = Carbon::create($anio, $mes, 1)->subMonths($i);
+        $fechaFin = Carbon::create($anio, $mes, 1);
+        $fechaInicio = $fechaFin->copy()->subMonths(11);
+        if ($fechaInicio->lt($fechaMinima)) {
+            $fechaInicio = $fechaMinima->copy();
+        }
+        for ($f = $fechaInicio; $f->lte($fechaFin); $f->addMonth()) {
             $mesesDisponibles[] = [
                 'value' => (int)$f->month,
                 'label' => $f->translatedFormat('F Y'),
@@ -1821,8 +1931,8 @@ class PlanPremiacionController extends Controller
             'anio'           => ['required', 'integer', 'min:2000', 'max:2100'],
             'centro'         => ['required', 'string', 'in:UC,UD'],
         ]);
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
@@ -1853,6 +1963,72 @@ class PlanPremiacionController extends Controller
                 $validated['centro']
             )
             : ! $record->novedades_ok;
+        $record->novedades_observacion = null;
+        $record->updated_by = $request->user()?->id;
+        $record->save();
+
+        return back();
+    }
+
+    public function actualizarNovedades(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'colaborador_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'anio' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'centro' => ['required', 'string', 'in:UC,UD'],
+            'manual' => ['required', 'boolean'],
+            'novedades_ok' => ['required_if:manual,1', 'boolean'],
+            'novedades_observacion' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
+        }
+
+        $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
+        $this->asegurarColaboradorDelCentro(
+            $colaborador,
+            $validated['mes'],
+            $validated['anio'],
+            $validated['centro'],
+        );
+
+        $record = ChecklistPlanPremiacion::query()
+            ->where('colaborador_id', $colaborador->id)
+            ->where('mes', $validated['mes'])
+            ->where('anio', $validated['anio'])
+            ->first();
+
+        if (! $request->boolean('manual')) {
+            if ($record !== null) {
+                $record->novedades_ok = null;
+                $record->novedades_observacion = null;
+                $record->updated_by = $request->user()?->id;
+                $record->save();
+            }
+
+            return back();
+        }
+
+        $record ??= ChecklistPlanPremiacion::firstOrCreate(
+            [
+                'colaborador_id' => $colaborador->id,
+                'mes' => $validated['mes'],
+                'anio' => $validated['anio'],
+            ],
+            [
+                'cl_pre' => true,
+                'cl_post' => true,
+                'updated_by' => $request->user()?->id,
+            ],
+        );
+        $record->novedades_ok = $request->boolean('novedades_ok');
+        $record->novedades_observacion = filled($validated['novedades_observacion'] ?? null)
+            ? trim($validated['novedades_observacion'])
+            : null;
         $record->updated_by = $request->user()?->id;
         $record->save();
 
@@ -1872,8 +2048,11 @@ class PlanPremiacionController extends Controller
             'dpo_observacion' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
+        }
+        if ($this->modoGenteParaPeriodo($validated['mes'], $validated['anio'], 'UC') === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO) {
+            return back()->withErrors(['modo_gente' => 'El módulo Gente está en modo automático para este período.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
@@ -1918,8 +2097,11 @@ class PlanPremiacionController extends Controller
             'malas_marcaciones_observacion' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
+        }
+        if ($this->modoGenteParaPeriodo($validated['mes'], $validated['anio'], 'UC') === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO) {
+            return back()->withErrors(['modo_gente' => 'El módulo Gente está en modo automático para este período.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
@@ -1943,6 +2125,45 @@ class PlanPremiacionController extends Controller
         return back();
     }
 
+    public function configurarGente(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($request->user()?->hasAnyRole(['Administrador', 'Gente']), 403);
+
+        $validated = $request->validate([
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'anio' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'centro' => ['required', 'string', 'in:UC,UD'],
+            'modo_gente' => ['required', 'string', 'in:actual,manual,automatico'],
+        ]);
+
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
+        }
+
+        $configuracion = PlanPremiacionGenteConfiguracion::query()
+            ->where('centro', $validated['centro'])
+            ->where('mes', $validated['mes'])
+            ->where('anio', $validated['anio']);
+
+        if ($validated['modo_gente'] === PlanPremiacionGenteConfiguracion::MODO_ACTUAL) {
+            $configuracion->delete();
+        } else {
+            PlanPremiacionGenteConfiguracion::updateOrCreate(
+                [
+                    'centro' => $validated['centro'],
+                    'mes' => $validated['mes'],
+                    'anio' => $validated['anio'],
+                ],
+                [
+                    'modo_gente' => $validated['modo_gente'],
+                    'updated_by' => $request->user()?->id,
+                ],
+            );
+        }
+
+        return back();
+    }
+
     /**
      * Alterna manualmente Pausas Activas o EPP para un colaborador de UD.
      * POST /modules/gente/plan-premiacion/toggle-seguridad
@@ -1958,8 +2179,8 @@ class PlanPremiacionController extends Controller
             'tipo'           => ['required', 'string', 'in:pausas_activas,epp'],
             'centro'         => ['required', 'string', 'in:UD'],
         ]);
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
@@ -1997,8 +2218,11 @@ class PlanPremiacionController extends Controller
             'tipo'           => ['required', 'string', 'in:ausentismo,llegadas_tarde'],
             'centro'         => ['required', 'string', 'in:UD'],
         ]);
-        if ($this->periodoEsFuturo($validated['mes'], $validated['anio'])) {
-            return back()->withErrors(['mes' => 'No se permiten cambios en períodos futuros.']);
+        if ($this->periodoNoPermitido($validated['mes'], $validated['anio'])) {
+            return back()->withErrors(['mes' => 'Plan Premiación solo permite períodos desde octubre de 2026 hasta el mes actual.']);
+        }
+        if ($this->modoGenteParaPeriodo($validated['mes'], $validated['anio'], 'UD') === PlanPremiacionGenteConfiguracion::MODO_AUTOMATICO) {
+            return back()->withErrors(['modo_gente' => 'El módulo Gente está en modo automático para este período.']);
         }
 
         $colaborador = Colaborador::findOrFail($validated['colaborador_id']);
