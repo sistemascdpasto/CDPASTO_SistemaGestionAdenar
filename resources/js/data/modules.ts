@@ -114,7 +114,6 @@ export const modules: ModuleDef[] = [
                 icon: ClipboardCheck,
                 submodules: [
                     { title: 'Evaluaciones', slug: 'evaluaciones-owd', icon: ClipboardList },
-                    { title: 'Indicadores', slug: 'evaluaciones-owd-indicadores', icon: BarChart3 },
                 ],
             },
             {

@@ -23,43 +23,55 @@ class EvaluacionOwdIndicadorTest extends TestCase
         return $user;
     }
 
-    /**
-     * Regresión: el listado de indicadores carga el cumplimiento de cada
-     * colaborador con `EvaluacionOwdCumplimientoService::calcular()`, que
-     * hace un eager-load restringido de columnas sobre `evaluacionOwd`
-     * (`->with('evaluacionOwd:id,colaborador_id,fecha_evaluacion,pillar')`)
-     * — si esa lista de columnas incluyera alguna que solo existe en
-     * `evaluacion_owd_preguntas` (como pasó con "proceso"), la consulta
-     * revienta en MySQL en cuanto hay al menos una evaluación que cargar.
-     */
-    public function test_indicadores_carga_sin_error_con_evaluaciones_registradas(): void
+    public function test_lista_agrupa_por_evaluador_y_evaluado_y_detalla_las_fechas(): void
     {
         $user = $this->seguridadUser();
-
-        $colaborador = Colaborador::create([
-            'cedula' => '900999888', 'nombres' => 'Marta', 'apellidos' => 'Lopez', 'estado_registro' => 'completo',
-            'codigo_qr_skap' => 'EVALUADO9',
+        $crearColaborador = fn (string $cedula, string $nombre, string $qr) => Colaborador::create([
+            'cedula' => $cedula,
+            'nombres' => $nombre,
+            'apellidos' => 'Prueba',
+            'estado_registro' => 'completo',
+            'codigo_qr_skap' => $qr,
         ]);
+        $evaluador = $crearColaborador('900000001', 'Evaluador Uno', 'EVAL-UNO');
+        $otroEvaluador = $crearColaborador('900000002', 'Evaluador Dos', 'EVAL-DOS');
+        $evaluado = $crearColaborador('900000003', 'Evaluado Uno', 'EVDO-UNO');
+        $otroEvaluado = $crearColaborador('900000004', 'Evaluado Dos', 'EVDO-DOS');
 
-        $evaluacion = EvaluacionOwd::create([
-            'qr_safety' => 'EVALUADO9',
-            'colaborador_id' => $colaborador->id,
-            'fecha_evaluacion' => now(),
-            'pillar' => 'WAREHOUSE',
-        ]);
+        $crearEvaluacion = function (Colaborador $quienEvalua, Colaborador $quienEsEvaluado, int $dia): void {
+            $evaluacion = EvaluacionOwd::create([
+                'evaluador_colaborador_id' => $quienEvalua->id,
+                'evaluador' => $quienEvalua->nombres.' '.$quienEvalua->apellidos,
+                'qr_safety_evaluador' => $quienEvalua->codigo_qr_skap,
+                'colaborador_id' => $quienEsEvaluado->id,
+                'evaluado' => $quienEsEvaluado->nombres.' '.$quienEsEvaluado->apellidos,
+                'qr_safety' => $quienEsEvaluado->codigo_qr_skap,
+                'fecha_evaluacion' => now()->startOfMonth()->addDays($dia)->setTime(9, 0),
+                'pillar' => 'WAREHOUSE',
+            ]);
 
-        EvaluacionOwdPregunta::create([
-            'evaluacion_owd_id' => $evaluacion->id,
-            'proceso' => 'Abastecimiento',
-            'tarea' => 'Uso de EPP',
-            'puntuacion' => 'OK',
-        ]);
+            EvaluacionOwdPregunta::create([
+                'evaluacion_owd_id' => $evaluacion->id,
+                'proceso' => 'Abastecimiento',
+                'tarea' => 'Uso de EPP',
+                'puntuacion' => 'OK',
+            ]);
+        };
 
-        $this->actingAs($user)->get(route('seguridad.evaluaciones-owd.indicadores'))
+        $crearEvaluacion($evaluador, $evaluado, 1);
+        $crearEvaluacion($evaluador, $evaluado, 4);
+        $crearEvaluacion($otroEvaluador, $evaluado, 3);
+        $crearEvaluacion($evaluador, $otroEvaluado, 2);
+
+        $this->actingAs($user)
+            ->get(route('seguridad.evaluaciones-owd.index', ['mes' => now()->month, 'anio' => now()->year]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('seguridad/evaluaciones-owd/indicadores')
-                ->has('colaboradoresCumplimiento.data', 1)
+                ->component('seguridad/evaluaciones-owd/index')
+                ->has('grupos.data', 3)
+                ->where('grupos.data.0.evaluaciones_count', 2)
+                ->has('grupos.data.0.evaluaciones', 2)
+                ->where('grupos.data.0.evaluaciones.0.fecha_evaluacion', fn ($fecha) => is_string($fecha) && $fecha !== '')
             );
     }
 

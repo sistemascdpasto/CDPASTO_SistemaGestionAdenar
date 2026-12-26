@@ -34,7 +34,6 @@ return [
         'mis-acis' => ['label' => 'ACI del colaborador', 'roles' => ['Colaborador', 'Seguridad']],
         'mis-evaluaciones-owd' => ['label' => 'Evaluaciones OWD del colaborador', 'roles' => ['Colaborador', 'Seguridad']],
         'evaluaciones-owd' => 'Evaluaciones OWD',
-        'evaluaciones-owd-indicadores' => 'Indicadores OWD',
         'examenes-medicos' => 'Exámenes Médicos (Bandeja)',
         'examenes-medicos-indicadores' => 'Indicadores Exámenes Médicos',
         'examenes-medicos-catalogo' => 'Catálogo de Exámenes',

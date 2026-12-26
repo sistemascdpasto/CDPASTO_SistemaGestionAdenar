@@ -17,7 +17,6 @@ use App\Http\Controllers\Seguridad\EvaluacionOwdController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdCumplimientoController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdExportController;
 use App\Http\Controllers\Seguridad\EvaluacionOwdImportController;
-use App\Http\Controllers\Seguridad\EvaluacionOwdIndicadorController;
 use App\Http\Controllers\Seguridad\EvaluacionRecomendacionController;
 use App\Http\Controllers\Seguridad\ExamenCatalogoController;
 use App\Http\Controllers\Seguridad\ExamenMedicoIndicadorController;
@@ -102,7 +101,6 @@ Route::middleware(['auth', 'active', 'role:Administrador|Seguridad', 'submodule.
         // evaluaciones-owd/{evaluacionOwd} (HU-030 a HU-043).
         Route::post('evaluaciones-owd/importar', [EvaluacionOwdImportController::class, 'store'])->name('evaluaciones-owd.importar');
         Route::get('evaluaciones-owd/exportar', [EvaluacionOwdExportController::class, 'evaluaciones'])->name('evaluaciones-owd.exportar');
-        Route::get('evaluaciones-owd-indicadores', [EvaluacionOwdIndicadorController::class, 'index'])->name('evaluaciones-owd.indicadores');
         Route::redirect('evaluaciones-owd-incumplimientos', '/modules/seguridad/evaluaciones-owd')->name('evaluaciones-owd.incumplimientos');
         Route::redirect('evaluaciones-owd-importaciones', '/modules/seguridad/evaluaciones-owd')->name('evaluaciones-owd.importaciones');
         Route::get('evaluaciones-owd-cumplimiento/{colaborador}/historial', [EvaluacionOwdCumplimientoController::class, 'historial'])

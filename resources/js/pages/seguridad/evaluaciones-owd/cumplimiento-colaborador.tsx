@@ -56,7 +56,6 @@ export default function CumplimientoColaborador({
         { title: 'Dashboard', href: '/dashboard' },
         { title: 'Seguridad', href: '/modules/seguridad' },
         { title: 'Evaluaciones OWD', href: '/modules/seguridad/evaluaciones-owd' },
-        { title: 'Indicadores', href: '/modules/seguridad/evaluaciones-owd-indicadores' },
         { title: `${colaborador.nombres} ${colaborador.apellidos}`, href: `/modules/seguridad/evaluaciones-owd-cumplimiento/${colaborador.id}` },
     ];
 

@@ -1,6 +1,5 @@
 import HeadingSmall from '@/components/heading-small';
 import { IconActionButton } from '@/components/icon-action-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,7 +11,7 @@ import { ImportarEvaluacionesOwdDialog } from '@/pages/seguridad/evaluaciones-ow
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import { Download, Eye, Upload } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -23,38 +22,20 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-interface ColaboradorLigero {
-    id: number;
-    nombres: string;
-    apellidos: string;
-    cedula: string;
-}
-
-interface EvaluacionLigera {
+interface EvaluacionResumen {
     id: number;
     fecha_evaluacion: string | null;
-    evaluado: string | null;
-    qr_safety: string | null;
-    evaluador: string | null;
-    qr_safety_evaluador: string | null;
-    bu: string | null;
-    agencia: string | null;
-    type: string | null;
     pillar: string | null;
-    colaborador: ColaboradorLigero | null;
-    evaluador_colaborador: ColaboradorLigero | null;
+    preguntas_filtradas_count: number;
 }
 
-interface PreguntaRow {
-    id: number;
-    proceso: string | null;
-    actividad: string | null;
-    tarea: string | null;
-    puntuacion: string | null;
-    ponderacion: number | null;
-    requiere_plan_accion: boolean;
-    version: string | null;
-    evaluacion_owd: EvaluacionLigera;
+interface GrupoEvaluaciones {
+    id: string;
+    evaluado: string;
+    evaluador: string;
+    evaluaciones_count: number;
+    ultima_fecha: string | null;
+    evaluaciones: EvaluacionResumen[];
 }
 
 interface PaginationLink {
@@ -63,8 +44,8 @@ interface PaginationLink {
     active: boolean;
 }
 
-interface PreguntasPaginator {
-    data: PreguntaRow[];
+interface GruposPaginator {
+    data: GrupoEvaluaciones[];
     links: PaginationLink[];
 }
 
@@ -108,22 +89,15 @@ interface TareaIncumplimiento {
     total: number;
 }
 
-function badgePuntuacion(puntuacion: string | null) {
-    if (puntuacion === 'OK') return <Badge>OK</Badge>;
-    if (puntuacion === 'Not Applicable') return <Badge variant="secondary">N/A</Badge>;
-    if (!puntuacion) return <span className="text-muted-foreground">—</span>;
-    return <Badge variant="destructive">{puntuacion}</Badge>;
-}
-
 export default function EvaluacionesOwdIndex({
-    preguntas,
+    grupos,
     filters,
     catalogos,
     cumplimientoPorPillar,
     cumplimientoPorProceso,
     tareasMasIncumplidas,
 }: {
-    preguntas: PreguntasPaginator;
+    grupos: GruposPaginator;
     filters: Filtros;
     catalogos: Catalogos;
     cumplimientoPorPillar: GrupoCumplimiento[];
@@ -150,6 +124,7 @@ export default function EvaluacionesOwdIndex({
         plan_accion: '',
     };
     const [form, setForm] = useState<Filtros>({ ...vacio, ...filters });
+    const [grupoExpandido, setGrupoExpandido] = useState<string | null>(null);
     const isFirst = useRef(true);
     const debouncedForm = useDebouncedValue(form, 400);
 
@@ -366,61 +341,83 @@ export default function EvaluacionesOwdIndex({
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {preguntas.data.length === 0 && (
+                            {grupos.data.length === 0 && (
                                 <TableRow>
-                                    <TableCell colSpan={8} className="text-muted-foreground py-6 text-center">
+                                    <TableCell colSpan={5} className="text-muted-foreground py-6 text-center">
                                         No hay evaluaciones que coincidan con los filtros.
                                     </TableCell>
                                 </TableRow>
                             )}
-                            {preguntas.data.map((pregunta) => (
-                                <TableRow key={pregunta.id}>
-                                    <TableCell>
-                                        {pregunta.evaluacion_owd.fecha_evaluacion
-                                            ? new Date(pregunta.evaluacion_owd.fecha_evaluacion).toLocaleString()
-                                            : '—'}
-                                    </TableCell>
-                                    <TableCell>
-                                        {pregunta.evaluacion_owd.colaborador
-                                            ? `${pregunta.evaluacion_owd.colaborador.nombres} ${pregunta.evaluacion_owd.colaborador.apellidos}`
-                                            : (pregunta.evaluacion_owd.evaluado ?? '—')}
-                                    </TableCell>
-                                    <TableCell>
-                                        {pregunta.evaluacion_owd.evaluador_colaborador
-                                            ? `${pregunta.evaluacion_owd.evaluador_colaborador.nombres} ${pregunta.evaluacion_owd.evaluador_colaborador.apellidos}`
-                                            : (pregunta.evaluacion_owd.evaluador ?? '—')}
-                                    </TableCell>
-                                    <TableCell>{pregunta.evaluacion_owd.pillar ?? '—'}</TableCell>
-                                    <TableCell className="max-w-xs">
-                                        <p className="truncate text-sm">{pregunta.proceso ?? '—'}</p>
-                                        <p className="text-muted-foreground truncate text-xs">{pregunta.tarea ?? '—'}</p>
-                                    </TableCell>
-                                    <TableCell>{badgePuntuacion(pregunta.puntuacion)}</TableCell>
-                                    <TableCell>
-                                        {pregunta.requiere_plan_accion ? (
-                                            <Badge variant="destructive">SI</Badge>
-                                        ) : (
-                                            <span className="text-muted-foreground">—</span>
+                            {grupos.data.map((grupo) => {
+                                const expandido = grupoExpandido === grupo.id;
+
+                                return (
+                                    <Fragment key={grupo.id}>
+                                        <TableRow>
+                                            <TableCell>{grupo.evaluado}</TableCell>
+                                            <TableCell>{grupo.evaluador}</TableCell>
+                                            <TableCell>{grupo.evaluaciones_count}</TableCell>
+                                            <TableCell>{grupo.ultima_fecha ? new Date(grupo.ultima_fecha).toLocaleString() : '—'}</TableCell>
+                                            <TableCell className="text-right">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => setGrupoExpandido(expandido ? null : grupo.id)}
+                                                >
+                                                    <Eye />
+                                                    {expandido ? 'Ocultar detalles' : 'Ver detalles'}
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                        {expandido && (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="bg-muted/30 p-3">
+                                                    <Table>
+                                                        <TableHeader>
+                                                            <TableRow>
+                                                                <TableHead>Fecha</TableHead>
+                                                                <TableHead>Pillar</TableHead>
+                                                                <TableHead>Preguntas coincidentes</TableHead>
+                                                                <TableHead className="text-right">Acciones</TableHead>
+                                                            </TableRow>
+                                                        </TableHeader>
+                                                        <TableBody>
+                                                            {grupo.evaluaciones.map((evaluacion) => (
+                                                                <TableRow key={evaluacion.id}>
+                                                                    <TableCell>
+                                                                        {evaluacion.fecha_evaluacion
+                                                                            ? new Date(evaluacion.fecha_evaluacion).toLocaleString()
+                                                                            : '—'}
+                                                                    </TableCell>
+                                                                    <TableCell>{evaluacion.pillar ?? '—'}</TableCell>
+                                                                    <TableCell>{evaluacion.preguntas_filtradas_count}</TableCell>
+                                                                    <TableCell className="text-right">
+                                                                        <div className="flex justify-end">
+                                                                            <IconActionButton
+                                                                                icon={Eye}
+                                                                                label="Ver detalles"
+                                                                                href={route('seguridad.evaluaciones-owd.show', evaluacion.id)}
+                                                                            />
+                                                                        </div>
+                                                                    </TableCell>
+                                                                </TableRow>
+                                                            ))}
+                                                        </TableBody>
+                                                    </Table>
+                                                </TableCell>
+                                            </TableRow>
                                         )}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <div className="flex justify-end">
-                                            <IconActionButton
-                                                icon={Eye}
-                                                label="Ver evaluación completa"
-                                                href={route('seguridad.evaluaciones-owd.show', pregunta.evaluacion_owd.id)}
-                                            />
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
+                                    </Fragment>
+                                );
+                            })}
                         </TableBody>
                     </Table>
                 </div>
 
-                {preguntas.links.length > 3 && (
+                {grupos.links.length > 3 && (
                     <div className="flex flex-wrap gap-1">
-                        {preguntas.links.map((link, index) => (
+                        {grupos.links.map((link, index) => (
                             <Button key={index} variant={link.active ? 'default' : 'outline'} size="sm" disabled={!link.url} asChild={!!link.url}>
                                 {link.url ? (
                                     <Link href={link.url} preserveScroll dangerouslySetInnerHTML={{ __html: link.label }} />
