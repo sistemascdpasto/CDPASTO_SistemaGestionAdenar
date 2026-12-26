@@ -439,7 +439,7 @@ class Inspeccion5sController extends Controller
             (int) $request->user()->id
         ));
 
-        return back()->with('success', 'El conductor de rescate quedó registrado en el historial de la inspección 5S.');
+        return back()->with('rescate_success', 'El conductor de rescate quedó registrado en el historial de la inspección 5S.');
     }
 
     // ── Guardar inspección ────────────────────────────────────────────────────
@@ -1187,6 +1187,7 @@ class Inspeccion5sController extends Controller
         $puedeCrear = $item !== null && (
             ($item->colaborador_id !== null && (int) $item->colaborador_id === (int) $colaborador->id)
             || ($item->colaborador_id === null && $servicio->validarAcceso($colaborador, $itemId, $fecha))
+            || $servicio->puedeAccederComoRescate($colaborador, $itemId, $fecha)
         );
 
         abort_unless(

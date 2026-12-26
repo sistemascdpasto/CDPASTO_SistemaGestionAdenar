@@ -11,6 +11,7 @@ use App\Services\Reparto\ModulacionUbicacionesService;
 use App\Services\Reparto\ModulacionTripulacionService;
 use App\Services\Reparto\ModulacionPlaneacionService;
 use App\Services\Seguridad\ColaboradorCatalogoService;
+use App\Services\Flota\InspeccionService5s;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -213,6 +214,7 @@ class ModulacionController extends Controller
         Request $request,
         ColaboradorCatalogoService $catalogos,
         ModulacionTripulacionService $tripulacion,
+        InspeccionService5s $inspecciones,
     ): Response
     {
         $modo   = $request->input('modo') === 'editar' ? 'editar' : 'crear';
@@ -232,6 +234,10 @@ class ModulacionController extends Controller
         if ($modulacion && ! $modulacion->novedades->contains('fijo', true)) {
             $this->sincronizarFijosAnteriores($modulacion, $fecha, $centro);
         }
+        $colaborador = $request->user()?->colaborador;
+        $itemsPendientes5s = $colaborador
+            ? $inspecciones->idsItemsPendientesDelRescate($colaborador, $fecha, $centro)
+            : [];
 
         return Inertia::render('reparto/modulacion/index', [
             'fecha'          => $fecha,
@@ -247,6 +253,8 @@ class ModulacionController extends Controller
             'readOnly'       => $request->boolean('readOnly'),
             'exportExcel'    => $request->boolean('exportExcel'),
             'isAdmin'        => (bool) $user?->hasRole('Administrador'),
+            'puedeDiligenciar5sRescate' => $itemsPendientes5s !== [],
+            'items5sPendientesRescate' => $itemsPendientes5s,
         ]);
     }
 

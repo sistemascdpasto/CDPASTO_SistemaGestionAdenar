@@ -3,6 +3,7 @@
 namespace App\Services\Flota;
 
 use App\Models\Flota\Vehiculo;
+use App\Models\Flota\VehiculoInspeccion5sAsignacion;
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Flota\VehiculoKilometroDiario;
 use App\Models\Reparto\Modulacion;
@@ -42,6 +43,13 @@ class InspeccionService5s
     public function vehiculosDelColaborador(Colaborador $colaborador, ?string $fecha = null, ?string $hasta = null): Collection
     {
         $items = $this->itemsDelColaborador($colaborador, $fecha, $hasta);
+        $itemsPendientesRescate = $this->itemsPendientesDelRescate($colaborador, $fecha);
+        $items = $items
+            ->concat($itemsPendientesRescate)
+            ->unique('id')
+            ->sortByDesc(fn (ModulacionItem $item) => $this->fechaDe($item->modulacion))
+            ->values();
+        $idsPendientesRescate = $itemsPendientesRescate->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $inspecciones = VehiculoInspeccion5s::query()
             ->whereIn('modulacion_item_id', $items->pluck('id'))
@@ -54,10 +62,11 @@ class InspeccionService5s
             ->get()
             ->keyBy('modulacion_item_id');
 
-        return $items->filter(function (ModulacionItem $item) use ($colaborador, $inspecciones): bool {
+        return $items->filter(function (ModulacionItem $item) use ($colaborador, $inspecciones, $idsPendientesRescate): bool {
             $inspeccion = $inspecciones->get($item->id);
             if (! $inspeccion) {
                 return (int) $item->colaborador_id === (int) $colaborador->id
+                    || in_array((int) $item->id, $idsPendientesRescate, true)
                     || ($item->colaborador_id === null
                         && $this->colaboradorEstaEnItem(
                             $item,
@@ -270,6 +279,24 @@ class InspeccionService5s
             && $this->colaboradorEstaEnItem($item, $colaborador->id, $this->cedulaDe($colaborador));
     }
 
+    public function puedeAccederComoRescate(Colaborador $colaborador, int $modulacionItemId, string $fecha): bool
+    {
+        $item = $this->buscarItemEnFecha($modulacionItemId, $fecha);
+
+        return $item !== null
+            && $this->itemsPendientesDelRescate($colaborador, $fecha)
+                ->contains(fn (ModulacionItem $pendiente) => (int) $pendiente->id === (int) $item->id);
+    }
+
+    public function idsItemsPendientesDelRescate(Colaborador $colaborador, ?string $fecha = null, ?string $centro = null): array
+    {
+        return $this->itemsPendientesDelRescate($colaborador, $fecha, $centro)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
     /**
      * Verifica que el colaborador sea el responsable principal del item o
      * haga parte de su tripulación.
@@ -374,6 +401,74 @@ class InspeccionService5s
             && trim((string) ($persona['cedula'] ?? '')) === $cedula;
 
         return $mismoId || $mismaCedula;
+    }
+
+    /**
+     * Devuelve los items pendientes del centro y la fecha donde el colaborador
+     * está registrado como rescate activo.
+     */
+    private function itemsPendientesDelRescate(
+        Colaborador $colaborador,
+        ?string $fecha = null,
+        ?string $centro = null
+    ): Collection
+    {
+        $asignaciones = VehiculoInspeccion5sAsignacion::query()
+            ->where('tipo', 'rescate')
+            ->where('colaborador_id', $colaborador->id)
+            ->whereNull('reemplazado_en')
+            ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))
+            ->with(['inspeccion.modulacion', 'inspeccion.modulacionItem.modulacion'])
+            ->get();
+
+        $jornadas = $asignaciones
+            ->map(fn (VehiculoInspeccion5sAsignacion $asignacion) => $asignacion->inspeccion)
+            ->filter()
+            ->map(function (VehiculoInspeccion5s $inspeccion) use ($fecha, $centro): ?array {
+                $fechaInspeccion = $inspeccion->fecha?->format('Y-m-d');
+                $centroInspeccion = strtoupper(trim((string) ($inspeccion->centro ?: $inspeccion->modulacion?->centro)));
+
+                if (
+                    ($fecha !== null && $fechaInspeccion !== $fecha)
+                    || ($centro !== null && $centroInspeccion !== strtoupper(trim($centro)))
+                    || $fechaInspeccion === null
+                    || $centroInspeccion === ''
+                ) {
+                    return null;
+                }
+
+                return ['fecha' => $fechaInspeccion, 'centro' => $centroInspeccion];
+            })
+            ->filter()
+            ->unique(fn (array $jornada) => $jornada['fecha'].'|'.$jornada['centro'])
+            ->values();
+
+        if ($jornadas->isEmpty()) {
+            return collect();
+        }
+
+        $inspeccionadas = VehiculoInspeccion5s::query()
+            ->pluck('modulacion_item_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return Modulacion::query()
+            ->with(['items' => fn ($query) => $query
+                ->whereNotNull('doc_tras')
+                ->whereRaw("TRIM(doc_tras) <> ''")
+                ->orderBy('id')])
+            ->where(function ($query) use ($jornadas): void {
+                foreach ($jornadas as $jornada) {
+                    $query->orWhere(function ($where) use ($jornada): void {
+                        $where->whereDate('fecha', $jornada['fecha'])
+                            ->where('centro', $jornada['centro']);
+                    });
+                }
+            })
+            ->get()
+            ->flatMap(fn (Modulacion $modulacion) => $modulacion->items
+                ->reject(fn (ModulacionItem $item) => in_array((int) $item->id, $inspeccionadas, true))
+                ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion)));
     }
 
     /** Devuelve el item solo si existe y su modulación es de la fecha indicada. */

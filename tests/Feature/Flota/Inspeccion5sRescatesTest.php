@@ -38,7 +38,9 @@ class Inspeccion5sRescatesTest extends TestCase
             ->post(route('flota.inspecciones-5s.rescates.store', $inspeccion->id), [
                 'conductor_rescate_id' => $rescuer->id,
             ])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('rescate_success')
+            ->assertSessionMissing('success');
 
         $this->assertDatabaseCount('vehiculo_inspeccion_5s_asignaciones', 2);
         $this->assertNotNull($asignacionOriginal->fresh()->reemplazado_en);

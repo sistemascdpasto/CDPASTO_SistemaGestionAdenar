@@ -16,13 +16,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     Calendar,
     CheckCircle2,
     CheckSquare,
     ChevronDown,
     ChevronUp,
+    ClipboardCheck,
     FileSpreadsheet,
     FileText,
     Filter,
@@ -163,6 +164,8 @@ interface Props {
     exportExcel?: boolean;
     fijosIniciales?: FijoInicial[];
     isAdmin?: boolean;
+    puedeDiligenciar5sRescate?: boolean;
+    items5sPendientesRescate?: number[];
 }
 
 interface EncabezadoModulacion {
@@ -1434,9 +1437,16 @@ export default function ModulacionIndex({
     exportExcel = false,
     fijosIniciales = [],
     isAdmin = false,
+    puedeDiligenciar5sRescate = false,
+    items5sPendientesRescate = [],
 }: Props) {
     const modoInicial = modoProp ?? (modulacion ? 'editar' : 'crear');
     const modoCrear = modoInicial === 'crear';
+    const mostrarAccion5S = readOnly && puedeDiligenciar5sRescate;
+    const itemsPendientes5S = useMemo(
+        () => new Set(items5sPendientesRescate.map((id) => Number(id))),
+        [items5sPendientesRescate],
+    );
     // ─── Estado general ──────────────────────────────────────────────────────
     // Modo edición: false por defecto si se llega en modo lectura
     const [isEditing, setIsEditing] = useState(() => !readOnly);
@@ -3554,13 +3564,14 @@ export default function ModulacionIndex({
                                     <TableHead className="font-semibold">Doc. Transporte</TableHead>
                                     <TableHead className="font-semibold">Tripulación</TableHead>
                                     <TableHead className="font-semibold">Viajes</TableHead>
+                                    {mostrarAccion5S && <TableHead className="w-32 text-center font-semibold">Inspección 5S</TableHead>}
                                     {isEditing && <TableHead className="w-20 text-center font-semibold">Acciones</TableHead>}
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {filteredRutasTable.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={isEditing ? 6 : 5} className="py-12 text-center">
+                                        <TableCell colSpan={5 + (isEditing ? 1 : 0) + (mostrarAccion5S ? 1 : 0)} className="py-12 text-center">
                                             <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                                 <FileText className="size-8 opacity-30" style={{ color: '#059669' }} />
                                                 <p className="text-sm">{mensajeTablaVacia}</p>
@@ -3667,6 +3678,26 @@ export default function ModulacionIndex({
                                                         <span className="text-muted-foreground">—</span>
                                                     )}
                                                 </TableCell>
+
+                                                {mostrarAccion5S && (
+                                                    <TableCell className="align-top text-center">
+                                                        {item.id && itemsPendientes5S.has(Number(item.id)) ? (
+                                                            <Button asChild size="sm" className="gap-1.5">
+                                                                <Link
+                                                                    href={route('flota.inspecciones-5s.create', {
+                                                                        modulacion_item_id: item.id,
+                                                                        fecha: fechaTexto,
+                                                                    })}
+                                                                >
+                                                                    <ClipboardCheck className="size-3.5" />
+                                                                    Diligenciar
+                                                                </Link>
+                                                            </Button>
+                                                        ) : (
+                                                            <span className="text-xs text-muted-foreground">No pendiente</span>
+                                                        )}
+                                                    </TableCell>
+                                                )}
 
                                                 {/* ── Acciones de ruta (siempre visibles en modo edición) ── */}
                                                 {isEditing && (

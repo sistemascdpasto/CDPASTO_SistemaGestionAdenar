@@ -10,6 +10,7 @@ use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
 use App\Models\User;
+use App\Services\Flota\InspeccionService5s;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,59 @@ use Tests\TestCase;
 class Inspeccion5sConductorRescateTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_rescue_driver_can_access_all_pending_vehicles_in_the_same_center_and_day(): void
+    {
+        $conductorRuta = $this->crearConductor('Ruta');
+        $conductorRescate = $this->crearConductor('Rescate');
+        [$modulacion, $itemAsignado] = $this->crearPlaneacion($conductorRuta);
+
+        $itemPendiente = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'DEF456',
+            'doc_tras' => 'DT-DEF456',
+            'colaborador_id' => $conductorRuta->id,
+            'cedula' => $conductorRuta->cedula,
+            'nombres' => $conductorRuta->nombre_completo,
+        ]);
+        $this->vehiculoId($itemPendiente->placa);
+
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $itemAsignado->id,
+            'vehiculo_id' => $this->vehiculoId($itemAsignado->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorRuta->id,
+        ]);
+        $asignacionOriginal = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRuta->id,
+            'tipo' => 'original',
+            'asignado_en' => now(),
+            'reemplazado_en' => now(),
+        ]);
+        $asignacionOriginal->evaluacion()->create(['estado' => 'no_aplica']);
+        $asignacionRescate = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRescate->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now(),
+        ]);
+        $asignacionRescate->evaluacion()->create(['estado' => 'pendiente']);
+
+        $servicio = app(InspeccionService5s::class);
+
+        $this->assertContains(
+            $itemPendiente->id,
+            $servicio->idsItemsPendientesDelRescate($conductorRescate, $modulacion->fecha, 'UC')
+        );
+        $this->assertTrue(
+            $servicio->puedeAccederComoRescate(
+                $conductorRescate,
+                $itemPendiente->id,
+                $modulacion->fecha
+            )
+        );
+    }
 
     public function test_flota_can_select_rescue_driver_when_recording_a_pending_inspection(): void
     {

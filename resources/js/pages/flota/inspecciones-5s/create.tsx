@@ -110,6 +110,7 @@ interface Props {
     puede_ver_historial?: boolean;
     flash?: {
         success?: string | null;
+        rescate_success?: string | null;
     };
 }
 
@@ -1012,6 +1013,7 @@ export default function Inspeccion5sCreate(props: Props) {
     const { solo_lectura = false, inspeccion_pendiente = false, evidencias_existentes = [] } = props;
     const form = useInspeccionForm(props);
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
+    const [rescateAbierto, setRescateAbierto] = useState(Boolean(props.flash?.rescate_success));
     const conductorRescateSeleccionado = props.conductores_rescate?.find(
         (conductor) => String(conductor.id) === (form.data.conductor_rescate_id ?? ''),
     );
@@ -1024,6 +1026,10 @@ export default function Inspeccion5sCreate(props: Props) {
     useEffect(() => {
         if (props.flash?.success) setExitoAbierto(true);
     }, [props.flash?.success]);
+
+    useEffect(() => {
+        if (props.flash?.rescate_success) setRescateAbierto(true);
+    }, [props.flash?.rescate_success]);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Dashboard', href: '/dashboard' },
@@ -1042,7 +1048,19 @@ export default function Inspeccion5sCreate(props: Props) {
                 {inspeccion_pendiente ? (
                     <InspeccionPendiente {...props} />
                 ) : (
-                    <form onSubmit={form.handleSubmit} className="space-y-5">
+                    <form
+                        onSubmit={form.handleSubmit}
+                        onKeyDown={(event) => {
+                            if (
+                                event.key === 'Enter'
+                                && event.target instanceof HTMLInputElement
+                                && event.target.id === 'conductor_rescate_id'
+                            ) {
+                                event.preventDefault();
+                            }
+                        }}
+                        className="space-y-5"
+                    >
                         <div className="grid gap-5 lg:grid-cols-3">
                             <ResumenInspeccion
                                 props={props}
@@ -1088,6 +1106,22 @@ export default function Inspeccion5sCreate(props: Props) {
                         <AlertDialogTitle className="text-xl">¡Formulario Guardado!</AlertDialogTitle>
                         <AlertDialogDescription className="break-words">
                             {props.flash?.success ?? 'El formulario 5S se ha registrado exitosamente.'}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="sm:justify-center">
+                        <AlertDialogAction>Continuar</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            <AlertDialog open={rescateAbierto} onOpenChange={setRescateAbierto}>
+                <AlertDialogContent className="w-[calc(100%-2rem)] max-w-sm gap-5 rounded-xl text-center">
+                    <AlertDialogHeader className="items-center text-center">
+                        <div className="mb-1 flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400">
+                            <User className="size-6" />
+                        </div>
+                        <AlertDialogTitle className="text-xl">Conductor de rescate registrado</AlertDialogTitle>
+                        <AlertDialogDescription className="break-words">
+                            {props.flash?.rescate_success ?? 'El conductor quedó agregado a esta inspección.'}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter className="sm:justify-center">

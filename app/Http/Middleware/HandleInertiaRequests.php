@@ -66,6 +66,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                'rescate_success' => $request->session()->get('rescate_success'),
             ],
             'auth' => [
                 'user' => $user,
