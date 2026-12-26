@@ -64,7 +64,10 @@ class EvaluacionOwdIndicadorTest extends TestCase
         $crearEvaluacion($evaluador, $otroEvaluado, 2);
 
         $this->actingAs($user)
-            ->get(route('seguridad.evaluaciones-owd.index', ['mes' => now()->month, 'anio' => now()->year]))
+            ->get(route('seguridad.evaluaciones-owd.index', [
+                'fecha_desde' => now()->startOfMonth()->toDateString(),
+                'fecha_hasta' => now()->endOfMonth()->toDateString(),
+            ]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('seguridad/evaluaciones-owd/index')
@@ -96,11 +99,62 @@ class EvaluacionOwdIndicadorTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('seguridad/evaluaciones-owd/index')
+                ->where('filters.fecha_desde', now()->startOfMonth()->toDateString())
+                ->where('filters.fecha_hasta', now()->endOfMonth()->toDateString())
                 ->where('cumplimientoPorPillar.0.grupo', 'WAREHOUSE')
                 ->where('cumplimientoPorPillar.0.total', 1)
                 ->where('cumplimientoPorPillar.0.porcentaje', 100)
                 ->where('cumplimientoPorProceso.0.grupo', 'Abastecimiento')
                 ->where('cumplimientoPorProceso.0.porcentaje', 100)
+            );
+    }
+
+    public function test_rango_de_fechas_filtra_el_listado_y_los_indicadores(): void
+    {
+        $user = $this->seguridadUser();
+        $fechaDesde = now()->startOfMonth()->addDays(1);
+        $fechaHasta = $fechaDesde->copy()->addDays(2);
+        $crearEvaluacion = function ($fecha, string $pillar, string $proceso, string $tarea, string $puntuacion): void {
+            $evaluacion = EvaluacionOwd::create([
+                'evaluador' => 'Evaluador Uno',
+                'qr_safety_evaluador' => 'EVAL-UNO',
+                'evaluado' => 'Evaluado Uno',
+                'qr_safety' => 'EVDO-UNO',
+                'fecha_evaluacion' => $fecha,
+                'pillar' => $pillar,
+            ]);
+
+            EvaluacionOwdPregunta::create([
+                'evaluacion_owd_id' => $evaluacion->id,
+                'proceso' => $proceso,
+                'tarea' => $tarea,
+                'puntuacion' => $puntuacion,
+            ]);
+        };
+
+        $crearEvaluacion($fechaDesde->copy()->setTime(8, 0), 'Dentro', 'Proceso dentro', 'Tarea dentro', 'No OK');
+        $crearEvaluacion($fechaHasta->copy()->setTime(20, 0), 'Dentro', 'Proceso dentro', 'Tarea OK', 'OK');
+        $crearEvaluacion($fechaHasta->copy()->addDay()->setTime(9, 0), 'Fuera', 'Proceso fuera', 'Tarea fuera', 'No OK');
+
+        $this->actingAs($user)
+            ->get(route('seguridad.evaluaciones-owd.index', [
+                'fecha_desde' => $fechaDesde->toDateString(),
+                'fecha_hasta' => $fechaHasta->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.fecha_desde', $fechaDesde->toDateString())
+                ->where('filters.fecha_hasta', $fechaHasta->toDateString())
+                ->where('grupos.total', 1)
+                ->where('grupos.data.0.evaluaciones_count', 2)
+                ->where('cumplimientoPorPillar.0.grupo', 'Dentro')
+                ->where('cumplimientoPorPillar.0.total', 2)
+                ->where('cumplimientoPorPillar.0.porcentaje', 50)
+                ->where('cumplimientoPorProceso.0.grupo', 'Proceso dentro')
+                ->where('cumplimientoPorProceso.0.total', 2)
+                ->has('tareasMasIncumplidas', 1)
+                ->where('tareasMasIncumplidas.0.grupo', 'Tarea dentro')
+                ->where('tareasMasIncumplidas.0.total', 1)
             );
     }
 

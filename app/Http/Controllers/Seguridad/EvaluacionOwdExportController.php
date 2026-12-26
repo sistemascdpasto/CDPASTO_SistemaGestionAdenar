@@ -22,7 +22,7 @@ class EvaluacionOwdExportController extends Controller
     public function evaluaciones(Request $request)
     {
         $filtros = $request->only([
-            'colaborador', 'evaluador', 'mes', 'anio', 'bu', 'pais', 'region', 'uen',
+            'colaborador', 'evaluador', 'fecha_desde', 'fecha_hasta', 'bu', 'pais', 'region', 'uen',
             'agencia', 'type', 'pillar', 'proceso', 'actividad', 'puntuacion', 'plan_accion',
         ]);
 
@@ -37,8 +37,8 @@ class EvaluacionOwdExportController extends Controller
             )
             ->whereHas('evaluacionOwd', function ($query) use ($filtros) {
                 $query
-                    ->when($filtros['mes'] ?? null, fn ($q, $v) => $q->whereMonth('fecha_evaluacion', $v))
-                    ->when($filtros['anio'] ?? null, fn ($q, $v) => $q->whereYear('fecha_evaluacion', $v))
+                    ->when($filtros['fecha_desde'] ?? null, fn ($q, $v) => $q->whereDate('fecha_evaluacion', '>=', $v))
+                    ->when($filtros['fecha_hasta'] ?? null, fn ($q, $v) => $q->whereDate('fecha_evaluacion', '<=', $v))
                     ->when($filtros['bu'] ?? null, fn ($q, $v) => $q->where('bu', $v))
                     ->when($filtros['pais'] ?? null, fn ($q, $v) => $q->where('pais', $v))
                     ->when($filtros['region'] ?? null, fn ($q, $v) => $q->where('region', $v))

@@ -157,13 +157,14 @@ class ModuleAccessTest extends TestCase
     {
         $registro = ModuleAccessRegistry::all();
 
-        $this->assertCount(23, $registro['seguridad']);
+        $this->assertCount(22, $registro['seguridad']);
         $this->assertCount(17, $registro['reparto']);
         $this->assertCount(7, $registro['gente']);
         $this->assertCount(10, $registro['flota']);
         $this->assertTrue(ModuleAccessRegistry::exists('seguridad', 'mis-acis'));
         $this->assertTrue(ModuleAccessRegistry::exists('seguridad', 'mis-evaluaciones-owd'));
         $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'evaluaciones-owd-incumplimientos'));
+        $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'evaluaciones-owd-indicadores'));
         $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'planes-accion-owd'));
         $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'evaluaciones-owd-importaciones'));
         $this->assertFalse(ModuleAccessRegistry::exists('seguridad', 'acis-consultar-qr'));

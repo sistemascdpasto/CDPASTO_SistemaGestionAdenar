@@ -7,6 +7,7 @@ use App\Models\Seguridad\EvaluacionOwd;
 use App\Models\Seguridad\EvaluacionOwdPregunta;
 use App\Services\Seguridad\EvaluacionOwdIndicadoresService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,29 +16,37 @@ class EvaluacionOwdController extends Controller
 {
     public function index(Request $request, EvaluacionOwdIndicadoresService $indicadoresService): Response
     {
-        $filtros = $request->only([
-            'colaborador', 'evaluador', 'mes', 'anio', 'bu', 'pais', 'region', 'uen',
-            'agencia', 'type', 'pillar', 'proceso', 'actividad', 'puntuacion', 'plan_accion',
+        $fechas = $request->validate([
+            'fecha_desde' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_hasta' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        $mes = $request->integer('mes');
-        $anio = $request->integer('anio');
+        $fechaDesde = $fechas['fecha_desde'] ?? null;
+        $fechaHasta = $fechas['fecha_hasta'] ?? null;
 
-        if ($mes < 1 || $mes > 12) {
-            $mes = (int) now()->month;
+        if (blank($fechaDesde) && blank($fechaHasta)) {
+            $mesActual = now();
+            $fechaDesde = $mesActual->copy()->startOfMonth()->toDateString();
+            $fechaHasta = $mesActual->copy()->endOfMonth()->toDateString();
+        } elseif (blank($fechaDesde)) {
+            $fechaDesde = Carbon::parse($fechaHasta)->startOfMonth()->toDateString();
+        } elseif (blank($fechaHasta)) {
+            $fechaHasta = Carbon::parse($fechaDesde)->endOfMonth()->toDateString();
         }
 
-        if ($anio < 2000 || $anio > 2100) {
-            $anio = (int) now()->year;
-        }
+        $request->merge(['fecha_desde' => $fechaDesde, 'fecha_hasta' => $fechaHasta]);
+        $request->validate([
+            'fecha_desde' => ['required', 'date_format:Y-m-d'],
+            'fecha_hasta' => ['required', 'date_format:Y-m-d', 'after_or_equal:fecha_desde'],
+        ]);
 
-        $filtros['mes'] = (string) $mes;
-        $filtros['anio'] = (string) $anio;
+        $filtros = $request->only([
+            'colaborador', 'evaluador', 'fecha_desde', 'fecha_hasta', 'bu', 'pais', 'region', 'uen',
+            'agencia', 'type', 'pillar', 'puntuacion', 'plan_accion',
+        ]);
 
         $filtrarPreguntas = static function ($query) use ($filtros): void {
             $query
                 ->when($filtros['puntuacion'] ?? null, fn ($q, $v) => $q->where('puntuacion', $v))
-                ->when($filtros['proceso'] ?? null, fn ($q, $v) => $q->where('proceso', 'like', "%{$v}%"))
-                ->when($filtros['actividad'] ?? null, fn ($q, $v) => $q->where('actividad', 'like', "%{$v}%"))
                 ->when(
                     isset($filtros['plan_accion']) && $filtros['plan_accion'] !== '',
                     fn ($q) => $q->where('requiere_plan_accion', filter_var($filtros['plan_accion'], FILTER_VALIDATE_BOOLEAN)),
@@ -45,8 +54,8 @@ class EvaluacionOwdController extends Controller
         };
 
         $base = EvaluacionOwd::query()
-            ->whereMonth('fecha_evaluacion', $filtros['mes'])
-            ->whereYear('fecha_evaluacion', $filtros['anio'])
+            ->whereDate('fecha_evaluacion', '>=', $filtros['fecha_desde'])
+            ->whereDate('fecha_evaluacion', '<=', $filtros['fecha_hasta'])
             ->when($filtros['bu'] ?? null, fn ($q, $v) => $q->where('bu', $v))
             ->when($filtros['pais'] ?? null, fn ($q, $v) => $q->where('pais', $v))
             ->when($filtros['region'] ?? null, fn ($q, $v) => $q->where('region', $v))
@@ -171,9 +180,9 @@ class EvaluacionOwdController extends Controller
             'grupos' => $grupos,
             'filters' => $filtros,
             'catalogos' => $this->catalogosFiltro(),
-            'cumplimientoPorPillar' => $indicadoresService->cumplimientoPorPillar($mes, $anio),
-            'cumplimientoPorProceso' => $indicadoresService->cumplimientoPorProceso($mes, $anio),
-            'tareasMasIncumplidas' => $indicadoresService->tareasMasIncumplidas($mes, $anio),
+            'cumplimientoPorPillar' => $indicadoresService->cumplimientoPorPillar($fechaDesde, $fechaHasta),
+            'cumplimientoPorProceso' => $indicadoresService->cumplimientoPorProceso($fechaDesde, $fechaHasta),
+            'tareasMasIncumplidas' => $indicadoresService->tareasMasIncumplidas($fechaDesde, $fechaHasta),
         ]);
     }
 

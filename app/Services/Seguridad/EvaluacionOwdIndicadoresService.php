@@ -2,7 +2,6 @@
 
 namespace App\Services\Seguridad;
 
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class EvaluacionOwdIndicadoresService
@@ -10,37 +9,36 @@ class EvaluacionOwdIndicadoresService
     /**
      * @return array<int, array{grupo: string, total: int, porcentaje: float}>
      */
-    public function cumplimientoPorPillar(int $mes, int $anio): array
+    public function cumplimientoPorPillar(?string $fechaDesde, ?string $fechaHasta): array
     {
-        return $this->cumplimientoPorColumna('e.pillar', $mes, $anio);
+        return $this->cumplimientoPorColumna('e.pillar', $fechaDesde, $fechaHasta);
     }
 
     /**
      * @return array<int, array{grupo: string, total: int, porcentaje: float}>
      */
-    public function cumplimientoPorAgencia(int $mes, int $anio): array
+    public function cumplimientoPorAgencia(?string $fechaDesde, ?string $fechaHasta): array
     {
-        return $this->cumplimientoPorColumna('e.agencia', $mes, $anio);
+        return $this->cumplimientoPorColumna('e.agencia', $fechaDesde, $fechaHasta);
     }
 
     /**
      * @return array<int, array{grupo: string, total: int, porcentaje: float}>
      */
-    public function cumplimientoPorProceso(int $mes, int $anio): array
+    public function cumplimientoPorProceso(?string $fechaDesde, ?string $fechaHasta): array
     {
-        return $this->cumplimientoPorColumna('p.proceso', $mes, $anio);
+        return $this->cumplimientoPorColumna('p.proceso', $fechaDesde, $fechaHasta);
     }
 
     /**
      * @return array<int, array{grupo: string, total: int}>
      */
-    public function tareasMasIncumplidas(int $mes, int $anio): array
+    public function tareasMasIncumplidas(?string $fechaDesde, ?string $fechaHasta): array
     {
-        [$desde, $hasta] = $this->rango($mes, $anio);
-
         return DB::table('evaluacion_owd_preguntas as p')
             ->join('evaluaciones_owd as e', 'e.id', '=', 'p.evaluacion_owd_id')
-            ->whereBetween('e.fecha_evaluacion', [$desde, $hasta])
+            ->when($fechaDesde, fn ($query, $fecha) => $query->whereDate('e.fecha_evaluacion', '>=', $fecha))
+            ->when($fechaHasta, fn ($query, $fecha) => $query->whereDate('e.fecha_evaluacion', '<=', $fecha))
             ->whereNotNull('p.tarea')
             ->where('p.tarea', '!=', '')
             ->whereNotIn('p.puntuacion', ['OK', 'Not Applicable'])
@@ -59,13 +57,12 @@ class EvaluacionOwdIndicadoresService
     /**
      * @return array<int, array{grupo: string, total: int, porcentaje: float}>
      */
-    private function cumplimientoPorColumna(string $columnaCalificada, int $mes, int $anio): array
+    private function cumplimientoPorColumna(string $columnaCalificada, ?string $fechaDesde, ?string $fechaHasta): array
     {
-        [$desde, $hasta] = $this->rango($mes, $anio);
-
         return DB::table('evaluacion_owd_preguntas as p')
             ->join('evaluaciones_owd as e', 'e.id', '=', 'p.evaluacion_owd_id')
-            ->whereBetween('e.fecha_evaluacion', [$desde, $hasta])
+            ->when($fechaDesde, fn ($query, $fecha) => $query->whereDate('e.fecha_evaluacion', '>=', $fecha))
+            ->when($fechaHasta, fn ($query, $fecha) => $query->whereDate('e.fecha_evaluacion', '<=', $fecha))
             ->whereNotNull($columnaCalificada)
             ->where($columnaCalificada, '!=', '')
             ->where('p.puntuacion', '!=', 'Not Applicable')
@@ -86,14 +83,4 @@ class EvaluacionOwdIndicadoresService
             ->all();
     }
 
-    /**
-     * @return array{0: Carbon, 1: Carbon}
-     */
-    private function rango(int $mes, int $anio): array
-    {
-        $hasta = Carbon::create($anio, $mes, 1)->endOfMonth();
-        $desde = $hasta->copy()->subMonths(3)->startOfDay();
-
-        return [$desde, $hasta];
-    }
 }

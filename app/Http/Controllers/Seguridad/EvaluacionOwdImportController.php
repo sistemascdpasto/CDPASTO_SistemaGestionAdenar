@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Seguridad\ImportarEvaluacionesOwdRequest;
 use App\Services\Seguridad\EvaluacionOwdImportService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 
 class EvaluacionOwdImportController extends Controller
 {
@@ -33,7 +34,12 @@ class EvaluacionOwdImportController extends Controller
             default => 'success',
         };
 
-        return to_route('seguridad.evaluaciones-owd.index', ['mes' => $mes, 'anio' => $anio])
+        $periodo = Carbon::create($anio, $mes, 1);
+
+        return to_route('seguridad.evaluaciones-owd.index', [
+            'fecha_desde' => $periodo->copy()->startOfMonth()->toDateString(),
+            'fecha_hasta' => $periodo->copy()->endOfMonth()->toDateString(),
+        ])
             ->with('status', ['message' => $mensaje, 'type' => $tipo]);
     }
 }

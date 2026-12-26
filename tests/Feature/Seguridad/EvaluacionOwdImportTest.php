@@ -126,7 +126,10 @@ class EvaluacionOwdImportTest extends TestCase
             'anio' => 2026,
         ]);
 
-        $response->assertRedirect(route('seguridad.evaluaciones-owd.index', ['mes' => 8, 'anio' => 2026]));
+        $response->assertRedirect(route('seguridad.evaluaciones-owd.index', [
+            'fecha_desde' => '2026-08-01',
+            'fecha_hasta' => '2026-08-31',
+        ]));
         $response->assertSessionHas('status', function ($status) {
             return $status['type'] === 'warning'
                 && str_contains($status['message'], '2 evaluaciones')

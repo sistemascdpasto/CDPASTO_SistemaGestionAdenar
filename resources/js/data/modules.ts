@@ -109,13 +109,7 @@ export const modules: ModuleDef[] = [
             { title: 'Tablero de Indicadores', slug: 'indicador', icon: BarChart3 },
             { title: 'Alertas', slug: 'alertas', icon: BellRing },
             { title: 'Reporte de ACIS', slug: 'acis', icon: ClipboardList },
-            {
-                title: 'Evaluaciones OWD',
-                icon: ClipboardCheck,
-                submodules: [
-                    { title: 'Evaluaciones', slug: 'evaluaciones-owd', icon: ClipboardList },
-                ],
-            },
+            { title: 'Evaluaciones OWD', slug: 'evaluaciones-owd', icon: ClipboardCheck },
             {
                 title: 'Exámenes Médicos',
                 icon: Stethoscope,
