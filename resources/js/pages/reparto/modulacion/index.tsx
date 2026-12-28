@@ -2442,7 +2442,7 @@ export default function ModulacionIndex({
         }
 
         // Auto-guardado vía AJAX (fetch) — NO recarga la página, preserva el estado del formulario
-        fetch('/modules/reparto/modulacion/batch-api', {
+        fetch(route('reparto.modulacion.storeBatchApi'), {
             method: 'POST',
             headers: { ...HEADERS_JSON, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': getCsrfToken() },
             credentials: 'same-origin',
