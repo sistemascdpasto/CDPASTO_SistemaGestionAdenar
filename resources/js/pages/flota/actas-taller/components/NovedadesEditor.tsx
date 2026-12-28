@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { Check, FileSpreadsheet, FileText, Plus, XCircle } from 'lucide-react';
 import { useRef } from 'react';
 
@@ -126,11 +127,8 @@ export default function NovedadesEditor({
     return (
         <div className="grid gap-4">
             {novedades.length === 0 && (
-                <div className="grid gap-4">
-                    <div className="rounded-lg border border-dashed border-sidebar-border/70 px-4 py-8 text-center text-xs text-muted-foreground dark:border-sidebar-border">
-                        Sin novedades registradas.
-                    </div>
-                    {evidenciaGeneral}
+                <div className="rounded-lg border border-dashed border-sidebar-border/70 px-4 py-8 text-center text-xs text-muted-foreground dark:border-sidebar-border">
+                    Sin novedades registradas.
                 </div>
             )}
 
@@ -179,8 +177,10 @@ export default function NovedadesEditor({
                                     />
                                 </label>
                                 <fieldset className="grid content-start gap-2">
-                                    <legend className="mb-1 text-xs font-semibold text-foreground">Tipo de mantenimiento</legend>
-                                    <div className="flex flex-wrap gap-1.5">
+                                    <legend className="mb-1">
+                                        <Label className="text-xs font-semibold text-foreground">Tipo de mantenimiento</Label>
+                                    </legend>
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
                                         {CATEGORIAS.map(option => (
                                             <CheckOption
                                                 key={option.v}
@@ -198,8 +198,10 @@ export default function NovedadesEditor({
                                     )}
                                 </fieldset>
                                 <fieldset className="grid content-start gap-2">
-                                    <legend className="mb-1 text-xs font-semibold text-foreground">Prioridad</legend>
-                                    <div className="flex flex-wrap gap-1.5">
+                                    <legend className="mb-1">
+                                        <Label className="text-xs font-semibold text-foreground">Prioridad</Label>
+                                    </legend>
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
                                         {PRIORIDADES.map(option => (
                                             <CheckOption
                                                 key={option.v}
@@ -215,32 +217,34 @@ export default function NovedadesEditor({
                                 </fieldset>
                             </div>
 
-                            <label className="grid gap-1.5">
-                                <span className="text-xs font-semibold text-foreground">Descripción de la novedad</span>
-                                <textarea
-                                    value={nov.descripcion}
-                                    onChange={e => onActualizar(i, 'descripcion', e.target.value)}
-                                    readOnly={readOnly}
-                                    rows={2}
-                                    placeholder="Describe la novedad..."
-                                    className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                                />
-                                {!readOnly && errors[`novedades.${i}.titulo`] && (
-                                    <span className="text-[10px] text-red-500">{errors[`novedades.${i}.titulo`]}</span>
-                                )}
-                            </label>
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <label className="grid gap-1.5">
+                                    <span className="text-xs font-semibold text-foreground">Descripción de la novedad</span>
+                                    <textarea
+                                        value={nov.descripcion}
+                                        onChange={e => onActualizar(i, 'descripcion', e.target.value)}
+                                        readOnly={readOnly}
+                                        rows={2}
+                                        placeholder="Describe la novedad..."
+                                        className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                    />
+                                    {!readOnly && errors[`novedades.${i}.titulo`] && (
+                                        <span className="text-[10px] text-red-500">{errors[`novedades.${i}.titulo`]}</span>
+                                    )}
+                                </label>
 
-                            <label className="grid gap-1.5">
-                                <span className="text-xs font-semibold text-foreground">Sistemas que requieren intervención</span>
-                                <textarea
-                                    value={nov.sistemas_requieren_intervencion}
-                                    onChange={e => onActualizar(i, 'sistemas_requieren_intervencion', e.target.value)}
-                                    readOnly={readOnly}
-                                    rows={2}
-                                    placeholder="Indica los sistemas..."
-                                    className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                                />
-                            </label>
+                                <label className="grid gap-1.5">
+                                    <span className="text-xs font-semibold text-foreground">Sistemas que requieren intervención</span>
+                                    <textarea
+                                        value={nov.sistemas_requieren_intervencion}
+                                        onChange={e => onActualizar(i, 'sistemas_requieren_intervencion', e.target.value)}
+                                        readOnly={readOnly}
+                                        rows={2}
+                                        placeholder="Indica los sistemas..."
+                                        className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                    />
+                                </label>
+                            </div>
 
                             <div className="grid gap-3 md:grid-cols-3">
                                 {([
@@ -301,8 +305,6 @@ export default function NovedadesEditor({
                                     className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                                 />
                             </label>
-
-                            {i === 0 && evidenciaGeneral}
 
                         </div>
 
@@ -375,6 +377,7 @@ export default function NovedadesEditor({
                 </article>
             ))}
 
+            {evidenciaGeneral}
         </div>
     );
 }

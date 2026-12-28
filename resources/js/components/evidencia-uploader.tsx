@@ -20,6 +20,7 @@ export function EvidenciaUploader({
     onChange,
     error,
     label = 'Evidencia fotográfica',
+    labelClassName = 'text-xs font-semibold text-muted-foreground',
     onPreview,
     marcaAgua,
 }: {
@@ -27,6 +28,7 @@ export function EvidenciaUploader({
     onChange: (files: PickedFile[]) => void;
     error?: string;
     label?: string;
+    labelClassName?: string;
     onPreview?: (src: string) => void;
     /** Si se pasa, la foto tomada con cámara lleva fecha, hora y lugar sobreimpresos */
     marcaAgua?: { fecha: string; hora: string; lugar: string };
@@ -52,7 +54,7 @@ export function EvidenciaUploader({
 
     return (
         <div className="grid gap-2">
-            <Label className="text-xs font-semibold text-muted-foreground">{label}</Label>
+            <Label className={labelClassName}>{label}</Label>
             <input ref={inputRef} id={inputId} type="file" accept="image/*" multiple className="hidden" onChange={onAdd} />
             <InputError message={error} />
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">

@@ -293,19 +293,19 @@ export default function ActasTallerCreate({
                     {/* Información del vehículo */}
                     <Seccion titulo="Información del acta">
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                            <Campo label="Quien reporta" error={errors['colaborador_id']}>
+                            <Campo label="Quien reporta" error={errors['colaborador_id']} className="min-w-0">
                                 <select value={colaboradorId} onChange={e => seleccionarColaborador(e.target.value)}
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
+                                    className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
                                     <option value="">Seleccionar colaborador</option>
                                     {colaboradores.map(colaborador => (
                                         <option key={colaborador.id} value={colaborador.id}>
-                                            {colaborador.nombre_completo}{colaborador.cargo ? ` · ${colaborador.cargo}` : ''}
+                                            {colaborador.nombre_completo}
                                         </option>
                                     ))}
                                 </select>
                             </Campo>
-                            <Campo label="Cargo del colaborador">
-                                <Input value={colaboradorSeleccionado?.cargo ?? ''} readOnly className="h-9 text-sm" />
+                            <Campo label="Cargo del colaborador" className="min-w-0">
+                                <Input value={colaboradorSeleccionado?.cargo ?? ''} readOnly className="h-9 min-w-0 text-sm" />
                             </Campo>
                             <Campo label="Placa" required error={errors['placa']}>
                                 <select value={placa} onChange={e => setPlaca(e.target.value)}
@@ -351,7 +351,8 @@ export default function ActasTallerCreate({
                                 files={evidenciasGenerales}
                                 onChange={setEvidenciasGenerales}
                                 onPreview={setImagenAmpliada}
-                                label="Fotos generales del acta (no asociadas a una novedad puntual)"
+                                label="Fotografías de la novedad"
+                                labelClassName="text-xs font-bold text-foreground"
                                 marcaAgua={{
                                     fecha: new Date().toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' }),
                                     hora:  new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
