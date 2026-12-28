@@ -4,7 +4,6 @@ namespace Tests\Feature\Flota;
 
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Flota\VehiculoInspeccion5sCriterio;
-use App\Models\Flota\VehiculoInspeccion5sTripulante;
 use App\Models\Flota\Vehiculo;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
@@ -300,13 +299,24 @@ class Inspeccion5sConductorRescateTest extends TestCase
         );
     }
 
-    public function test_flota_can_select_rescue_driver_when_recording_a_pending_inspection(): void
+    public function test_flota_cannot_assign_a_rescue_driver_from_the_inspection_form(): void
     {
         Storage::fake('public');
         $flota = $this->crearUsuarioConRol('Flota');
         $conductorRuta = $this->crearConductor('Ruta');
         $conductorRescate = $this->crearConductor('Rescate');
         [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('flota/inspecciones-5s/create')
+                ->missing('conductor_rescate_id')
+                ->missing('conductores_rescate'));
 
         $this->actingAs($flota)
             ->post(route('flota.inspecciones-5s.store'), [
@@ -318,28 +328,6 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'firma_flota' => UploadedFile::fake()->image('firma.png'),
                 'criterios' => $this->criteriosFormulario(),
             ])
-            ->assertSessionHasErrors('kilometraje_actual');
-
-        $this->actingAs($flota)
-            ->get(route('flota.inspecciones-5s.create', [
-                'modulacion_item_id' => $item->id,
-                'fecha' => $modulacion->fecha,
-            ]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('flota/inspecciones-5s/create')
-                ->where('conductor_rescate_id', null)
-                ->missing('conductores_rescate'));
-
-        $this->actingAs($flota)
-            ->post(route('flota.inspecciones-5s.store'), [
-                'modulacion_id' => $modulacion->id,
-                'modulacion_item_id' => $item->id,
-                'fecha' => $modulacion->fecha,
-                'kilometraje_actual' => 100000,
-                'firma_flota' => UploadedFile::fake()->image('firma.png'),
-                'criterios' => $this->criteriosFormulario(),
-            ])
             ->assertRedirect();
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
@@ -348,94 +336,10 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'colaborador_id' => $conductorRuta->id,
             'tipo' => 'original',
         ]);
-    }
-
-    public function test_flota_can_correct_rescue_driver_and_rejects_invalid_rescue_drivers(): void
-    {
-        $flota = $this->crearUsuarioConRol('Flota');
-        $conductorRuta = $this->crearConductor('Ruta');
-        $conductorRescateAnterior = $this->crearConductor('Rescate anterior');
-        $conductorRescateNuevo = $this->crearConductor('Rescate nuevo');
-        $auxiliar = $this->crearConductor('Auxiliar', 'Auxiliar de Reparto');
-        $conductorInactivo = $this->crearConductor('Conductor inactivo', 'Conductor', false);
-        [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
-
-        $inspeccion = VehiculoInspeccion5s::create([
-            'modulacion_id' => $modulacion->id,
-            'modulacion_item_id' => $item->id,
-            'vehiculo_id' => $this->vehiculoId($item->placa),
-            'fecha' => $modulacion->fecha,
-            'centro' => 'UC',
-            'colaborador_id' => $conductorRuta->id,
-        ]);
-        $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRuta->id]);
-        $inspeccion->tripulantes()->create(['colaborador_id' => $conductorRescateAnterior->id]);
-        $asignacionOriginal = $inspeccion->asignaciones()->create([
-            'colaborador_id' => $conductorRuta->id,
-            'tipo' => 'original',
-            'asignado_en' => now()->subDay(),
-            'reemplazado_en' => now()->subHours(2),
-        ]);
-        $asignacionOriginal->evaluacion()->create(['estado' => 'pendiente']);
-        $asignacionAnterior = $inspeccion->asignaciones()->create([
-            'colaborador_id' => $conductorRescateAnterior->id,
-            'tipo' => 'rescate',
-            'asignado_en' => now()->subHours(2),
-        ]);
-        $asignacionAnterior->evaluacion()->create(['estado' => 'pendiente']);
-
-        $this->actingAs($flota)
-            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
-                'conductor_rescate_id' => $conductorRescateNuevo->id,
-                'kilometraje_actual' => 100000,
-            ])
-            ->assertSessionHasErrors('kilometraje_actual');
-
-        $this->actingAs($flota)
-            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
-                'conductor_rescate_id' => $conductorRescateNuevo->id,
-            ])
-            ->assertRedirect(route('flota.inspecciones-5s.show', $inspeccion->id));
-
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_tripulantes', [
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_asignaciones', [
             'inspeccion_id' => $inspeccion->id,
-            'colaborador_id' => $conductorRescateNuevo->id,
+            'colaborador_id' => $conductorRescate->id,
         ]);
-
-        $this->actingAs($flota)
-            ->get(route('flota.inspecciones-5s.show', $inspeccion->id))
-            ->assertOk()
-            ->assertSee($conductorRescateNuevo->nombre_completo)
-            ->assertSee($conductorRescateAnterior->nombre_completo)
-            ->assertSee('asignaciones_historial');
-
-        $this->actingAs($flota)
-            ->get(route('flota.inspecciones-5s.historial', [
-                'fecha_desde' => $modulacion->fecha,
-                'fecha_hasta' => $modulacion->fecha,
-                'colaborador' => $conductorRescateNuevo->nombre_completo,
-            ]))
-            ->assertOk()
-            ->assertSee($conductorRuta->nombre_completo)
-            ->assertSee($conductorRescateNuevo->nombre_completo);
-
-        $this->actingAs($flota)
-            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
-                'conductor_rescate_id' => $auxiliar->id,
-            ])
-            ->assertSessionHasErrors('conductor_rescate_id');
-
-        $this->actingAs($flota)
-            ->put(route('flota.inspecciones-5s.update', $inspeccion->id), [
-                'conductor_rescate_id' => $conductorInactivo->id,
-            ])
-            ->assertSessionHasErrors('conductor_rescate_id');
-
-        $this->assertTrue(
-            $inspeccion->fresh()->tripulantes()
-                ->where('colaborador_id', $conductorRescateNuevo->id)
-                ->exists()
-        );
     }
 
     public function test_history_shows_each_driver_score_and_status_in_one_vehicle_row(): void

@@ -25,7 +25,8 @@ interface RutaDetalle {
     doc_tras: string;
     responsable: string;
     responsable_cedula?: string;
-    tripulantes?: { nombres: string; cedula: string }[];
+    responsable_cargo?: string;
+    tripulantes?: { nombres: string; cedula: string; cargo: string }[];
     destino: string;
     municipio?: string;
     barrio?: string;
@@ -144,8 +145,46 @@ function coincide(texto: string | undefined | null, query: string): boolean {
     return q !== '' && t !== '' && t.includes(q);
 }
 
+type ColorCargo = 'conductor' | 'responsable' | 'auxiliar';
+
+const COLORES_CARGO: Record<ColorCargo, { fila: string; etiqueta: string }> = {
+    conductor: {
+        fila: 'bg-sky-100/80 text-sky-950 dark:bg-sky-950/50 dark:text-sky-100',
+        etiqueta: 'bg-sky-200 text-sky-950 dark:bg-sky-400/30 dark:text-sky-100',
+    },
+    responsable: {
+        fila: 'bg-yellow-100/80 text-yellow-950 dark:bg-yellow-950/50 dark:text-yellow-100',
+        etiqueta: 'bg-yellow-200 text-yellow-950 dark:bg-yellow-400/30 dark:text-yellow-100',
+    },
+    auxiliar: {
+        fila: 'bg-slate-200/80 text-slate-950 dark:bg-slate-800 dark:text-slate-100',
+        etiqueta: 'bg-slate-300 text-slate-950 dark:bg-slate-700 dark:text-slate-100',
+    },
+};
+
+function colorCargoCoincidente(ruta: RutaDetalle, query: string): ColorCargo | null {
+    if (!query.trim()) return null;
+
+    const miembros = [
+        ...(ruta.tripulantes ?? []),
+        {
+            nombres: ruta.responsable,
+            cedula: ruta.responsable_cedula ?? '',
+            cargo: ruta.responsable_cargo ?? '',
+        },
+    ];
+    const coincidencias = miembros.filter((miembro) => coincide(miembro.nombres, query) || coincide(miembro.cedula, query));
+    const cargos = coincidencias.map((miembro) => miembro.cargo.toLocaleUpperCase('es'));
+
+    if (cargos.some((cargo) => cargo.includes('CONDUCTOR'))) return 'conductor';
+    if (cargos.some((cargo) => cargo.includes('RESPONSABLE DE REPARTO'))) return 'responsable';
+    if (cargos.some((cargo) => cargo.includes('AUXILIAR'))) return 'auxiliar';
+
+    return null;
+}
+
 /** Resalta en color las coincidencias de la búsqueda dentro del texto. */
-function Resaltar({ texto, query }: { texto: string; query: string }) {
+function Resaltar({ texto, query, color }: { texto: string; query: string; color: ColorCargo | null }) {
     const q = query.trim();
     if (!q || !texto) return <>{texto}</>;
 
@@ -159,7 +198,10 @@ function Resaltar({ texto, query }: { texto: string; query: string }) {
     while (hallazgo !== -1) {
         if (hallazgo > posicion) partes.push(texto.slice(posicion, hallazgo));
         partes.push(
-            <span key={`hl-${indice++}`} className="rounded bg-amber-200 px-0.5 font-semibold text-amber-950 dark:bg-amber-400/40 dark:text-amber-100">
+            <span
+                key={`hl-${indice++}`}
+                className={`rounded px-0.5 font-semibold ${color ? COLORES_CARGO[color].etiqueta : 'bg-muted text-foreground'}`}
+            >
                 {texto.slice(hallazgo, hallazgo + q.length)}
             </span>,
         );
@@ -201,15 +243,17 @@ const columnasRuta = (query: string): ColumnaRuta[] => [
                 !nombreCoincide && !cedulaCoincide
                     ? (r.tripulantes ?? []).find((t) => coincide(t.nombres, query) || coincide(t.cedula, query))
                     : undefined;
+            const colorCargo = colorCargoCoincidente(r, query);
+            const estiloEtiqueta = colorCargo ? COLORES_CARGO[colorCargo].etiqueta : 'bg-muted text-muted-foreground';
 
             return (
                 <>
                     {nombreCoincide || cedulaCoincide ? (
                         <span className="inline-flex flex-col">
-                            <Resaltar texto={r.responsable} query={query} />
+                            <Resaltar texto={r.responsable} query={query} color={colorCargo} />
                             {cedulaCoincide && r.responsable_cedula && (
                                 <span className="font-mono text-[10px] text-muted-foreground">
-                                    <Resaltar texto={r.responsable_cedula} query={query} />
+                                    <Resaltar texto={r.responsable_cedula} query={query} color={colorCargo} />
                                 </span>
                             )}
                         </span>
@@ -217,7 +261,7 @@ const columnasRuta = (query: string): ColumnaRuta[] => [
                         <span>{r.responsable}</span>
                     )}
                     {tripulanteCoincidente && (
-                        <span className="mt-0.5 inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 dark:bg-sky-400/30 dark:text-sky-100">
+                        <span className={`mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${estiloEtiqueta}`}>
                             <Users className="size-3 shrink-0" />
                             {tripulanteCoincidente.nombres || 'Tripulante'}
                             {tripulanteCoincidente.cedula && (
@@ -262,10 +306,12 @@ function ColumnaRutas({
     rutas,
     visibleRutas,
     columna,
+    query,
 }: {
     rutas: RutaDetalle[];
     visibleRutas: RutaDetalle[];
     columna: ColumnaRuta;
+    query: string;
 }) {
     return (
         <TableCell className="align-top">
@@ -273,11 +319,19 @@ function ColumnaRutas({
                 {rutas.length === 0 ? (
                     <span className="text-xs text-muted-foreground">—</span>
                 ) : (
-                    visibleRutas.map((r, idx) => (
-                        <div key={idx} className={columna.className} title={columna.title(r)}>
-                            {columna.render(r)}
-                        </div>
-                    ))
+                    visibleRutas.map((r, idx) => {
+                        const colorCargo = colorCargoCoincidente(r, query);
+
+                        return (
+                            <div
+                                key={idx}
+                                className={`rounded-md px-2 py-1 ${columna.className} ${colorCargo ? COLORES_CARGO[colorCargo].fila : ''}`}
+                                title={columna.title(r)}
+                            >
+                                {columna.render(r)}
+                            </div>
+                        );
+                    })
                 )}
             </div>
         </TableCell>
@@ -739,7 +793,13 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                             </TableCell>
 
                                             {columnasRutaActivas.map((columna, i) => (
-                                                <ColumnaRutas key={i} rutas={rutas} visibleRutas={visibleRutas} columna={columna} />
+                                                <ColumnaRutas
+                                                    key={i}
+                                                    rutas={rutas}
+                                                    visibleRutas={visibleRutas}
+                                                    columna={columna}
+                                                    query={debouncedSearch}
+                                                />
                                             ))}
 
                                             <TableCell className="align-top">
@@ -751,8 +811,12 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                                             {visibleRutas.map((r, idx) => {
                                                                 const isMatch =
                                                                     hasPlacaFilter && r.placa.trim().toUpperCase() === placa.trim().toUpperCase();
+                                                                const colorCargo = colorCargoCoincidente(r, debouncedSearch);
                                                                 return (
-                                                                    <div key={idx}>
+                                                                    <div
+                                                                        key={idx}
+                                                                        className={`rounded-md px-2 py-1 ${colorCargo ? COLORES_CARGO[colorCargo].fila : ''}`}
+                                                                    >
                                                                         <Link
                                                                             href={rutaModulacion({ fecha: plan.fecha, readOnly: 'true', placa: r.placa })}
                                                                             className="inline-block transition-transform hover:scale-105"
@@ -762,7 +826,9 @@ export default function HistorialModulacion({ planeaciones, placas_disponibles =
                                                                             <Badge
                                                                                 variant={isMatch ? 'default' : 'outline'}
                                                                                 className={`px-1.5 py-0 font-mono text-[11px] cursor-pointer transition-colors ${
-                                                                                    isMatch
+                                                                                    colorCargo
+                                                                                        ? COLORES_CARGO[colorCargo].etiqueta
+                                                                                        : isMatch
                                                                                         ? 'bg-yellow-300 text-yellow-950 border-yellow-500 font-bold shadow-sm hover:bg-yellow-400'
                                                                                         : 'hover:bg-accent hover:text-accent-foreground'
                                                                                 }`}

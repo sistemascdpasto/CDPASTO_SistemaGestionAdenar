@@ -756,6 +756,32 @@ class ModulacionDeletionTest extends TestCase
                 ->where('planeaciones.data.0.rutas_detalle.0.responsable', 'Ana Responsable'));
     }
 
+    public function test_historial_entrega_el_cargo_de_los_tripulantes_para_resaltar_la_ruta(): void
+    {
+        $modulacion = $this->crearPlaneacion();
+        $ruta = $this->crearRuta($modulacion, 'COL123');
+        $ruta->update([
+            'tripulacion' => [
+                ['nombres' => 'Carlos Conductor', 'cedula' => '900000001', 'cargo' => 'CONDUCTOR'],
+                ['nombres' => 'Ana Responsable', 'cedula' => '900000002', 'cargo' => 'RESPONSABLE DE REPARTO'],
+                ['nombres' => 'Luis Auxiliar', 'cedula' => '900000003', 'cargo' => 'AUXILIAR DE REPARTO'],
+            ],
+        ]);
+
+        $this->actingAs($this->usuarioReparto())
+            ->get(route('reparto.modulacion.historial', [
+                'centro' => 'UC',
+                'search' => '900000003',
+            ]))
+            ->assertInertia(fn ($page) => $page
+                ->component('reparto/modulacion/historial')
+                ->where('planeaciones.data.0.rutas_detalle.0.responsable', 'Ana Responsable')
+                ->where('planeaciones.data.0.rutas_detalle.0.responsable_cargo', 'RESPONSABLE DE REPARTO')
+                ->where('planeaciones.data.0.rutas_detalle.0.tripulantes.0.cargo', 'CONDUCTOR')
+                ->where('planeaciones.data.0.rutas_detalle.0.tripulantes.1.cargo', 'RESPONSABLE DE REPARTO')
+                ->where('planeaciones.data.0.rutas_detalle.0.tripulantes.2.cargo', 'AUXILIAR DE REPARTO'));
+    }
+
     public function test_tripulacion_recibe_colaboradores_con_su_area_incluyendo_responsable_de_reparto(): void
     {
         Colaborador::create([

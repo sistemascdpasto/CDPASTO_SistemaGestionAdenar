@@ -406,11 +406,13 @@ class ModulacionController extends Controller
             'doc_tras'           => trim((string) ($item->doc_tras ?? '')),
             'responsable'        => $responsable['nombres'],
             'responsable_cedula' => $responsable['cedula'],
+            'responsable_cargo'  => $responsable['cargo'],
             'tripulantes'        => collect($item->tripulacion ?? [])
                 ->filter(fn ($m) => is_array($m))
                 ->map(fn ($m) => [
                     'nombres' => trim((string) ($m['nombres'] ?? '')),
                     'cedula'  => trim((string) ($m['cedula'] ?? '')),
+                    'cargo'   => trim((string) ($m['cargo'] ?? '')),
                 ])
                 ->filter(fn ($m) => $m['nombres'] !== '' || $m['cedula'] !== '')
                 ->values()
@@ -429,7 +431,7 @@ class ModulacionController extends Controller
      * del filtro por persona en el historial). Si la tripulación no
      * declara responsable, cae a las columnas del propio item.
      *
-     * @return array{nombres: string, cedula: string}
+     * @return array{nombres: string, cedula: string, cargo: string}
      */
     private function responsableDeRepartoCompleto(ModulacionItem $item): array
     {
@@ -439,12 +441,14 @@ class ModulacionController extends Controller
             return [
                 'nombres' => trim((string) ($responsable['nombres'] ?? '')),
                 'cedula'  => trim((string) ($responsable['cedula'] ?? '')),
+                'cargo'   => trim((string) ($responsable['cargo'] ?? '')),
             ];
         }
 
         return [
             'nombres' => trim((string) ($item->nombres ?? '')),
             'cedula'  => trim((string) ($item->cedula ?? '')),
+            'cargo'   => trim((string) ($item->cargo ?? '')),
         ];
     }
 
