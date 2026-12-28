@@ -22,6 +22,7 @@ class ModulacionDeletionTest extends TestCase
     {
         parent::setUp();
         Role::findOrCreate('Reparto', 'web');
+        Role::findOrCreate('Administrador', 'web');
     }
 
     private function usuarioReparto(): User
@@ -30,6 +31,45 @@ class ModulacionDeletionTest extends TestCase
         $user->assignRole('Reparto');
 
         return $user;
+    }
+
+    private function usuarioAdministrador(): User
+    {
+        $user = User::factory()->create();
+        $user->assignRole('Administrador');
+
+        return $user;
+    }
+
+    public function test_administrador_guarda_novedad_rescate_en_batch(): void
+    {
+        $this->actingAs($this->usuarioAdministrador())
+            ->postJson(route('reparto.modulacion.storeBatchApi'), [
+                'fecha' => '2026-12-28',
+                'centro' => 'UC',
+                'rutas' => [[
+                    'placa' => 'RES123',
+                    'tripulacion' => [],
+                    'viajes' => [],
+                ]],
+                'novedades' => [[
+                    'cedula' => '900000099',
+                    'nombres' => 'Conductor Rescate',
+                    'cargo' => 'CONDUCTOR',
+                    'fijo' => false,
+                    'rescate' => true,
+                    'permiso' => false,
+                    'no_asitio' => false,
+                    'incapacidad' => false,
+                    'vacaciones' => false,
+                ]],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('modulacion_novedades', [
+            'cedula' => '900000099',
+            'rescate' => true,
+        ]);
     }
 
     private function crearPlaneacion(): Modulacion
