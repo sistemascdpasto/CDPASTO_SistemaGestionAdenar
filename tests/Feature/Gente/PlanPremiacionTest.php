@@ -662,7 +662,8 @@ class PlanPremiacionTest extends TestCase
                     && $c[$colab->id]['porcentaje_checklist_post_label'] === '100%'
                     && (float) $c[$colab->id]['puntos_checklist_post'] === 3.75
                     && (float) $c[$colab->id]['puntos_novedades'] === 3.75
-                    && (float) $c[$colab->id]['puntos_inspeccion_5s'] === 0.0
+                    && $c[$colab->id]['porcentaje_inspeccion_5s'] === null
+                    && $c[$colab->id]['puntos_inspeccion_5s'] === null
                     && (float) $c[$colab->id]['resultado_flota'] === 11.25;
             }));
     }
@@ -773,7 +774,7 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
         $modulacion = Modulacion::create([
-            'fecha' => '2026-09-12',
+            'fecha' => '2026-12-18',
             'centro' => 'UD',
         ]);
         $item = ModulacionItem::create([
@@ -790,18 +791,18 @@ class PlanPremiacionTest extends TestCase
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
             'vehiculo_id' => $vehiculo->id,
-            'fecha' => '2026-09-12',
+            'fecha' => '2026-12-18',
             'centro' => 'UD',
             'colaborador_id' => $colab->id,
         ]);
         $asignacion = $inspeccion->asignaciones()->create([
             'colaborador_id' => $colab->id,
             'tipo' => 'original',
-            'asignado_en' => '2026-09-12 08:00:00',
+            'asignado_en' => '2026-12-18 08:00:00',
         ]);
         $evaluacion = $asignacion->evaluacion()->create([
             'estado' => 'realizada',
-            'fecha_realizacion' => '2026-09-12 09:00:00',
+            'fecha_realizacion' => '2026-12-18 09:00:00',
         ]);
         $evaluacion->evidencias()->create([
             'inspeccion_id' => $inspeccion->id,
@@ -809,7 +810,7 @@ class PlanPremiacionTest extends TestCase
             'nombre_original' => 'prueba.jpg',
         ]);
         EventosTripulacion::create([
-            'fecha' => '2026-09-12',
+            'fecha' => '2026-12-18',
             'placa' => 'UD-5S',
             'centro' => 'UD',
             'documento' => $colab->cedula,
@@ -821,7 +822,7 @@ class PlanPremiacionTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('gente.plan-premiacion.index', [
-                'mes' => 9,
+                'mes' => 12,
                 'anio' => 2026,
                 'centro' => 'UD',
             ]))
@@ -855,7 +856,7 @@ class PlanPremiacionTest extends TestCase
             'is_active' => true,
         ]);
         $modulacion = Modulacion::create([
-            'fecha' => '2026-09-12',
+            'fecha' => '2026-12-18',
             'centro' => 'UD',
         ]);
         $item = ModulacionItem::create([
@@ -872,18 +873,18 @@ class PlanPremiacionTest extends TestCase
             'modulacion_id' => $modulacion->id,
             'modulacion_item_id' => $item->id,
             'vehiculo_id' => $vehiculo->id,
-            'fecha' => '2026-09-12',
+            'fecha' => '2026-12-18',
             'centro' => 'UD',
             'colaborador_id' => $colab->id,
         ]);
         $asignacion = $inspeccion->asignaciones()->create([
             'colaborador_id' => $colab->id,
             'tipo' => 'original',
-            'asignado_en' => '2026-09-12 08:00:00',
+            'asignado_en' => '2026-12-18 08:00:00',
         ]);
         $evaluacion = $asignacion->evaluacion()->create([
             'estado' => 'realizada',
-            'fecha_realizacion' => '2026-09-12 09:00:00',
+            'fecha_realizacion' => '2026-12-18 09:00:00',
         ]);
         $evaluacion->evidencias()->create([
             'inspeccion_id' => $inspeccion->id,
@@ -893,7 +894,7 @@ class PlanPremiacionTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('gente.plan-premiacion.index', [
-                'mes' => 9,
+                'mes' => 12,
                 'anio' => 2026,
                 'centro' => 'UD',
             ]))

@@ -1024,11 +1024,14 @@ class PlanPremiacionController extends Controller
                     $dias5sCumplidos             = 0;
                     $dias5sIncumplidos           = 0;
                     $dias5sExcluidos             = $datos5s['dias_excluidos'] ?? 0;
-                    $puntosInspeccion5s = 0.0;
+                    $puntosInspeccion5s = null;
                 }
 
                 $resultadoFlotaVal = round(
-                    $puntosNovedades + $puntosChecklistPre + $puntosChecklistPost + $puntosInspeccion5s,
+                    $puntosNovedades
+                        + $puntosChecklistPre
+                        + $puntosChecklistPost
+                        + ($puntosInspeccion5s ?? 0.0),
                     2
                 );
                 $resultadoFlotaLabel = number_format($resultadoFlotaVal, $resultadoFlotaVal == round($resultadoFlotaVal) ? 0 : 2, ',', '.').'%';
@@ -1688,7 +1691,7 @@ class PlanPremiacionController extends Controller
             : null;
         $puntos5s = $porcentaje5s !== null
             ? round(($porcentaje5s / 100) * PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA, 2)
-            : 0.0;
+            : null;
         $novedadesEsManual = $manualCheck?->novedades_ok !== null;
         $porcentajeNovedades = $esConductor
             ? (($manualCheck?->novedades_ok ?? true) ? 100.0 : 0.0)
@@ -1875,7 +1878,7 @@ class PlanPremiacionController extends Controller
                     : ($porcentaje5s === null ? 'Sin días' : $datos5s['porcentaje_label']),
                 'pilar' => 'Flota', 'peso' => PlanPremiacionSupport::PUNTAJE_COMPONENTE_FLOTA,
                 'emoji' => '✅', 'titulo' => 'Inspección 5S',
-                'meta_desc' => 'Días cumplidos / días evaluables × 100; sin días evaluables aporta 0 puntos.',
+                'meta_desc' => 'Solo se califican formularios 5S reales, diligenciados y guardados.',
                 'dias_evaluables' => $esConductor ? ($datos5s['dias_evaluables'] ?? 0) : null,
                 'dias_cumplidos' => $esConductor ? ($datos5s['dias_cumplidos'] ?? 0) : null,
                 'puntos_ponderados' => $esConductor ? $puntos5s : null,
