@@ -3,6 +3,7 @@
 namespace App\Services\Reparto;
 
 use App\Models\Flota\Vehiculo;
+use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionNovedad;
 use Illuminate\Support\Collection;
@@ -22,7 +23,51 @@ class ModulacionPlaneacionService
         return $this->validarCentroPlaneacion($validated, $centro)
             ?? $this->validarTraslado($validated, $centro)
             ?? $this->validarPlacasDelCentro($validated, $centro)
+            ?? $this->validarRutasProtegidas($validated)
             ?? $this->validarTripulacionUnica($validated);
+    }
+
+    private function validarRutasProtegidas(array $validated): ?string
+    {
+        if (!filled($validated['modulacion_id'] ?? null)) {
+            return null;
+        }
+
+        $modulacion = Modulacion::find($validated['modulacion_id']);
+        if (!$modulacion) {
+            return null;
+        }
+
+        $itemsExistentes = $modulacion->items()->get(['id', 'placa'])->keyBy('id');
+        $itemsPorPlaca = $itemsExistentes->keyBy(fn ($item) => $this->normalizarPlaca($item->placa));
+        $idsExistentes = $itemsExistentes->keys();
+        $idsEnviados = collect();
+
+        foreach ($validated['rutas'] ?? [] as $ruta) {
+            if (filled($ruta['id'] ?? null)) {
+                $itemId = (int) $ruta['id'];
+                if (!$itemsExistentes->has($itemId)) {
+                    return 'Una o más rutas no pertenecen a la planeación seleccionada.';
+                }
+
+                $idsEnviados->push($itemId);
+                continue;
+            }
+
+            $item = $itemsPorPlaca->get($this->normalizarPlaca($ruta['placa'] ?? ''));
+            if ($item) {
+                $idsEnviados->push($item->id);
+            }
+        }
+
+        $idsEnviados = $idsEnviados->unique();
+        $idsEliminados = $idsExistentes->diff($idsEnviados);
+        if ($idsEliminados->isNotEmpty()
+            && VehiculoInspeccion5s::whereIn('modulacion_item_id', $idsEliminados)->exists()) {
+            return 'No se puede eliminar una ruta que tiene una inspección 5S asociada.';
+        }
+
+        return null;
     }
 
     private function validarTraslado(array $validated, string $centro): ?string
@@ -248,10 +293,32 @@ class ModulacionPlaneacionService
 
     private function guardarItems(Modulacion $modulacion, array $rutas): void
     {
-        $modulacion->items()->delete();
-        $modulacion->items()->createMany(
-            collect($rutas)->map(fn (array $ruta) => $this->construirItem($ruta))->all(),
-        );
+        $itemsExistentes = $modulacion->items()->get()->keyBy('id');
+        $itemsPorPlaca = $itemsExistentes->keyBy(fn ($item) => $this->normalizarPlaca($item->placa));
+        $idsConservados = [];
+
+        foreach ($rutas as $ruta) {
+            $datos = $this->construirItem($ruta);
+            $itemId = $ruta['id'] ?? null;
+            $item = $itemId !== null
+                ? $itemsExistentes->get((int) $itemId)
+                : $itemsPorPlaca->get($this->normalizarPlaca($ruta['placa']));
+
+            if ($item) {
+                $item->update($datos);
+            } else {
+                $item = $modulacion->items()->create($datos);
+            }
+
+            $idsConservados[] = $item->id;
+        }
+
+        $modulacion->items()->whereNotIn('id', $idsConservados)->delete();
+    }
+
+    private function normalizarPlaca(mixed $placa): string
+    {
+        return strtoupper(trim((string) $placa));
     }
 
     private function construirItem(array $ruta): array

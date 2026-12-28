@@ -510,6 +510,7 @@ class ModulacionController extends Controller
             'despachado_por_colaborador_id'            => 'nullable|exists:colaboradores,id',
             'despachado_por_nombre'                    => 'nullable|string|max:255',
             'rutas'                                    => 'required|array|min:1',
+            'rutas.*.id'                               => 'nullable|integer|distinct|exists:modulacion_items,id',
             'rutas.*.placa'                            => 'required|string|max:50',
             'rutas.*.placa_adicional'                  => 'nullable|string|max:50',
             'rutas.*.doc_tras'                         => 'nullable|string|max:100',

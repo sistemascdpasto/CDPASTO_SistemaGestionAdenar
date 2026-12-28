@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Reparto;
 
+use App\Models\Flota\Vehiculo;
+use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\ModulacionNovedad;
@@ -158,6 +160,162 @@ class ModulacionDeletionTest extends TestCase
                 'rescate' => true,
             ]);
         }
+    }
+
+    public function test_guardar_planeacion_uc_con_inspeccion_5s_conserva_la_ruta_existente(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC510',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+        $vehiculo = Vehiculo::create([
+            'placa' => 'UC510',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+        ]);
+
+        $this->actingAs($this->usuarioAdministrador())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'modulacion_id' => $modulacion->id,
+                'modo' => 'editar',
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'rutas' => [[
+                    'id' => $item->id,
+                    'placa' => 'UC510',
+                    'tripulacion' => [],
+                    'viajes' => [],
+                ]],
+                'novedades' => [],
+            ])
+            ->assertRedirect(route('reparto.modulacion.index', [
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'readOnly' => 'true',
+            ]));
+
+        $this->assertDatabaseHas('modulacion_items', [
+            'id' => $item->id,
+            'modulacion_id' => $modulacion->id,
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
+            'id' => $inspeccion->id,
+            'modulacion_item_id' => $item->id,
+        ]);
+    }
+
+    public function test_guardar_planeacion_no_elimina_una_ruta_uc_con_inspeccion_5s(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC511',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+        $vehiculo = Vehiculo::create([
+            'placa' => 'UC511',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+        ]);
+
+        $this->actingAs($this->usuarioAdministrador())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'modulacion_id' => $modulacion->id,
+                'modo' => 'editar',
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'rutas' => [[
+                    'placa' => 'UC512',
+                    'tripulacion' => [],
+                    'viajes' => [],
+                ]],
+                'novedades' => [],
+            ])
+            ->assertSessionHasErrors('rutas');
+
+        $this->assertDatabaseHas('modulacion_items', ['id' => $item->id]);
+        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
+            'id' => $inspeccion->id,
+            'modulacion_item_id' => $item->id,
+        ]);
+    }
+
+    public function test_guardar_planeacion_uc_conserva_ruta_5s_si_el_payload_no_incluye_id(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC513',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+        $vehiculo = Vehiculo::create([
+            'placa' => 'UC513',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+        ]);
+
+        $this->actingAs($this->usuarioAdministrador())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'modulacion_id' => $modulacion->id,
+                'modo' => 'editar',
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'rutas' => [[
+                    'placa' => 'UC513',
+                    'tripulacion' => [],
+                    'viajes' => [],
+                ]],
+                'novedades' => [],
+            ])
+            ->assertRedirect(route('reparto.modulacion.index', [
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'readOnly' => 'true',
+            ]));
+
+        $this->assertDatabaseHas('modulacion_items', [
+            'id' => $item->id,
+            'placa' => 'UC513',
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
+            'id' => $inspeccion->id,
+            'modulacion_item_id' => $item->id,
+        ]);
     }
 
     public function test_otro_perfil_no_puede_actualizar_rescate_individualmente(): void
@@ -421,15 +579,16 @@ class ModulacionDeletionTest extends TestCase
             'centro' => 'UC',
         ]);
         $this->assertDatabaseMissing('modulaciones', ['id' => $destino->id]);
-        $this->assertDatabaseMissing('modulacion_items', ['id' => $rutaOrigen->id]);
+        $this->assertDatabaseHas('modulacion_items', [
+            'id' => $rutaOrigen->id,
+            'modulacion_id' => $origen->id,
+            'placa' => 'AAA111',
+        ]);
         $this->assertDatabaseMissing('modulaciones', [
             'fecha' => '2026-09-29',
             'centro' => 'UC',
         ]);
-        $this->assertDatabaseHas('modulacion_items', [
-            'modulacion_id' => $origen->id,
-            'placa' => 'AAA111',
-        ]);
+        $this->assertDatabaseCount('modulacion_items', 1);
         $this->assertDatabaseMissing('modulacion_items', [
             'placa' => 'BBB222',
         ]);
