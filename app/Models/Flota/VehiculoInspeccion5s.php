@@ -202,7 +202,7 @@ class VehiculoInspeccion5s extends Model
     private function colaboradorRescateActual(): ?Colaborador
     {
         $asignacion = $this->asignaciones()
-            ->where('tipo', 'rescate')
+            ->whereRaw("LOWER(TRIM(tipo)) = ?", ['rescate'])
             ->whereNull('reemplazado_en')
             ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))
             ->with('colaborador')

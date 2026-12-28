@@ -3,6 +3,7 @@
 namespace App\Models\Flota;
 
 use App\Models\User;
+use App\Models\Seguridad\Colaborador;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +14,7 @@ class VehiculoInspeccion5sEvaluacion extends Model
 
     protected $fillable = [
         'asignacion_id',
+        'realizado_por_colaborador_id',
         'estado',
         'puntaje',
         'porcentaje',
@@ -46,6 +48,11 @@ class VehiculoInspeccion5sEvaluacion extends Model
     public function usuarioFlota(): BelongsTo
     {
         return $this->belongsTo(User::class, 'usuario_flota_id');
+    }
+
+    public function realizadoPor(): BelongsTo
+    {
+        return $this->belongsTo(Colaborador::class, 'realizado_por_colaborador_id');
     }
 
     public function respuestas(): HasMany

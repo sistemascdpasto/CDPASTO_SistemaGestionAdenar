@@ -138,15 +138,18 @@ class Inspeccion5sController extends Controller
 
     public function showPendiente(Request $request, InspeccionService5s $servicio, int $modulacionItemId): Response|RedirectResponse
     {
-        abort_unless(
-            $this->esGestion($request),
-            403,
-            'Solo el personal de Flota o Administradores pueden consultar jornadas pendientes.'
-        );
-
         $fecha = $request->validate([
             'fecha' => ['required', 'date_format:Y-m-d'],
         ])['fecha'];
+
+        $colaborador = $this->colaboradorDelUsuario($request);
+        abort_unless(
+            $this->esGestion($request)
+                || ($colaborador !== null
+                    && $servicio->puedeAccederComoRescate($colaborador, $modulacionItemId, $fecha)),
+            403,
+            'Solo el personal de Flota, Administradores o el conductor de rescate autorizado pueden consultar esta jornada pendiente.'
+        );
 
         return $this->formularioGestionPendiente($request, $servicio, $modulacionItemId, $fecha, true);
     }
@@ -328,10 +331,17 @@ class Inspeccion5sController extends Controller
 
             if ($evaluacionObjetivo) {
                 $tieneEvidencia = $evaluacionObjetivo->evidencias()->exists();
+                $colaboradorRealizadorId = $esGestion
+                    ? (int) ($evaluacionObjetivo->asignacion?->colaborador_id
+                        ?? $inspeccion->colaborador_id)
+                    : (int) ($this->colaboradorDelUsuario($request)?->id
+                        ?? $evaluacionObjetivo->asignacion?->colaborador_id
+                        ?? $inspeccion->colaborador_id);
                 $evaluacionObjetivo->update([
                     'estado' => $tieneEvidencia ? 'realizada' : 'pendiente',
                     'fecha_realizacion' => $tieneEvidencia ? now() : null,
                     'observaciones' => $validated['observaciones_generales'] ?? $evaluacionObjetivo->observaciones,
+                    'realizado_por_colaborador_id' => $tieneEvidencia ? $colaboradorRealizadorId : null,
                 ]);
             }
         });
@@ -600,6 +610,11 @@ class Inspeccion5sController extends Controller
             }
             $evaluacion = $asignacionEfectiva->evaluacion()->create([
                 'estado' => ! empty($evidencias) ? 'realizada' : 'pendiente',
+                'realizado_por_colaborador_id' => ! empty($evidencias)
+                    ? ($esGestion
+                        ? $colaboradorEvaluadoId
+                        : $colaborador->id)
+                    : null,
                 'fecha_realizacion' => ! empty($evidencias) ? now() : null,
                 'observaciones' => $validated['observaciones_generales'] ?? null,
                 'firma_conductor' => $firmaConductorPath,
@@ -701,10 +716,35 @@ class Inspeccion5sController extends Controller
 
     // ── Historial paginado (solo Administrador / Flota) ───────────────────────
 
-    public function historial(Request $request): Response
+    public function historial(Request $request, InspeccionService5s $servicio): Response
     {
+        $esGestion = $this->esGestion($request);
+        $colaboradorRescate = $this->colaboradorDelUsuario($request);
+        $idsPendientesRescate = [];
+
+        if (! $esGestion) {
+            abort_unless(
+                $colaboradorRescate !== null,
+                403,
+                'Solo el personal de Flota, Administradores o conductores de rescate pueden acceder al historial.'
+            );
+
+            $idsPendientesRescate = $servicio->idsItemsPendientesDelRescate(
+                $colaboradorRescate,
+                null,
+                in_array($request->input('centro', ''), self::CENTROS, true)
+                    ? $request->input('centro')
+                    : null
+            );
+            abort_unless(
+                $idsPendientesRescate !== [],
+                403,
+                'No tienes pendientes habilitados como conductor de rescate.'
+            );
+        }
+
         abort_unless(
-            $this->esGestion($request),
+            $esGestion || $idsPendientesRescate !== [],
             403,
             'Solo el personal de Flota o Administradores pueden acceder al historial.'
         );
@@ -726,6 +766,15 @@ class Inspeccion5sController extends Controller
         $inspeccionesQuery = VehiculoInspeccion5s::query()
             ->whereDate('fecha', '>=', $fechaDesde)
             ->whereDate('fecha', '<=', $fechaHasta)
+            ->when(
+                ! $esGestion,
+                fn ($q) => $q->whereHas('asignaciones', fn ($asignacionQuery) => $asignacionQuery
+                    ->whereRaw("LOWER(TRIM(tipo)) = ?", ['rescate'])
+                    ->where('colaborador_id', $colaboradorRescate->id)
+                    ->whereNull('reemplazado_en')
+                    ->whereHas('evaluacion', fn ($evaluacionQuery) => $evaluacionQuery
+                        ->where('estado', '!=', 'no_aplica')))
+            )
             ->when($placa !== '', fn ($q) => $q->whereHas(
                 'vehiculo',
                 fn ($vehiculoQuery) => $vehiculoQuery->withTrashed()->where('placa', 'like', "%{$placa}%")
@@ -800,6 +849,7 @@ class Inspeccion5sController extends Controller
                 'asignaciones.evaluacion.respuestas.criterio',
                 'asignaciones.evaluacion.evidencias',
                 'asignaciones.evaluacion.usuarioFlota',
+                'asignaciones.evaluacion.realizadoPor',
                 'evidenciasRelativas',
             ])
             ->orderByDesc('fecha')
@@ -823,19 +873,28 @@ class Inspeccion5sController extends Controller
                         $respuestas = $evaluacion?->respuestas ?? collect();
                         $puntaje = $respuestas->filter(fn ($respuesta) => (bool) $respuesta->resultado)->count();
                         $tieneEvidencia = $evaluacion?->evidencias->isNotEmpty() ?? false;
+                        $realizadorId = $evaluacion?->realizado_por_colaborador_id;
+                        $estaEvaluacionCorrespondeAlRealizador = $realizadorId === null
+                            || (int) $realizadorId === (int) $asignacion->colaborador_id;
 
                         return [
                             'nombre' => $asignacion->colaborador?->nombre_completo ?? 'Colaborador',
+                            'realizado_por' => $evaluacion?->realizadoPor?->nombre_completo
+                                ?? ($tieneEvidencia ? $asignacion->colaborador?->nombre_completo : null),
                             'asignacion_id' => $asignacion->id,
                             'tiene_evaluacion' => $evaluacion !== null,
                             'diligenciada_por' => $evaluacion?->estado === 'realizada' && $tieneEvidencia
-                                ? ($evaluacion->usuarioFlota?->name ?? $asignacion->colaborador?->nombre_completo)
+                                ? ($evaluacion?->realizadoPor?->nombre_completo
+                                    ?? $evaluacion->usuarioFlota?->name
+                                    ?? $asignacion->colaborador?->nombre_completo)
                                 : null,
                             'tipo' => $asignacion->tipo,
                             'estado' => $evaluacion?->estado ?? 'pendiente',
                             'tiene_evidencia' => $tieneEvidencia,
-                            'puntaje' => $respuestas->isNotEmpty() ? $puntaje : null,
-                            'porcentaje' => $respuestas->isNotEmpty() ? (int) round(($puntaje / 11) * 100) : null,
+                            'puntaje' => $respuestas->isNotEmpty() && $estaEvaluacionCorrespondeAlRealizador ? $puntaje : null,
+                            'porcentaje' => $respuestas->isNotEmpty() && $estaEvaluacionCorrespondeAlRealizador
+                                ? (int) round(($puntaje / 11) * 100)
+                                : null,
                             'responsable_actual' => $asignacion->id === $asignacionActual?->id,
                         ];
                     })
@@ -850,7 +909,10 @@ class Inspeccion5sController extends Controller
                     fn ($asignacion) => $asignacion->evaluacion?->estado === 'realizada'
                         && $asignacion->evaluacion->evidencias->isNotEmpty()
                 );
-                $respuestasActuales = $evaluacionActual?->respuestas ?? $i->respuestas;
+                $evaluacionRealizadaConRealizador = $evaluacionRealizada?->evaluacion;
+                $respuestasActuales = $evaluacionRealizadaConRealizador?->respuestas
+                    ?? $evaluacionActual?->respuestas
+                    ?? $i->respuestas;
                 $puntaje = $respuestasActuales->filter(fn ($respuesta) => (bool) $respuesta->resultado)->count();
                 if ($conductores->isEmpty()) {
                     $conductores = collect([[
@@ -901,6 +963,10 @@ class Inspeccion5sController extends Controller
             ->with('modulacion')
             ->whereNotNull('doc_tras')
             ->whereRaw("TRIM(doc_tras) <> ''")
+            ->when(
+                ! $esGestion,
+                fn ($query) => $query->whereIn('id', $idsPendientesRescate)
+            )
             ->whereHas('modulacion', fn ($query) => $query
                 ->whereDate('fecha', '>=', $fechaDesde)
                 ->whereDate('fecha', '<=', $fechaHasta)
@@ -991,7 +1057,9 @@ class Inspeccion5sController extends Controller
             });
 
         $filasTodas = $realizadas->concat($pendientes);
-        $inspeccionesFaltantes = $inspeccionesFaltantes + $realizadas->where('estado', 'pendiente')->count();
+        $inspeccionesFaltantes = $esGestion
+            ? $inspeccionesFaltantes + $realizadas->where('estado', 'pendiente')->count()
+            : $pendientes->count() + $realizadas->where('estado', 'pendiente')->count();
         $filas = match ($estado) {
             'realizadas' => $filasTodas->where('estado', 'realizada'),
             'pendientes' => $filasTodas->where('estado', 'pendiente'),
@@ -1034,6 +1102,7 @@ class Inspeccion5sController extends Controller
             ],
             'filters'      => compact('fechaDesde', 'fechaHasta', 'placa', 'centro', 'colaborador', 'estado'),
             'hoy'          => $hoy,
+            'puedeGestionar' => $esGestion,
         ]);
     }
 
@@ -1625,7 +1694,7 @@ class Inspeccion5sController extends Controller
             : null;
         $reglasKilometraje = (
             ($esGestion && $request->filled('conductor_rescate_id'))
-            || $asignacion?->tipo === 'rescate'
+            || mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate'
         )
             ? ['prohibited']
             : ($edicion
@@ -1877,7 +1946,7 @@ class Inspeccion5sController extends Controller
         return [
             'inspeccion_id' => $inspeccion->id,
             'asignacion_id' => $asignacion?->id,
-            'es_rescate' => $asignacion?->tipo === 'rescate',
+            'es_rescate' => mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate',
             'modulacion_id' => $inspeccion->modulacion_id,
             'modulacion_item_id' => $inspeccion->modulacion_item_id,
             'placa' => $inspeccion->placa,
@@ -1946,7 +2015,7 @@ class Inspeccion5sController extends Controller
             'puede_firmar_flota' => $puedeFirmarFlota,
             'es_colaborador' => ! $esGestion,
             'solo_lectura' => $soloLectura,
-            'kilometraje_requerido' => $asignacion?->tipo !== 'rescate',
+            'kilometraje_requerido' => mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') !== 'rescate',
         ];
     }
 

@@ -36,6 +36,7 @@ interface InspeccionResumen {
         diligenciada_por: string | null;
         asignacion_id: number | null;
         tiene_evaluacion: boolean;
+        realizado_por?: string | null;
         tipo: 'original' | 'rescate';
         estado: string;
         tiene_evidencia: boolean;
@@ -84,6 +85,7 @@ interface Props {
     resumen: Resumen;
     filters: Filters;
     hoy: string;
+    puedeGestionar: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -137,7 +139,7 @@ function EstadoConductorBadge({ estado }: { estado: string }) {
 
 // ─── Página ────────────────────────────────────────────────────────────────────
 
-export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, hoy }: Props) {
+export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, hoy, puedeGestionar }: Props) {
     const { props } = usePage<{ flash?: { success?: string; error?: string } }>();
     const [fechaDesde, setFechaDesde] = useState(filters.fechaDesde ?? '');
     const [fechaHasta, setFechaHasta] = useState(filters.fechaHasta ?? '');
@@ -350,7 +352,7 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                         <TableRow className="bg-muted">
                                             <TableHead className="text-xs">Fecha</TableHead>
                                             <TableHead className="text-xs">Vehículo</TableHead>
-                                            <TableHead className="text-xs">Colaborador</TableHead>
+                                            <TableHead className="text-xs">Asignación manual / original</TableHead>
                                             <TableHead className="text-xs">Diligenciada por</TableHead>
                                             <TableHead className="text-xs">Conductor pendiente</TableHead>
                                             <TableHead className="text-xs">Estado del conductor</TableHead>
@@ -364,7 +366,20 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                 <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
                                                 <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
                                                 <TableCell>
-                                                    <div>{insp.colaborador_nombres}</div>
+                                                    {insp.conductores?.length ? (
+                                                        <div className="space-y-1">
+                                                            {insp.conductores.map((conductor, index) => (
+                                                                <div key={`${conductor.tipo}-${conductor.asignacion_id ?? index}`} className="text-xs">
+                                                                    <span className="font-medium">{conductor.nombre}</span>
+                                                                    {conductor.tipo === 'rescate' && (
+                                                                        <span className="text-muted-foreground ml-1">(RESCATE)</span>
+                                                                    )}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <div>{insp.colaborador_nombres}</div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     {insp.conductores?.length ? (
@@ -472,15 +487,17 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                                         </Link>
                                                                     </>
                                                                 )}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setInspeccionAEliminar(insp)}
-                                                                    className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                    title="Eliminar inspección"
-                                                                    aria-label={`Eliminar inspección ${insp.placa}`}
-                                                                >
-                                                                    <Trash2 className="h-4 w-4" />
-                                                                </button>
+                                                                {puedeGestionar && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setInspeccionAEliminar(insp)}
+                                                                        className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                        title="Eliminar inspección"
+                                                                        aria-label={`Eliminar inspección ${insp.placa}`}
+                                                                    >
+                                                                        <Trash2 className="h-4 w-4" />
+                                                                    </button>
+                                                                )}
                                                             </>
                                                         ) : insp.estado === 'pendiente' && insp.modulacion_item_id !== null ? (
                                                             <>

@@ -22,6 +22,93 @@ class Inspeccion5sConductorRescateTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_both_conductors_in_modulation_see_the_same_pending_5s_vehicle(): void
+    {
+        $conductorPrincipal = $this->crearConductor('Principal');
+        $conductorComplementario = $this->crearConductor('Complementario');
+        $usuarioPrincipal = $this->crearUsuarioConRol('Reparto');
+        $usuarioPrincipal->colaborador()->save($conductorPrincipal);
+        $usuarioComplementario = $this->crearUsuarioConRol('Reparto');
+        $usuarioComplementario->colaborador()->save($conductorComplementario);
+
+        [$modulacion, $item] = $this->crearPlaneacion($conductorPrincipal);
+        $item->update([
+            'tripulacion' => [[
+                'colaborador_id' => $conductorComplementario->id,
+                'cedula' => $conductorComplementario->cedula,
+                'nombres' => $conductorComplementario->nombre_completo,
+                'cargo' => $conductorComplementario->cargo,
+            ]],
+        ]);
+
+        $this->actingAs($usuarioPrincipal)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $modulacion->fecha]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('vehiculos_asignados', 1)
+                ->where('vehiculos_asignados.0.placa', $item->placa));
+
+        $this->actingAs($usuarioComplementario)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $modulacion->fecha]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('vehiculos_asignados', 1)
+                ->where('vehiculos_asignados.0.placa', $item->placa));
+    }
+
+    public function test_rescue_driver_can_view_all_pending_vehicles_in_history_for_the_same_center_and_day(): void
+    {
+        $conductorRuta = $this->crearConductor('Ruta');
+        $conductorRescate = $this->crearConductor('Rescate');
+        $usuarioRescate = $this->crearUsuarioConRol('Reparto');
+        $usuarioRescate->colaborador()->save($conductorRescate);
+
+        [$modulacion, $itemAsignado] = $this->crearPlaneacion($conductorRuta);
+        $itemPendiente = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'DEF456',
+            'doc_tras' => 'DT-DEF456',
+            'colaborador_id' => $conductorRuta->id,
+            'cedula' => $conductorRuta->cedula,
+            'nombres' => $conductorRuta->nombre_completo,
+        ]);
+        $this->vehiculoId($itemPendiente->placa);
+
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $itemAsignado->id,
+            'vehiculo_id' => $this->vehiculoId($itemAsignado->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorRuta->id,
+        ]);
+        $asignacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRescate->id,
+            'tipo' => 'RESCATE',
+            'asignado_en' => now(),
+        ]);
+        $asignacion->evaluacion()->create(['estado' => 'pendiente']);
+
+        $this->actingAs($usuarioRescate)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'centro' => 'UC',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('puedeGestionar', false)
+                ->where('inspecciones.total', 2)
+                ->where('resumen.faltantes', 2));
+
+        $this->actingAs($usuarioRescate)
+            ->get(route('flota.inspecciones-5s.pendiente.show', [
+                'modulacionItemId' => $itemPendiente->id,
+                'fecha' => $modulacion->fecha,
+            ]))
+            ->assertOk();
+    }
+
     public function test_rescue_driver_can_access_all_pending_vehicles_in_the_same_center_and_day(): void
     {
         $conductorRuta = $this->crearConductor('Ruta');

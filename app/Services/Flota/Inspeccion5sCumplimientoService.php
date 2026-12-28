@@ -91,6 +91,7 @@ class Inspeccion5sCumplimientoService
                     'asignaciones.asignado_en',
                     'asignaciones.reemplazado_en',
                     'evaluaciones.estado',
+                    'evaluaciones.realizado_por_colaborador_id',
                 ])
                 ->selectRaw('COUNT(evidencias.id) as evidencias_count')
                 ->groupBy(
@@ -100,7 +101,8 @@ class Inspeccion5sCumplimientoService
                     'asignaciones.tipo',
                     'asignaciones.asignado_en',
                     'asignaciones.reemplazado_en',
-                    'evaluaciones.estado'
+                    'evaluaciones.estado',
+                    'evaluaciones.realizado_por_colaborador_id'
                 )
                 ->orderBy('asignaciones.asignado_en')
                 ->orderBy('asignaciones.id')
@@ -144,77 +146,105 @@ class Inspeccion5sCumplimientoService
 
         foreach ($items as $item) {
             $fecha  = $item->fecha;
-            $responsable = $this->resolverColaboradorId(
-                ! empty($item->colaborador_id) ? (int) $item->colaborador_id : null,
-                ! empty($item->cedula) ? trim($item->cedula) : null,
+            $asignaciones = $asignacionesPorItem->get((int) $item->item_id, collect());
+            $planificados = $this->conductoresPlanificadosDelItem(
+                $item,
                 $colaboradoresPorId,
                 $colaboradoresPorCedula
             );
-            if ($responsable === null) {
-                continue;
-            }
 
-            $asignaciones = $asignacionesPorItem->get((int) $item->item_id, collect());
+            $rescatesActivos = $asignaciones
+                ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
+                    && mb_strtolower(trim((string) $asignacion->tipo), 'UTF-8') === 'rescate')
+                ->pluck('colaborador_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            $originalesReemplazados = $asignaciones
+                ->filter(fn ($asignacion) => $asignacion->reemplazado_en !== null)
+                ->pluck('colaborador_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
 
-            if ($asignaciones->isNotEmpty()) {
-                foreach ($asignaciones as $asignacion) {
-                    if ($asignacion->estado === 'no_aplica') {
-                        continue;
-                    }
+            $obligados = $rescatesActivos !== [] ? $rescatesActivos : $planificados;
+            $realizadores = [];
 
-                    $cumplio = $asignacion->estado === 'realizada'
-                        && (int) $asignacion->evidencias_count > 0;
-                    if (! $cumplio && $asignacion->reemplazado_en !== null) {
-                        continue;
-                    }
-
-                    $responsableId = (int) $asignacion->colaborador_id;
-                    if (! $colaboradoresPorId->has($responsableId)) {
-                        continue;
-                    }
-
-                    $colaboradorResponsable = $colaboradoresPorId->get($responsableId);
-                    $cargoPlanificado = trim((string) ($item->cargo ?? ''));
-                    $esConductor = $asignacion->tipo === 'rescate'
-                        || PlanPremiacionSupport::isConductor(
-                            $cargoPlanificado !== '' ? $cargoPlanificado : ($colaboradorResponsable['cargo'] ?? '')
-                        );
-                    if (! $esConductor) {
-                        continue;
-                    }
-
-                    if (! isset($diasPorColaborador[$responsableId][$fecha]) || $cumplio) {
-                        $diasPorColaborador[$responsableId][$fecha] = $cumplio;
-                    }
-                }
-
-                continue;
-            }
-
-            $cargoPlanificado = trim((string) ($item->cargo ?? ''));
-            $cargoResponsable = $cargoPlanificado !== ''
-                ? $cargoPlanificado
-                : ($colaboradoresPorId->get($responsable)['cargo'] ?? '');
-            if (! PlanPremiacionSupport::isConductor($cargoResponsable)) {
-                continue;
-            }
-
-            if ($inspeccionesSinAsignaciones->has($item->item_id)) {
-                $responsable = (int) $inspeccionesSinAsignaciones->get($item->item_id)->colaborador_id;
-                if (! $colaboradoresPorId->has($responsable)) {
+            foreach ($asignaciones as $asignacion) {
+                $cumplio = $asignacion->estado === 'realizada'
+                    && (int) $asignacion->evidencias_count > 0;
+                if (! $cumplio) {
                     continue;
                 }
-                $cumplio = true;
-            } else {
-                $cumplio = false;
+
+                $realizadorId = ! empty($asignacion->realizado_por_colaborador_id)
+                    ? (int) $asignacion->realizado_por_colaborador_id
+                    : (int) $asignacion->colaborador_id;
+                if ($colaboradoresPorId->has($realizadorId)) {
+                    $realizadores[$realizadorId] = true;
+                }
             }
 
-            if ($responsable === null || ! $colaboradoresPorId->has($responsable)) {
+            if ($asignaciones->isEmpty()
+                && $inspeccionesSinAsignaciones->has((int) $item->item_id)) {
+                $realizadorLegado = (int) $inspeccionesSinAsignaciones
+                    ->get((int) $item->item_id)
+                    ->colaborador_id;
+                if ($colaboradoresPorId->has($realizadorLegado)) {
+                    $realizadores[$realizadorLegado] = true;
+                }
+            }
+
+            $realizadoresExternos = collect(array_keys($realizadores))
+                ->filter(fn (int $id) => $rescatesActivos !== []
+                    ? ! in_array($id, $rescatesActivos, true)
+                        && ! in_array($id, $originalesReemplazados, true)
+                    : ! in_array($id, $planificados, true))
+                ->values();
+
+            if ($realizadoresExternos->isEmpty()) {
+                foreach ($obligados as $obligadoId) {
+                    if (! $colaboradoresPorId->has($obligadoId)) {
+                        continue;
+                    }
+                    $cumplio = isset($realizadores[$obligadoId]);
+                    if (! isset($diasPorColaborador[$obligadoId][$fecha]) || $cumplio) {
+                        $diasPorColaborador[$obligadoId][$fecha] = $cumplio;
+                    }
+                }
+            }
+
+            foreach ($realizadores as $realizadorId => $cumplio) {
+                if (! $colaboradoresPorId->has($realizadorId)) {
+                    continue;
+                }
+                if (! isset($diasPorColaborador[$realizadorId][$fecha]) || $cumplio) {
+                    $diasPorColaborador[$realizadorId][$fecha] = true;
+                }
+            }
+
+            if ($realizadoresExternos->isEmpty()) {
+                if ($rescatesActivos === []) {
+                    foreach ($planificados as $obligadoId) {
+                        if (! isset($diasPorColaborador[$obligadoId][$fecha])) {
+                            $diasPorColaborador[$obligadoId][$fecha] = false;
+                        }
+                    }
+                }
+            }
+
+            if ($obligados === [] && $planificados === [] && $asignaciones->isEmpty()) {
                 continue;
             }
 
-            if (! isset($diasPorColaborador[$responsable][$fecha]) || $cumplio) {
-                $diasPorColaborador[$responsable][$fecha] = $cumplio;
+            if ($asignaciones->isEmpty() && $realizadores === []) {
+                foreach ($planificados as $obligadoId) {
+                    if (! isset($diasPorColaborador[$obligadoId][$fecha])) {
+                        $diasPorColaborador[$obligadoId][$fecha] = false;
+                    }
+                }
             }
         }
 
@@ -254,6 +284,62 @@ class Inspeccion5sCumplimientoService
     }
 
     // ── Helpers privados ──────────────────────────────────────────────────────
+
+    /**
+     * Devuelve los conductores obligados por la planeación del item.
+     * Incluye el responsable principal y los conductores registrados en tripulación.
+     *
+     * @return array<int>
+     */
+    private function conductoresPlanificadosDelItem(
+        object $item,
+        Collection $porId,
+        Collection $porCedula
+    ): array {
+        $ids = [];
+        $principal = $this->resolverColaboradorId(
+            ! empty($item->colaborador_id) ? (int) $item->colaborador_id : null,
+            ! empty($item->cedula) ? trim($item->cedula) : null,
+            $porId,
+            $porCedula
+        );
+        if ($principal !== null) {
+            $cargoPrincipal = trim((string) ($item->cargo ?? ''));
+            $colaboradorPrincipal = $porId->get($principal);
+            $cargoPrincipal = $cargoPrincipal !== ''
+                ? $cargoPrincipal
+                : trim((string) ($colaboradorPrincipal['cargo'] ?? ''));
+            if (PlanPremiacionSupport::isConductor($cargoPrincipal)
+                || mb_stripos($cargoPrincipal, 'CONDUCTOR') !== false) {
+                $ids[] = $principal;
+            }
+        }
+
+        $tripulacion = $item->tripulacion;
+        if (is_string($tripulacion)) {
+            $tripulacion = json_decode($tripulacion, true);
+        }
+        foreach (is_array($tripulacion) ? $tripulacion : [] as $persona) {
+            if (! is_array($persona)) {
+                continue;
+            }
+            $cargo = trim((string) ($persona['cargo'] ?? ''));
+            if ($cargo !== '' && mb_stripos($cargo, 'CONDUCTOR') === false) {
+                continue;
+            }
+            $id = $this->resolverColaboradorId(
+                ! empty($persona['colaborador_id']) ? (int) $persona['colaborador_id'] : null,
+                ! empty($persona['cedula']) ? trim($persona['cedula']) : null,
+                $porId,
+                $porCedula
+            );
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
 
     /**
      * Resuelve el colaborador_id a partir del id directo o de la cédula,

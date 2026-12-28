@@ -49,6 +49,7 @@ class Inspeccion5sRescatesTest extends TestCase
             ->firstOrFail();
         $this->assertNull($asignacionRescate->reemplazado_en);
         $this->assertSame('pendiente', $asignacionRescate->evaluacion->estado);
+        $this->assertNull($asignacionRescate->evaluacion->realizado_por_colaborador_id);
 
         $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
             $this->colaboradoresParaCalculo($original, $rescuer),

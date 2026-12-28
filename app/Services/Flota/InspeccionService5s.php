@@ -58,6 +58,7 @@ class InspeccionService5s
                 'asignaciones.colaborador',
                 'asignaciones.evaluacion.evidencias',
                 'asignaciones.evaluacion.usuarioFlota',
+                'asignaciones.evaluacion.realizadoPor',
             ])
             ->get()
             ->keyBy('modulacion_item_id');
@@ -67,12 +68,19 @@ class InspeccionService5s
             if (! $inspeccion) {
                 return (int) $item->colaborador_id === (int) $colaborador->id
                     || in_array((int) $item->id, $idsPendientesRescate, true)
-                    || ($item->colaborador_id === null
-                        && $this->colaboradorEstaEnItem(
-                            $item,
-                            (int) $colaborador->id,
-                            trim((string) $colaborador->cedula)
-                        ));
+                    || $this->colaboradorEstaEnItem(
+                        $item,
+                        (int) $colaborador->id,
+                        trim((string) $colaborador->cedula)
+                    );
+            }
+
+            if ($this->colaboradorEstaEnItem(
+                $item,
+                (int) $colaborador->id,
+                trim((string) $colaborador->cedula)
+            )) {
+                return true;
             }
 
             $asignacionDelColaborador = $inspeccion->asignaciones
@@ -414,7 +422,7 @@ class InspeccionService5s
     ): Collection
     {
         $asignaciones = VehiculoInspeccion5sAsignacion::query()
-            ->where('tipo', 'rescate')
+            ->whereRaw("LOWER(TRIM(tipo)) = ?", ['rescate'])
             ->where('colaborador_id', $colaborador->id)
             ->whereNull('reemplazado_en')
             ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))

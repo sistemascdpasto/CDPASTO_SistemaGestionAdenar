@@ -17,6 +17,81 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_dos_conductores_planificados_tienen_calificacion_individual_por_dia(): void
+    {
+        $fecha = now()->subDay()->toDateString();
+        $conductores = collect(['Conductor Uno', 'Conductor Dos'])->map(
+            fn (string $nombre, int $index) => Colaborador::create([
+                'cedula' => (string) (1000000020 + $index),
+                'nombres' => $nombre,
+                'apellidos' => 'Prueba',
+                'cargo' => 'Conductor',
+                'turno' => 'manana',
+                'area' => 'Operativa',
+                'is_active' => true,
+            ])
+        )->values();
+
+        $modulacion = Modulacion::create(['fecha' => $fecha, 'centro' => 'UC']);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'DOS123',
+            'doc_tras' => 'DT-DOS123',
+            'colaborador_id' => $conductores[0]->id,
+            'cedula' => $conductores[0]->cedula,
+            'cargo' => 'Conductor',
+            'tripulacion' => [[
+                'colaborador_id' => $conductores[1]->id,
+                'cedula' => $conductores[1]->cedula,
+                'nombres' => $conductores[1]->nombre_completo,
+                'cargo' => 'Conductor',
+            ]],
+        ]);
+        $vehiculo = Vehiculo::create(['placa' => 'DOS123', 'is_active' => true]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculo->id,
+            'fecha' => $fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductores[0]->id,
+        ]);
+        $asignacionA = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductores[0]->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ]);
+        $evaluacionA = $asignacionA->evaluacion()->create([
+            'estado' => 'realizada',
+            'realizado_por_colaborador_id' => $conductores[0]->id,
+            'fecha_realizacion' => now(),
+        ]);
+        $evaluacionA->evidencias()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'archivo_path' => 'flota/inspecciones-5s/dos-conductores-a.jpg',
+            'nombre_original' => 'dos-conductores-a.jpg',
+        ]);
+        $asignacionB = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductores[1]->id,
+            'tipo' => 'original',
+            'asignado_en' => now()->subDay(),
+        ]);
+        $asignacionB->evaluacion()->create(['estado' => 'pendiente']);
+
+        $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
+            $conductores->map(fn (Colaborador $conductor) => [
+                'id' => $conductor->id,
+                'cedula' => $conductor->cedula,
+            ])->all(),
+            Carbon::parse($fecha)->month,
+            Carbon::parse($fecha)->year,
+            'UC'
+        );
+
+        $this->assertSame(1, $resultado[$conductores[0]->id]['dias_cumplidos']);
+        $this->assertSame(1, $resultado[$conductores[1]->id]['dias_incumplidos']);
+    }
+
     public function test_periodo_sin_planeacion_retorna_metricas_no_evaluables_y_dias_excluidos(): void
     {
         $colaborador = Colaborador::create([
