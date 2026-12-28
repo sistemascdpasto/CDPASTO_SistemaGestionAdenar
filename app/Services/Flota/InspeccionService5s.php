@@ -305,6 +305,146 @@ class InspeccionService5s
             ->all();
     }
 
+    public function rescatesPendientesParaHistorial(
+        string $fechaDesde,
+        string $fechaHasta,
+        ?string $centro = null
+    ): Collection {
+        $jornadas = Modulacion::query()
+            ->with(['novedades' => fn ($query) => $query->where('rescate', true)])
+            ->whereDate('fecha', '>=', $fechaDesde)
+            ->whereDate('fecha', '<=', $fechaHasta)
+            ->when(
+                $centro !== null,
+                fn ($query) => $query->where('centro', strtoupper(trim($centro)))
+            )
+            ->whereHas('novedades', fn ($query) => $query->where('rescate', true))
+            ->get();
+
+        $novedades = $jornadas->flatMap(fn (Modulacion $modulacion) => $modulacion->novedades
+            ->map(fn ($novedad) => [
+                'colaborador_id' => $novedad->colaborador_id,
+                'cedula' => trim((string) $novedad->cedula),
+                'fecha' => $this->fechaDe($modulacion),
+                'centro' => strtoupper(trim((string) $modulacion->centro)),
+            ]));
+
+        $colaboradorIds = $novedades->pluck('colaborador_id')->filter()->unique()->values()->all();
+        $cedulas = $novedades->pluck('cedula')->filter()->unique()->values()->all();
+
+        if ($colaboradorIds === [] && $cedulas === []) {
+            return collect();
+        }
+
+        $colaboradoresQuery = Colaborador::query()
+            ->where('is_active', true)
+            ->where(function ($query) use ($colaboradorIds, $cedulas): void {
+                if ($colaboradorIds !== []) {
+                    $query->whereIn('id', $colaboradorIds);
+                }
+
+                if ($cedulas !== []) {
+                    $colaboradorIds !== []
+                        ? $query->orWhereIn('cedula', $cedulas)
+                        : $query->whereIn('cedula', $cedulas);
+                }
+            });
+        $colaboradores = $colaboradoresQuery->get()->keyBy('id');
+        $colaboradoresPorCedula = $colaboradores->keyBy(
+            fn (Colaborador $colaborador) => trim((string) $colaborador->cedula)
+        );
+
+        $grupos = [];
+        foreach ($novedades as $novedad) {
+            $colaborador = $colaboradores->get($novedad['colaborador_id'])
+                ?? ($novedad['cedula'] !== '' ? $colaboradoresPorCedula->get($novedad['cedula']) : null);
+            if (
+                ! $colaborador
+                || ! str_contains(mb_strtoupper(trim((string) $colaborador->cargo), 'UTF-8'), 'CONDUCTOR')
+            ) {
+                continue;
+            }
+
+            $key = implode('|', [
+                $colaborador->id,
+                $novedad['fecha'],
+                $novedad['centro'],
+            ]);
+            $grupos[$key] = [
+                'colaborador' => $colaborador,
+                'fecha' => $novedad['fecha'],
+                'centro' => $novedad['centro'],
+            ];
+        }
+
+        $rescates = [];
+        foreach ($grupos as $grupo) {
+            /** @var Colaborador $colaborador */
+            $colaborador = $grupo['colaborador'];
+            $items = $this->itemsPendientesDelRescate(
+                $colaborador,
+                $grupo['fecha'],
+                $grupo['centro']
+            );
+            $inspecciones = $items->isEmpty()
+                ? collect()
+                : VehiculoInspeccion5s::query()
+                    ->whereIn('modulacion_item_id', $items->pluck('id'))
+                    ->with('asignaciones.evaluacion.evidencias')
+                    ->get()
+                    ->keyBy('modulacion_item_id');
+
+            foreach ($items as $item) {
+                $inspeccion = $inspecciones->get($item->id);
+                $asignacionRescate = $inspeccion?->asignaciones
+                    ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                        (int) $asignacion->colaborador_id === (int) $colaborador->id
+                        && $asignacion->reemplazado_en === null
+                    )
+                    ->last();
+                $estadoEvaluacionRescate = mb_strtolower(
+                    trim((string) ($asignacionRescate?->evaluacion?->estado ?? '')),
+                    'UTF-8'
+                );
+
+                if (
+                    $estadoEvaluacionRescate === 'no_aplica'
+                    || ($estadoEvaluacionRescate === 'realizada'
+                        && $asignacionRescate->evaluacion->evidencias->isNotEmpty())
+                ) {
+                    continue;
+                }
+
+                $rescates[$colaborador->id] ??= [
+                    'id' => (int) $colaborador->id,
+                    'nombre' => $colaborador->nombre_completo,
+                    'cedula' => $colaborador->cedula,
+                    'vehiculos' => [],
+                ];
+                $rescates[$colaborador->id]['vehiculos'][$item->id] = [
+                    'modulacion_item_id' => (int) $item->id,
+                    'placa' => strtoupper(trim((string) $item->placa)),
+                    'fecha' => $this->fechaDe($item->modulacion),
+                    'centro' => strtoupper(trim((string) $item->modulacion->centro)),
+                ];
+            }
+        }
+
+        return collect($rescates)
+            ->map(function (array $rescate): array {
+                $vehiculos = collect($rescate['vehiculos'])
+                    ->sort(fn (array $a, array $b): int =>
+                        strcmp($b['fecha'], $a['fecha']) ?: strcmp($a['placa'], $b['placa'])
+                    )
+                    ->values()
+                    ->all();
+
+                return [...$rescate, 'vehiculos' => $vehiculos];
+            })
+            ->sortBy('nombre', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
     /**
      * Verifica que el colaborador sea el responsable principal del item o
      * haga parte de su tripulación.

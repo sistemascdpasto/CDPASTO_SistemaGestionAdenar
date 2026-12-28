@@ -76,6 +76,7 @@ interface Props {
     inspeccion_id?: number;
     asignacion_id?: number | null;
     es_rescate?: boolean;
+    conductor_rescate_id?: number | null;
     modulacion_id: number;
     modulacion_item_id: number;
     placa: string;
@@ -121,6 +122,7 @@ type FormData = {
     evidencias_eliminar: string[];
     firma_conductor: File | null;
     firma_flota: File | null;
+    conductor_rescate_id: number | null;
     _method?: 'put';
 };
 
@@ -159,6 +161,7 @@ function useInspeccionForm(props: Props) {
         evidencias_eliminar: [],
         firma_conductor: null,
         firma_flota: null,
+        conductor_rescate_id: props.conductor_rescate_id ?? null,
     });
     const { data, setData, post, transform, errors, clearErrors, setDefaults } = form;
     const setDefaultsRef = useRef(setDefaults);
@@ -221,6 +224,8 @@ function useInspeccionForm(props: Props) {
                     ? route('flota.inspecciones-5s.asignaciones.update', [inspeccion_id, props.asignacion_id])
                     : route('flota.inspecciones-5s.update', inspeccion_id);
             post(rutaActualizar, options);
+        } else if (props.conductor_rescate_id != null) {
+            post(route('flota.inspecciones-5s.rescates.store'), options);
         } else {
             post(route('flota.inspecciones-5s.store'), options);
         }
@@ -494,9 +499,10 @@ function ResumenInspeccion({
                             aria-invalid={Boolean(errors.kilometraje_actual)}
                         />
                         <MensajeError mensaje={errors.kilometraje_actual} />
-                        {kilometraje_anterior !== null && (
-                            <p className="text-xs text-slate-500">Kilometraje anterior: {kilometraje_anterior.toLocaleString('es-CO')} km</p>
-                        )}
+                        <p className="text-xs text-slate-500">
+                            Kilometraje anterior:{' '}
+                            {kilometraje_anterior === null ? 'Sin registro anterior' : `${kilometraje_anterior.toLocaleString('es-CO')} km`}
+                        </p>
                     </div>
                     <div className="grid gap-1.5">
                         <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
@@ -910,7 +916,11 @@ export default function Inspeccion5sCreate(props: Props) {
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
     const [rescateAbierto, setRescateAbierto] = useState(Boolean(props.flash?.rescate_success));
     const textos = TEXTOS[modoDe(props)];
-    const titulo = solo_lectura && inspeccion_pendiente ? 'Jornada pendiente de inspección 5S' : textos.titulo;
+    const titulo = solo_lectura && inspeccion_pendiente
+        ? 'Jornada pendiente de inspección 5S'
+        : props.conductor_rescate_id != null
+          ? 'Diligenciar inspección 5S de rescate'
+          : textos.titulo;
 
     useEffect(() => {
         if (props.flash?.success) setExitoAbierto(true);
@@ -929,7 +939,7 @@ export default function Inspeccion5sCreate(props: Props) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`${textos.pestana} 5S — ${props.placa}`} />
+            <Head title={`${props.conductor_rescate_id != null ? 'Rescate' : textos.pestana} 5S — ${props.placa}`} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 <Encabezado titulo={titulo} props={props} />

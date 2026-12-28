@@ -344,6 +344,77 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertDatabaseCount('vehiculo_inspecciones_5s', 1);
     }
 
+    public function test_same_day_readings_for_different_drivers_do_not_override_previous_mileage(): void
+    {
+        Storage::fake('public');
+        [$usuarioPrincipal, $conductorPrincipal] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        [$usuarioComplementario, $conductorComplementario] = $this->crearUsuarioConColaborador('Conductor', 'Reparto');
+        $fecha = now('America/Bogota')->toDateString();
+        $fechaAnterior = now('America/Bogota')->subDay()->toDateString();
+        [$modulacionAnterior, $itemAnterior] = $this->crearPlaneacion($fechaAnterior, $conductorPrincipal);
+        VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacionAnterior->id,
+            'modulacion_item_id' => $itemAnterior->id,
+            'vehiculo_id' => $this->vehiculoId($itemAnterior->placa),
+            'fecha' => $fechaAnterior,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorPrincipal->id,
+            'kilometraje_actual' => 120000,
+        ]);
+
+        [$modulacion, $item] = $this->crearPlaneacion($fecha, $conductorPrincipal, [[
+            'colaborador_id' => $conductorComplementario->id,
+            'cedula' => $conductorComplementario->cedula,
+            'nombres' => $conductorComplementario->nombre_completo,
+            'cargo' => 'Conductor',
+        ]]);
+
+        $this->actingAs($usuarioComplementario)
+            ->get(route('flota.inspecciones-5s.create', [
+                'modulacion_item_id' => $item->id,
+                'fecha' => $fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('kilometraje_anterior', 120000));
+
+        foreach ([
+            [$usuarioPrincipal, 120001],
+            [$usuarioComplementario, 120003],
+        ] as [$usuario, $kilometraje]) {
+            $this->actingAs($usuario)
+                ->post(route('flota.inspecciones-5s.store'), [
+                    'modulacion_id' => $modulacion->id,
+                    'modulacion_item_id' => $item->id,
+                    'fecha' => $fecha,
+                    'kilometraje_actual' => $kilometraje,
+                    'firma_conductor' => UploadedFile::fake()->image("firma-{$kilometraje}.png"),
+                    'criterios' => $this->criteriosFormulario(),
+                ])
+                ->assertRedirect();
+        }
+
+        $inspeccion = VehiculoInspeccion5s::query()
+            ->where('modulacion_item_id', $item->id)
+            ->firstOrFail();
+        $kilometrajesDelDia = $inspeccion->asignaciones()
+            ->with('evaluacion')
+            ->get()
+            ->map(fn ($asignacion) => $asignacion->evaluacion?->kilometraje_actual)
+            ->filter()
+            ->sort()
+            ->values()
+            ->all();
+
+        $this->assertSame([120001, 120003], $kilometrajesDelDia);
+        $this->actingAs($usuarioComplementario)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [
+                $inspeccion->id,
+                $inspeccion->asignaciones()->where('colaborador_id', $conductorComplementario->id)->value('id'),
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('kilometraje_anterior', 120000));
+    }
+
     public function test_flota_cannot_edit_mileage_outside_the_previous_and_next_vehicle_values(): void
     {
         [$conductor, $item, $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());

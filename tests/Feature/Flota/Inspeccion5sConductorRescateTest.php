@@ -439,6 +439,160 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertOk();
     }
 
+    public function test_admin_can_select_a_registered_rescue_and_diligence_its_pending_vehicle_from_history(): void
+    {
+        Storage::fake('public');
+        $admin = $this->crearUsuarioConRol('Administrador');
+        $conductorRuta = $this->crearConductor('Ruta');
+        $conductorRescate = $this->crearConductor('Rescate');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
+        $modulacion->novedades()->create([
+            'colaborador_id' => $conductorRescate->id,
+            'cedula' => $conductorRescate->cedula,
+            'nombres' => $conductorRescate->nombre_completo,
+            'cargo' => $conductorRescate->cargo,
+            'rescate' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'centro' => 'UC',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('rescates_pendientes', 1)
+                ->where('rescates_pendientes.0.id', $conductorRescate->id)
+                ->where('rescates_pendientes.0.vehiculos.0.modulacion_item_id', $item->id)
+                ->where('rescates_pendientes.0.vehiculos.0.placa', $item->placa));
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.rescates.create', [
+                $conductorRescate->id,
+                $item->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conductor_rescate_id', $conductorRescate->id)
+                ->where('responsable_nombre', $conductorRescate->nombre_completo)
+                ->where('puede_firmar_flota', true)
+                ->where('tripulantes.0.nombres', $conductorRescate->nombre_completo));
+
+        $this->actingAs($admin)
+            ->post(route('flota.inspecciones-5s.rescates.store'), [
+                'conductor_rescate_id' => $conductorRescate->id,
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 125000,
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+                'evidencias' => [UploadedFile::fake()->image('evidencia.jpg')],
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertRedirect();
+
+        $inspeccion = VehiculoInspeccion5s::query()->where('modulacion_item_id', $item->id)->firstOrFail();
+        $asignacionRescate = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorRescate->id)
+            ->firstOrFail();
+        $evaluacion = $asignacionRescate->evaluacion;
+
+        $this->assertSame($conductorRuta->id, $inspeccion->colaborador_id);
+        $this->assertSame('rescate', $asignacionRescate->tipo);
+        $this->assertSame('realizada', $evaluacion->estado);
+        $this->assertSame(125000, $evaluacion->kilometraje_actual);
+        $this->assertSame($admin->id, $evaluacion->usuario_flota_id);
+        $this->assertSame($conductorRescate->id, $evaluacion->realizado_por_colaborador_id);
+        $this->assertNotNull($evaluacion->firma_flota);
+        Storage::disk('public')->assertExists($evaluacion->firma_flota);
+    }
+
+    public function test_admin_cannot_diligence_a_rescue_not_registered_in_modulation(): void
+    {
+        $admin = $this->crearUsuarioConRol('Administrador');
+        $conductorRuta = $this->crearConductor('Ruta');
+        $conductorNoRescate = $this->crearConductor('No registrado como rescate');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.rescates.create', [
+                $conductorNoRescate->id,
+                $item->id,
+            ]))
+            ->assertNotFound();
+
+        $this->actingAs($admin)
+            ->post(route('flota.inspecciones-5s.rescates.store'), [
+                'conductor_rescate_id' => $conductorNoRescate->id,
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('vehiculo_inspecciones_5s', 0);
+    }
+
+    public function test_history_does_not_offer_a_vehicle_for_a_rescue_with_a_completed_evaluation(): void
+    {
+        $admin = $this->crearUsuarioConRol('Administrador');
+        $conductorRuta = $this->crearConductor('Ruta');
+        $conductorRescate = $this->crearConductor('Rescate');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorRuta);
+        $modulacion->novedades()->create([
+            'colaborador_id' => $conductorRescate->id,
+            'cedula' => $conductorRescate->cedula,
+            'nombres' => $conductorRescate->nombre_completo,
+            'cargo' => $conductorRescate->cargo,
+            'rescate' => true,
+        ]);
+
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorRuta->id,
+        ]);
+        $asignacionRuta = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRuta->id,
+            'tipo' => 'original',
+            'asignado_en' => now(),
+        ]);
+        $asignacionRuta->evaluacion()->create(['estado' => 'pendiente']);
+        $asignacionRescate = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorRescate->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now(),
+        ]);
+        $evaluacionRescate = $asignacionRescate->evaluacion()->create([
+            'estado' => 'realizada',
+            'fecha_realizacion' => now(),
+        ]);
+        $evaluacionRescate->evidencias()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'archivo_path' => 'flota/inspecciones-5s/rescate-completado.jpg',
+            'nombre_original' => 'rescate-completado.jpg',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('rescates_pendientes', 0));
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.rescates.create', [
+                $conductorRescate->id,
+                $item->id,
+            ]))
+            ->assertNotFound();
+    }
+
     public function test_rescue_driver_can_access_all_pending_vehicles_in_the_same_center_and_day(): void
     {
         $conductorRuta = $this->crearConductor('Ruta');
