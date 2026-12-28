@@ -33,6 +33,7 @@ interface InspeccionResumen {
     conductor_pendiente: string[];
     conductores?: Array<{
         nombre: string;
+        colaborador_id: number | null;
         diligenciada_por: string | null;
         asignacion_id: number | null;
         tiene_evaluacion: boolean;
@@ -86,6 +87,7 @@ interface Props {
     filters: Filters;
     hoy: string;
     puedeGestionar: boolean;
+    colaborador_id_actual: number | null;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -139,7 +141,14 @@ function EstadoConductorBadge({ estado }: { estado: string }) {
 
 // ─── Página ────────────────────────────────────────────────────────────────────
 
-export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, hoy, puedeGestionar }: Props) {
+export default function Inspeccion5sHistorial({
+    inspecciones,
+    resumen,
+    filters,
+    hoy,
+    puedeGestionar,
+    colaborador_id_actual,
+}: Props) {
     const { props } = usePage<{ flash?: { success?: string; error?: string } }>();
     const [fechaDesde, setFechaDesde] = useState(filters.fechaDesde ?? '');
     const [fechaHasta, setFechaHasta] = useState(filters.fechaHasta ?? '');
@@ -428,7 +437,6 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                                 {insp.conductores
                                                                     ?.filter(
                                                                         (conductor) =>
-                                                                            conductor.responsable_actual &&
                                                                             conductor.asignacion_id !== null &&
                                                                             conductor.tiene_evaluacion,
                                                                     )
@@ -448,17 +456,19 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                                                                                 >
                                                                                     <Eye className="h-4 w-4" />
                                                                                 </Link>
-                                                                                <Link
-                                                                                    href={route('flota.inspecciones-5s.asignaciones.edit', [
-                                                                                        insp.id,
-                                                                                        conductor.asignacion_id,
-                                                                                    ])}
-                                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                                    title={`Editar formulario de ${conductor.nombre}`}
-                                                                                    aria-label={`Editar formulario 5S de ${conductor.nombre} para ${insp.placa}`}
-                                                                                >
-                                                                                    <Pencil className="h-4 w-4" />
-                                                                                </Link>
+                                                                                {(puedeGestionar || conductor.colaborador_id === colaborador_id_actual) && (
+                                                                                    <Link
+                                                                                        href={route('flota.inspecciones-5s.asignaciones.edit', [
+                                                                                            insp.id,
+                                                                                            conductor.asignacion_id,
+                                                                                        ])}
+                                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                        title={`Editar formulario de ${conductor.nombre}`}
+                                                                                        aria-label={`Editar formulario 5S de ${conductor.nombre} para ${insp.placa}`}
+                                                                                    >
+                                                                                        <Pencil className="h-4 w-4" />
+                                                                                    </Link>
+                                                                                )}
                                                                             </div>
                                                                         );
                                                                     })}

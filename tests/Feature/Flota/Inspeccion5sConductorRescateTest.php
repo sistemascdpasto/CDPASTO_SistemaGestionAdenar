@@ -22,6 +22,79 @@ class Inspeccion5sConductorRescateTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_each_planned_conductor_has_a_distinct_evaluation_and_edit_permission(): void
+    {
+        Storage::fake('public');
+
+        $conductorPrincipal = $this->crearConductor('Principal');
+        $conductorComplementario = $this->crearConductor('Complementario');
+        $usuarioPrincipal = $this->crearUsuarioConRol('Reparto');
+        $usuarioPrincipal->colaborador()->save($conductorPrincipal);
+        $usuarioComplementario = $this->crearUsuarioConRol('Reparto');
+        $usuarioComplementario->colaborador()->save($conductorComplementario);
+
+        [$modulacion, $item] = $this->crearPlaneacion($conductorPrincipal);
+        $item->update([
+            'tripulacion' => [[
+                'colaborador_id' => $conductorComplementario->id,
+                'cedula' => $conductorComplementario->cedula,
+                'nombres' => $conductorComplementario->nombre_completo,
+                'cargo' => 'Conductor',
+            ]],
+        ]);
+
+        $this->actingAs($usuarioComplementario)
+            ->post(route('flota.inspecciones-5s.store'), [
+                'modulacion_id' => $modulacion->id,
+                'modulacion_item_id' => $item->id,
+                'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 100000,
+                'firma_conductor' => UploadedFile::fake()->image('firma.png'),
+                'evidencias' => [UploadedFile::fake()->image('evidencia.jpg')],
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertRedirect();
+
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $this->assertDatabaseCount('vehiculo_inspeccion_5s_asignaciones', 2);
+
+        $asignacionPrincipal = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorPrincipal->id)
+            ->firstOrFail();
+        $asignacionComplementario = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorComplementario->id)
+            ->firstOrFail();
+
+        $this->assertSame('pendiente', $asignacionPrincipal->evaluacion->estado);
+        $this->assertSame('realizada', $asignacionComplementario->evaluacion->estado);
+        $this->assertNotSame(
+            $asignacionPrincipal->evaluacion->id,
+            $asignacionComplementario->evaluacion->id
+        );
+
+        $this->actingAs($usuarioPrincipal)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [
+                $inspeccion->id,
+                $asignacionComplementario->id,
+            ]))
+            ->assertForbidden();
+
+        $this->actingAs($usuarioComplementario)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [
+                $inspeccion->id,
+                $asignacionComplementario->id,
+            ]))
+            ->assertOk();
+
+        $flota = $this->crearUsuarioConRol('Flota');
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [
+                $inspeccion->id,
+                $asignacionPrincipal->id,
+            ]))
+            ->assertOk();
+    }
+
     public function test_both_conductors_in_modulation_see_the_same_pending_5s_vehicle(): void
     {
         $conductorPrincipal = $this->crearConductor('Principal');

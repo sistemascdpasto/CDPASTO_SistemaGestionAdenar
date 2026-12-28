@@ -152,7 +152,6 @@ class Inspeccion5sCumplimientoService
                 $colaboradoresPorId,
                 $colaboradoresPorCedula
             );
-
             $rescatesActivos = $asignaciones
                 ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
                     && mb_strtolower(trim((string) $asignacion->tipo), 'UTF-8') === 'rescate')
@@ -168,8 +167,6 @@ class Inspeccion5sCumplimientoService
                 ->unique()
                 ->values()
                 ->all();
-
-            $obligados = $rescatesActivos !== [] ? $rescatesActivos : $planificados;
             $realizadores = [];
 
             foreach ($asignaciones as $asignacion) {
@@ -178,7 +175,6 @@ class Inspeccion5sCumplimientoService
                 if (! $cumplio) {
                     continue;
                 }
-
                 $realizadorId = ! empty($asignacion->realizado_por_colaborador_id)
                     ? (int) $asignacion->realizado_por_colaborador_id
                     : (int) $asignacion->colaborador_id;
@@ -197,55 +193,15 @@ class Inspeccion5sCumplimientoService
                 }
             }
 
-            $realizadoresExternos = collect(array_keys($realizadores))
-                ->filter(fn (int $id) => $rescatesActivos !== []
-                    ? ! in_array($id, $rescatesActivos, true)
-                        && ! in_array($id, $originalesReemplazados, true)
-                    : ! in_array($id, $planificados, true))
-                ->values();
-
-            if ($realizadoresExternos->isEmpty()) {
-                foreach ($obligados as $obligadoId) {
-                    if (! $colaboradoresPorId->has($obligadoId)) {
-                        continue;
-                    }
-                    $cumplio = isset($realizadores[$obligadoId]);
-                    if (! isset($diasPorColaborador[$obligadoId][$fecha]) || $cumplio) {
-                        $diasPorColaborador[$obligadoId][$fecha] = $cumplio;
-                    }
-                }
-            }
-
-            foreach ($realizadores as $realizadorId => $cumplio) {
-                if (! $colaboradoresPorId->has($realizadorId)) {
-                    continue;
-                }
-                if (! isset($diasPorColaborador[$realizadorId][$fecha]) || $cumplio) {
-                    $diasPorColaborador[$realizadorId][$fecha] = true;
-                }
-            }
-
-            if ($realizadoresExternos->isEmpty()) {
-                if ($rescatesActivos === []) {
-                    foreach ($planificados as $obligadoId) {
-                        if (! isset($diasPorColaborador[$obligadoId][$fecha])) {
-                            $diasPorColaborador[$obligadoId][$fecha] = false;
-                        }
-                    }
-                }
-            }
-
-            if ($obligados === [] && $planificados === [] && $asignaciones->isEmpty()) {
-                continue;
-            }
-
-            if ($asignaciones->isEmpty() && $realizadores === []) {
-                foreach ($planificados as $obligadoId) {
-                    if (! isset($diasPorColaborador[$obligadoId][$fecha])) {
-                        $diasPorColaborador[$obligadoId][$fecha] = false;
-                    }
-                }
-            }
+            $this->registrarCalificacionDelItem(
+                $diasPorColaborador,
+                $fecha,
+                $planificados,
+                $rescatesActivos,
+                $originalesReemplazados,
+                $realizadores,
+                $colaboradoresPorId
+            );
         }
 
         // ── 5. Calcular métricas por colaborador ──────────────────────────────
@@ -284,6 +240,75 @@ class Inspeccion5sCumplimientoService
     }
 
     // ── Helpers privados ──────────────────────────────────────────────────────
+
+    /**
+     * Registra un día evaluable por cada obligación individual sin mezclar
+     * asignaciones manuales con el conductor que realmente diligenció.
+     */
+    private function registrarCalificacionDelItem(
+        array &$diasPorColaborador,
+        string $fecha,
+        array $planificados,
+        array $rescatesActivos,
+        array $originalesReemplazados,
+        array $realizadores,
+        Collection $colaboradoresPorId
+    ): void {
+        if ($rescatesActivos !== []) {
+            $realizadoresExternos = array_values(array_filter(
+                array_keys($realizadores),
+                fn (int $id) => ! in_array($id, $rescatesActivos, true)
+                    && ! in_array($id, $originalesReemplazados, true)
+            ));
+
+            foreach ($rescatesActivos as $rescateId) {
+                if (! $colaboradoresPorId->has($rescateId)) {
+                    continue;
+                }
+
+                if (isset($realizadores[$rescateId])) {
+                    $diasPorColaborador[$rescateId][$fecha] = true;
+                } elseif ($realizadoresExternos !== []) {
+                    continue;
+                } else {
+                    $diasPorColaborador[$rescateId][$fecha] = false;
+                }
+            }
+
+            foreach (array_keys($realizadores) as $realizadorId) {
+                if ($colaboradoresPorId->has($realizadorId)) {
+                    $diasPorColaborador[$realizadorId][$fecha] = true;
+                }
+            }
+
+            return;
+        }
+
+        $realizadoresExternos = array_values(array_filter(
+            array_keys($realizadores),
+            fn (int $id) => ! in_array($id, $planificados, true)
+        ));
+
+        foreach ($planificados as $obligadoId) {
+            if (! $colaboradoresPorId->has($obligadoId)) {
+                continue;
+            }
+
+            if (isset($realizadores[$obligadoId])) {
+                $diasPorColaborador[$obligadoId][$fecha] = true;
+            } elseif ($realizadoresExternos !== []) {
+                continue;
+            } else {
+                $diasPorColaborador[$obligadoId][$fecha] = false;
+            }
+        }
+
+        foreach (array_keys($realizadores) as $realizadorId) {
+            if ($colaboradoresPorId->has($realizadorId)) {
+                $diasPorColaborador[$realizadorId][$fecha] = true;
+            }
+        }
+    }
 
     /**
      * Devuelve los conductores obligados por la planeación del item.
