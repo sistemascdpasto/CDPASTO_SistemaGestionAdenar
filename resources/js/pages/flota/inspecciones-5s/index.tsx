@@ -264,22 +264,35 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                     <TableCell className="text-right">
                                                         {vehiculo.inspeccion_id !== null && (
                                                             <div className="inline-flex items-center gap-1">
-                                                                <Link
-                                                                    href={
-                                                                        vehiculo.inspeccion_asignacion_id !== null
-                                                                            ? route('flota.inspecciones-5s.asignaciones.show', [
-                                                                                  vehiculo.inspeccion_id,
-                                                                                  vehiculo.inspeccion_asignacion_id,
-                                                                              ])
-                                                                            : route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)
-                                                                    }
-                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                    title="Ver detalle"
-                                                                    aria-label={`Ver inspección ${vehiculo.placa}`}
-                                                                >
-                                                                    <Eye className="h-4 w-4" />
-                                                                </Link>
-                                                                {vehiculo.puede_editar && estado !== 'vencida' && (
+                                                                {vehiculo.inspeccion_completada && (
+                                                                    <Link
+                                                                        href={
+                                                                            vehiculo.inspeccion_asignacion_id !== null
+                                                                                ? route('flota.inspecciones-5s.asignaciones.show', [
+                                                                                      vehiculo.inspeccion_id,
+                                                                                      vehiculo.inspeccion_asignacion_id,
+                                                                                  ])
+                                                                                : route('flota.inspecciones-5s.show', vehiculo.inspeccion_id)
+                                                                        }
+                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                        title="Ver detalle"
+                                                                        aria-label={`Ver inspección ${vehiculo.placa}`}
+                                                                    >
+                                                                        <Eye className="h-4 w-4" />
+                                                                    </Link>
+                                                                )}
+                                                                {!vehiculo.inspeccion_completada && vehiculo.puede_diligenciar && vehiculo.inspeccion_asignacion_id !== null && (
+                                                                    <Link
+                                                                        href={route('flota.inspecciones-5s.asignaciones.edit', [
+                                                                            vehiculo.inspeccion_id,
+                                                                            vehiculo.inspeccion_asignacion_id,
+                                                                        ])}
+                                                                        className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors"
+                                                                    >
+                                                                        Diligenciar
+                                                                    </Link>
+                                                                )}
+                                                                {vehiculo.inspeccion_completada && vehiculo.puede_editar && estado !== 'vencida' && (
                                                                     <Link
                                                                         href={
                                                                             vehiculo.inspeccion_asignacion_id !== null

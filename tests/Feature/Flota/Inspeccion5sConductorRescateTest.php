@@ -73,6 +73,20 @@ class Inspeccion5sConductorRescateTest extends TestCase
         );
 
         $this->actingAs($usuarioPrincipal)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $modulacion->fecha]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos_asignados.0.inspeccion_completada', false)
+                ->where('vehiculos_asignados.0.puede_diligenciar', true));
+
+        $this->actingAs($usuarioComplementario)
+            ->get(route('flota.inspecciones-5s.index', ['fecha' => $modulacion->fecha]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('vehiculos_asignados.0.inspeccion_completada', true)
+                ->where('vehiculos_asignados.0.inspeccion_asignacion_id', $asignacionComplementario->id));
+
+        $this->actingAs($usuarioPrincipal)
             ->get(route('flota.inspecciones-5s.asignaciones.edit', [
                 $inspeccion->id,
                 $asignacionComplementario->id,
