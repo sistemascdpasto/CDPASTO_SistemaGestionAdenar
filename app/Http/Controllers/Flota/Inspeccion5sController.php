@@ -1206,7 +1206,12 @@ class Inspeccion5sController extends Controller
                 && $inspeccion->fecha->format('Y-m-d') === $this->hoy();
         }
 
-        return false;
+        // Compatibilidad con inspecciones creadas antes de la separación por asignaciones.
+        // Una inspección sin asignaciones sigue siendo editable por su conductor asociado.
+        return $colaborador !== null
+            && $this->esConductor($colaborador)
+            && $inspeccion->fecha->format('Y-m-d') === $this->hoy()
+            && $this->participaEnInspeccion($request, $servicio, $inspeccion);
     }
 
     private function participaEnAsignacion(
