@@ -223,11 +223,33 @@ export default function Inspeccion5sHistorial({
     };
 
     const hasFilters = Boolean(fechaDesde || fechaHasta || placa || centro || colaborador || estado !== 'todos');
-    const filas = inspecciones.data.flatMap((inspeccion) =>
+    const filasBase = inspecciones.data.flatMap((inspeccion) =>
         inspeccion.conductores?.length
             ? inspeccion.conductores.map((conductor, conductorIndex) => ({ inspeccion, conductor, conductorIndex }))
             : [{ inspeccion, conductor: null, conductorIndex: 0 }],
     );
+    const mismaPlacaMismoDia = (
+        a: (typeof filasBase)[number],
+        b: (typeof filasBase)[number],
+    ) =>
+        a.inspeccion.fecha === b.inspeccion.fecha &&
+        a.inspeccion.centro === b.inspeccion.centro &&
+        a.inspeccion.placa.trim().toUpperCase() === b.inspeccion.placa.trim().toUpperCase();
+    const filas = filasBase.map((fila, index) => {
+        const filaAnterior = filasBase[index - 1];
+        if (filaAnterior && mismaPlacaMismoDia(filaAnterior, fila)) {
+            return { ...fila, mostrarPlaca: false, rowSpanPlaca: 0 };
+        }
+
+        let rowSpanPlaca = 1;
+        while (index + rowSpanPlaca < filasBase.length) {
+            const siguiente = filasBase[index + rowSpanPlaca];
+            if (!siguiente || !mismaPlacaMismoDia(fila, siguiente)) break;
+            rowSpanPlaca++;
+        }
+
+        return { ...fila, mostrarPlaca: true, rowSpanPlaca };
+    });
     const rescateSeleccionado = rescates_pendientes.find(({ id }) => String(id) === rescateSeleccionadoId);
     const vehiculoRescateSeleccionado = rescateSeleccionado?.vehiculos.find(
         ({ modulacion_item_id }) => String(modulacion_item_id) === vehiculoRescateSeleccionadoId,
@@ -458,7 +480,8 @@ export default function Inspeccion5sHistorial({
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {filas.map(({ inspeccion: insp, conductor, conductorIndex }) => {
+                                        {filas.map((fila) => {
+                                            const { inspeccion: insp, conductor, conductorIndex, mostrarPlaca, rowSpanPlaca } = fila;
                                             const estadoConductor = conductor?.estado ?? insp.estado;
                                             const nombreConductor = conductor?.nombre ?? insp.colaborador_nombres;
 
@@ -468,7 +491,14 @@ export default function Inspeccion5sHistorial({
                                                     className="text-sm"
                                                 >
                                                     <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
-                                                    <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
+                                                    {mostrarPlaca && (
+                                                        <TableCell
+                                                            rowSpan={rowSpanPlaca}
+                                                            className="align-middle font-mono font-semibold tracking-wide"
+                                                        >
+                                                            {insp.placa}
+                                                        </TableCell>
+                                                    )}
                                                     <TableCell>
                                                         <div className="text-xs">
                                                             <span className="font-medium">{nombreConductor}</span>
