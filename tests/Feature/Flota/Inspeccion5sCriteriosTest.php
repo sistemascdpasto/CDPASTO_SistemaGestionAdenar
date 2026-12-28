@@ -810,13 +810,16 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->from(route('flota.inspecciones-5s.historial'))
             ->actingAs($flota)
             ->delete(route('flota.inspecciones-5s.destroy', $inspeccion->id))
-            ->assertRedirect(route('flota.inspecciones-5s.create', [
-                'modulacion_item_id' => $inspeccion->modulacion_item_id,
-                'fecha' => $inspeccion->fecha->toDateString(),
-            ]));
+            ->assertNoContent();
 
         $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccion->id]);
         $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
+        ]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_evidencias', [
+            'inspeccion_id' => $inspeccion->id,
+        ]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_asignaciones', [
             'inspeccion_id' => $inspeccion->id,
         ]);
         Storage::disk('public')->assertMissing($rutaEvidencia);

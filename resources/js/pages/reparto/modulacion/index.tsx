@@ -2640,6 +2640,20 @@ export default function ModulacionIndex({
 
     const handleNovedadChange = (id: number, field: keyof ModulacionNovedadData, value: ModulacionNovedadData[keyof ModulacionNovedadData]) => {
         setNovedadesLocal((prev) => prev.map((n) => (n.id === id ? { ...n, [field]: value } : n)));
+
+        if (isAdmin && field === 'rescate' && id > 0) {
+            router.put(route('reparto.modulacion.updateNovedad', id), {
+                rescate: Boolean(value),
+            }, {
+                preserveScroll: true,
+                preserveState: true,
+                onError: () => {
+                    setNovedadesLocal((prev) => prev.map((n) =>
+                        n.id === id ? { ...n, rescate: !Boolean(value) } : n
+                    ));
+                },
+            });
+        }
     };
 
     // Las novedades se guardan junto con las rutas en "Guardar Planeación de Ruta"

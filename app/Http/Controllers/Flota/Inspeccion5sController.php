@@ -21,7 +21,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -187,9 +186,6 @@ class Inspeccion5sController extends Controller
             ),
             $this->mensajes()
         );
-        if ($esGestion && ! empty($validated['conductor_rescate_id'])) {
-            unset($validated['kilometraje_actual']);
-        }
 
         // array_key_exists distingue entre una clave ausente y una enviada como null.
         $kilometrajeFueEnviado = array_key_exists('kilometraje_actual', $validated);
@@ -286,14 +282,6 @@ class Inspeccion5sController extends Controller
             $asignacion
         ): void {
             $evaluacionObjetivo = $evaluacion;
-            if ($esGestion && $asignacion === null && ! empty($validated['conductor_rescate_id'])) {
-                $this->registrarAsignacionRescate(
-                    $inspeccion,
-                    (int) $validated['conductor_rescate_id'],
-                    (int) Auth::id()
-                );
-                $evaluacionObjetivo = $this->evaluacionActual($inspeccion->fresh());
-            }
 
             if ($kilometrajeFueEnviado) {
                 if ($evaluacionObjetivo) {
@@ -377,7 +365,7 @@ class Inspeccion5sController extends Controller
             ->with('success', "Inspección 5S del vehículo {$inspeccion->placa} actualizada exitosamente.");
     }
 
-    public function destroy(Request $request, int $id): RedirectResponse
+    public function destroy(Request $request, int $id): \Illuminate\Http\Response
     {
         abort_unless(
             $this->esGestion($request),
@@ -385,20 +373,59 @@ class Inspeccion5sController extends Controller
             'Solo el personal de Flota o Administradores pueden eliminar inspecciones.'
         );
 
-        $inspeccion = VehiculoInspeccion5s::findOrFail($id);
-        $inspeccion->load('asignaciones.evaluacion');
-        $archivos = array_filter([
-            ...$inspeccion->evidenciasRelativas()->pluck('archivo_path')->all(),
-            ...$inspeccion->asignaciones
-                ->flatMap(fn ($asignacion) => [
-                    $asignacion->evaluacion?->firma_conductor,
-                    $asignacion->evaluacion?->firma_flota,
-                ])
-                ->all(),
+        $inspeccion = VehiculoInspeccion5s::with([
+            'asignaciones.evaluacion.evidencias',
+            'evidenciasRelativas',
+        ])->findOrFail($id);
+
+        $archivos = collect([
+            ...$inspeccion->evidenciasRelativas->pluck('archivo_path')->all(),
+            ...$inspeccion->asignaciones->flatMap(function (VehiculoInspeccion5sAsignacion $asignacion): array {
+                $evaluacion = $asignacion->evaluacion;
+
+                return [
+                    ...($evaluacion?->evidencias->pluck('archivo_path')->all() ?? []),
+                    $evaluacion?->firma_conductor,
+                    $evaluacion?->firma_flota,
+                ];
+            })->all(),
             $inspeccion->firma_conductor,
             $inspeccion->firma_flota,
-        ]);
-        $inspeccion->delete();
+        ])
+            ->filter(fn (mixed $archivo) => is_string($archivo) && trim($archivo) !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($inspeccion): void {
+            $evaluacionIds = $inspeccion->asignaciones()
+                ->with('evaluacion')
+                ->get()
+                ->map(fn (VehiculoInspeccion5sAsignacion $asignacion) => $asignacion->evaluacion?->id)
+                ->filter()
+                ->values()
+                ->all();
+
+            VehiculoInspeccion5sRespuesta::query()
+                ->where('inspeccion_id', $inspeccion->id)
+                ->when(
+                    $evaluacionIds !== [],
+                    fn ($query) => $query->orWhereIn('evaluacion_id', $evaluacionIds)
+                )
+                ->delete();
+
+            VehiculoInspeccion5sEvidencia::query()
+                ->where('inspeccion_id', $inspeccion->id)
+                ->when(
+                    $evaluacionIds !== [],
+                    fn ($query) => $query->orWhereIn('evaluacion_id', $evaluacionIds)
+                )
+                ->delete();
+
+            $inspeccion->tripulantes()->delete();
+            $inspeccion->asignaciones()->delete();
+            $inspeccion->delete();
+        });
 
         $archivosEliminados = $archivos === [] || Storage::disk('public')->delete($archivos);
 
@@ -409,53 +436,7 @@ class Inspeccion5sController extends Controller
             ]);
         }
 
-        return redirect()
-            ->route('flota.inspecciones-5s.create', [
-                'modulacion_item_id' => $inspeccion->modulacion_item_id,
-                'fecha' => $inspeccion->fecha->toDateString(),
-            ])
-            ->with('success', 'La inspección fue eliminada. Puede diligenciar un formulario nuevo.');
-    }
-
-    public function registrarRescate(Request $request, int $id): RedirectResponse
-    {
-        abort_unless(
-            $this->esGestion($request),
-            403,
-            'Solo el personal de Flota o Administradores pueden registrar un conductor de rescate.'
-        );
-
-        $validated = $request->validate([
-            'conductor_rescate_id' => [
-                'required',
-                'integer',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    $conductor = Colaborador::query()
-                        ->where('is_active', true)
-                        ->find((int) $value);
-
-                    if (! $conductor || ! $this->esConductor($conductor)) {
-                        $fail('Selecciona un conductor activo válido para el rescate.');
-                    }
-                },
-            ],
-        ]);
-        $inspeccion = VehiculoInspeccion5s::findOrFail($id);
-        $colaboradorRescateId = (int) $validated['conductor_rescate_id'];
-
-        if ($colaboradorRescateId === (int) $inspeccion->colaborador_id) {
-            throw ValidationException::withMessages([
-                'conductor_rescate_id' => 'El conductor de rescate debe ser diferente al conductor original.',
-            ]);
-        }
-
-        DB::transaction(fn () => $this->registrarAsignacionRescate(
-            $inspeccion,
-            $colaboradorRescateId,
-            (int) $request->user()->id
-        ));
-
-        return back()->with('rescate_success', 'El conductor de rescate quedó registrado en el historial de la inspección 5S.');
+        return response()->noContent();
     }
 
     // ── Guardar inspección ────────────────────────────────────────────────────
@@ -470,9 +451,6 @@ class Inspeccion5sController extends Controller
         }
 
         $validated = $request->validate($this->reglas($request, esGestion: $esGestion), $this->mensajes());
-        if ($esGestion && ! empty($validated['conductor_rescate_id'])) {
-            unset($validated['kilometraje_actual']);
-        }
         // Regla de fecha en el backend (no confiar solo en el frontend)
         throw_unless(
             $esGestion
@@ -535,7 +513,6 @@ class Inspeccion5sController extends Controller
         $firmaConductorPath = $esGestion ? null : $this->guardarFirma($request->file('firma_conductor'), $placa);
         $firmaFlotaPath = $esGestion ? $this->guardarFirma($request->file('firma_flota'), $placa) : null;
         $usuario = $request->user();
-        $conductorRescateId = $esGestion ? ($validated['conductor_rescate_id'] ?? null) : null;
         $colaboradorId = $colaborador?->id ?? $item->colaborador_id;
         $colaboradorOriginalId = (int) ($item->colaborador_id ?? $colaboradorId);
         $conductoresObligadosIds = $this->idsConductoresPlanificados($item, $colaboradorOriginalId);
@@ -548,7 +525,7 @@ class Inspeccion5sController extends Controller
                 (int) $colaboradorId,
             ]));
         }
-        $colaboradorEvaluadoId = (int) ($conductorRescateId ?? $colaboradorId ?? $colaboradorOriginalId);
+        $colaboradorEvaluadoId = (int) ($colaboradorId ?? $colaboradorOriginalId);
 
         $inspeccion = DB::transaction(function () use (
             $validated,
@@ -564,8 +541,7 @@ class Inspeccion5sController extends Controller
             $firmaConductorPath,
             $firmaFlotaPath,
             $usuario,
-            $esGestion,
-            $conductorRescateId
+            $esGestion
         ): VehiculoInspeccion5s {
             $itemBloqueado = ModulacionItem::query()->lockForUpdate()->findOrFail($item->id);
             $inspeccionExistente = VehiculoInspeccion5s::query()
@@ -646,22 +622,6 @@ class Inspeccion5sController extends Controller
                 ->latest('asignado_en')
                 ->first();
 
-            if ($conductorRescateId) {
-                if ($asignacionEfectiva && mb_strtolower(trim((string) $asignacionEfectiva->tipo), 'UTF-8') === 'rescate') {
-                    // Conserva el rescate ya registrado.
-                } else {
-                    $inspeccion->asignaciones()
-                        ->whereNull('reemplazado_en')
-                        ->update(['reemplazado_en' => now()]);
-                    $asignacionEfectiva = $inspeccion->asignaciones()->create([
-                        'colaborador_id' => $colaboradorEvaluadoId,
-                        'tipo' => 'rescate',
-                        'asignado_en' => now(),
-                        'asignado_por' => $usuario->id,
-                    ]);
-                }
-            }
-
             if (! $asignacionEfectiva) {
                 $tipoAsignacion = $inspeccionExistente
                     && ! in_array($colaboradorEvaluadoId, $conductoresObligadosIds, true)
@@ -711,7 +671,7 @@ class Inspeccion5sController extends Controller
                     ? $colaboradorId
                     : ($item->colaborador_id ? (int) $item->colaborador_id : $colaboradorId),
                 $esGestion
-                    ? ($conductorRescateId ? (int) $conductorRescateId : null)
+                    ? null
                     : ($colaboradorId !== (int) $item->colaborador_id ? $colaboradorId : null)
             );
             $this->guardarCriterios($inspeccion, $validated['criterios'], $evaluacion);
@@ -1461,8 +1421,6 @@ class Inspeccion5sController extends Controller
             'catalogo_criterios' => VehiculoInspeccion5s::catalogoCriterios(),
             'evidencias_existentes' => [],
             'observaciones_generales' => '',
-            'conductor_rescate_id' => null,
-            'conductor_rescate_nombre' => null,
             'responsable_nombre' => $responsable['nombres'] ?? 'Sin colaborador asignado',
             'responsable_cedula' => $responsable['cedula'] ?? null,
             'kilometraje_actual' => null,
@@ -1578,9 +1536,9 @@ class Inspeccion5sController extends Controller
     private function sincronizarTripulantesIniciales(
         VehiculoInspeccion5s $inspeccion,
         ?int $conductorPrincipalId,
-        ?int $conductorRescateId
+        ?int $tripulanteAdicionalId
     ): void {
-        foreach (array_filter([$conductorPrincipalId, $conductorRescateId]) as $colaboradorId) {
+        foreach (array_filter([$conductorPrincipalId, $tripulanteAdicionalId]) as $colaboradorId) {
             if (Colaborador::query()->whereKey($colaboradorId)->exists()) {
                 $inspeccion->tripulantes()->firstOrCreate([
                     'colaborador_id' => $colaboradorId,
@@ -1633,61 +1591,6 @@ class Inspeccion5sController extends Controller
             ->with('evaluacion')
             ->latest('asignado_en')
             ->value('id');
-    }
-
-    private function registrarAsignacionRescate(
-        VehiculoInspeccion5s $inspeccion,
-        ?int $conductorRescateId,
-        ?int $asignadoPor
-    ): void {
-        if ($conductorRescateId === null) {
-            return;
-        }
-
-        if ($conductorRescateId === (int) $inspeccion->colaborador_id) {
-            throw ValidationException::withMessages([
-                'conductor_rescate_id' => 'El conductor de rescate debe ser diferente al conductor original.',
-            ]);
-        }
-
-        $colaboradorRescate = Colaborador::query()
-            ->where('is_active', true)
-            ->find($conductorRescateId);
-        if (! $colaboradorRescate || ! $this->esConductor($colaboradorRescate)) {
-            throw ValidationException::withMessages([
-                'conductor_rescate_id' => 'Selecciona un conductor activo válido para el rescate.',
-            ]);
-        }
-
-        $inspeccion->newQuery()->whereKey($inspeccion->id)->lockForUpdate()->firstOrFail();
-        $asignacionActual = $inspeccion->asignaciones()
-            ->whereNull('reemplazado_en')
-            ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))
-            ->latest('asignado_en')
-            ->lockForUpdate()
-            ->first();
-
-        if ($asignacionActual && (int) $asignacionActual->colaborador_id === $conductorRescateId) {
-            return;
-        }
-
-        $asignadoEn = now();
-        if ($asignacionActual) {
-            $asignacionActual->update(['reemplazado_en' => $asignadoEn]);
-        }
-
-        $asignacion = $inspeccion->asignaciones()->create([
-            'colaborador_id' => $conductorRescateId,
-            'tipo' => 'rescate',
-            'asignado_en' => $asignadoEn,
-            'asignado_por' => $asignadoPor,
-        ]);
-        $asignacion->evaluacion()->create([
-            'estado' => 'pendiente',
-        ]);
-        $inspeccion->tripulantes()->firstOrCreate([
-            'colaborador_id' => $conductorRescateId,
-        ]);
     }
 
     // ── Helpers privados: validación ──────────────────────────────────────────
@@ -1809,10 +1712,7 @@ class Inspeccion5sController extends Controller
         $evaluacionEdicion = $edicion && $inspeccion
             ? ($asignacion?->evaluacion ?? $this->evaluacionActual($inspeccion))
             : null;
-        $reglasKilometraje = (
-            ($esGestion && $request->filled('conductor_rescate_id'))
-            || mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate'
-        )
+        $reglasKilometraje = mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate'
             ? ['prohibited']
             : ($edicion
                 ? ['sometimes', 'required', 'integer', 'min:0']
@@ -1835,28 +1735,6 @@ class Inspeccion5sController extends Controller
             'evidencias_eliminar' => ['nullable', 'array'],
             'evidencias_eliminar.*' => ['required', 'string', 'distinct', Rule::in($evidenciasExistentes)],
         ];
-
-        $reglas['conductor_rescate_id'] = $asignacion !== null
-            ? ['prohibited']
-            : ($esGestion
-            ? [
-                'nullable',
-                'integer',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    if ($value === null) {
-                        return;
-                    }
-
-                    $conductor = Colaborador::query()
-                        ->where('is_active', true)
-                        ->find((int) $value);
-
-                    if (! $conductor || ! $this->esConductor($conductor)) {
-                        $fail('Selecciona un conductor activo válido para la tripulación.');
-                    }
-                },
-            ]
-            : ['prohibited']);
 
         if (! $edicion) {
             $reglas += [
@@ -2108,8 +1986,6 @@ class Inspeccion5sController extends Controller
             'centro' => $inspeccion->centro,
             'fecha' => $inspeccion->fecha->format('Y-m-d'),
             'tripulantes' => $this->tripulantesInspeccion($servicio, $inspeccion),
-            'conductor_rescate_id' => $inspeccion->colaborador_rescate_id,
-            'conductor_rescate_nombre' => $inspeccion->colaborador_rescate_nombres,
             'asignaciones_historial' => $inspeccion->asignaciones()
                 ->with(['colaborador', 'evaluacion.evidencias'])
                 ->get()

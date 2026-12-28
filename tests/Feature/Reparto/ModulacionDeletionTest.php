@@ -132,6 +132,60 @@ class ModulacionDeletionTest extends TestCase
         ]);
     }
 
+    public function test_administrador_actualiza_rescate_individualmente_en_uc_y_ud(): void
+    {
+        foreach (['UC', 'UD'] as $centro) {
+            $modulacion = Modulacion::create([
+                'fecha' => '2026-12-28',
+                'centro' => $centro,
+            ]);
+            $novedad = ModulacionNovedad::create([
+                'modulacion_id' => $modulacion->id,
+                'cedula' => $centro === 'UC' ? '900000066' : '900000065',
+                'nombres' => "Rescate {$centro}",
+                'cargo' => 'CONDUCTOR',
+                'rescate' => false,
+            ]);
+
+            $this->actingAs($this->usuarioAdministrador())
+                ->put(route('reparto.modulacion.updateNovedad', $novedad->id), [
+                    'rescate' => true,
+                ])
+                ->assertRedirect();
+
+            $this->assertDatabaseHas('modulacion_novedades', [
+                'id' => $novedad->id,
+                'rescate' => true,
+            ]);
+        }
+    }
+
+    public function test_otro_perfil_no_puede_actualizar_rescate_individualmente(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        $novedad = ModulacionNovedad::create([
+            'modulacion_id' => $modulacion->id,
+            'cedula' => '900000064',
+            'nombres' => 'Rescate protegido',
+            'cargo' => 'CONDUCTOR',
+            'rescate' => false,
+        ]);
+
+        $this->actingAs($this->usuarioReparto())
+            ->put(route('reparto.modulacion.updateNovedad', $novedad->id), [
+                'rescate' => true,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('modulacion_novedades', [
+            'id' => $novedad->id,
+            'rescate' => false,
+        ]);
+    }
+
     private function crearPlaneacion(): Modulacion
     {
         return Modulacion::create([

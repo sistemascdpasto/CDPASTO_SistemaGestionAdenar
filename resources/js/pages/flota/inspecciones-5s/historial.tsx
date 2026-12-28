@@ -201,7 +201,10 @@ export default function Inspeccion5sHistorial({
 
         router.delete(route('flota.inspecciones-5s.destroy', inspeccionAEliminar.id), {
             preserveScroll: true,
-            onSuccess: () => setInspeccionAEliminar(null),
+            onSuccess: () => {
+                setInspeccionAEliminar(null);
+                router.reload({ preserveScroll: true });
+            },
         });
     };
 

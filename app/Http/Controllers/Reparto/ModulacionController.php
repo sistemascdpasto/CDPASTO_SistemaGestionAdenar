@@ -884,10 +884,18 @@ class ModulacionController extends Controller
 
     public function updateNovedad(Request $request, int $id): RedirectResponse
     {
+        abort_unless(
+            $request->user()?->hasRole('Administrador')
+                || ! $request->exists('rescate'),
+            403,
+            'Solo Administrador puede modificar el rescate.'
+        );
+
         $novedad = ModulacionNovedad::findOrFail($id);
 
         $validated = $request->validate([
             'fijo'          => 'boolean',
+            'rescate'       => 'boolean',
             'permiso'       => 'boolean',
             'no_asitio'     => 'boolean',
             'incapacidad'   => 'boolean',
