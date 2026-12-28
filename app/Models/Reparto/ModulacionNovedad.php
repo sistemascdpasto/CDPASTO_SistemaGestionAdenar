@@ -19,6 +19,7 @@ class ModulacionNovedad extends Model
         'observaciones',
         'orden',
         'fijo',
+        'rescate',
         'fecha_reintegro',
         'permiso',
         'no_asitio',
@@ -31,6 +32,7 @@ class ModulacionNovedad extends Model
         return [
             'orden'       => 'integer',
             'fijo'        => 'boolean',
+            'rescate'    => 'boolean',
             'permiso'     => 'boolean',
             'no_asitio'   => 'boolean',
             'incapacidad' => 'boolean',

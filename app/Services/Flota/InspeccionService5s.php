@@ -421,62 +421,62 @@ class InspeccionService5s
         ?string $centro = null
     ): Collection
     {
-        $asignaciones = VehiculoInspeccion5sAsignacion::query()
-            ->whereRaw("LOWER(TRIM(tipo)) = ?", ['rescate'])
-            ->where('colaborador_id', $colaborador->id)
-            ->whereNull('reemplazado_en')
-            ->whereHas('evaluacion', fn ($query) => $query->where('estado', '!=', 'no_aplica'))
-            ->with(['inspeccion.modulacion', 'inspeccion.modulacionItem.modulacion'])
-            ->get();
-
-        $jornadas = $asignaciones
-            ->map(fn (VehiculoInspeccion5sAsignacion $asignacion) => $asignacion->inspeccion)
-            ->filter()
-            ->map(function (VehiculoInspeccion5s $inspeccion) use ($fecha, $centro): ?array {
-                $fechaInspeccion = $inspeccion->fecha?->format('Y-m-d');
-                $centroInspeccion = strtoupper(trim((string) ($inspeccion->centro ?: $inspeccion->modulacion?->centro)));
-
-                if (
-                    ($fecha !== null && $fechaInspeccion !== $fecha)
-                    || ($centro !== null && $centroInspeccion !== strtoupper(trim($centro)))
-                    || $fechaInspeccion === null
-                    || $centroInspeccion === ''
-                ) {
-                    return null;
-                }
-
-                return ['fecha' => $fechaInspeccion, 'centro' => $centroInspeccion];
-            })
-            ->filter()
-            ->unique(fn (array $jornada) => $jornada['fecha'].'|'.$jornada['centro'])
-            ->values();
-
-        if ($jornadas->isEmpty()) {
-            return collect();
-        }
-
-        $inspeccionadas = VehiculoInspeccion5s::query()
-            ->pluck('modulacion_item_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        return Modulacion::query()
+        $cedula = $this->cedulaDe($colaborador);
+        $jornadasRescate = Modulacion::query()
             ->with(['items' => fn ($query) => $query
                 ->whereNotNull('doc_tras')
                 ->whereRaw("TRIM(doc_tras) <> ''")
                 ->orderBy('id')])
-            ->where(function ($query) use ($jornadas): void {
-                foreach ($jornadas as $jornada) {
-                    $query->orWhere(function ($where) use ($jornada): void {
-                        $where->whereDate('fecha', $jornada['fecha'])
-                            ->where('centro', $jornada['centro']);
+            ->whereHas('novedades', function ($query) use ($colaborador, $cedula): void {
+                $query->where('rescate', true)
+                    ->where(function ($novedad) use ($colaborador, $cedula): void {
+                        $novedad->where('colaborador_id', $colaborador->id);
+                        if ($cedula !== '') {
+                            $novedad->orWhere('cedula', $cedula);
+                        }
                     });
-                }
             })
-            ->get()
-            ->flatMap(fn (Modulacion $modulacion) => $modulacion->items
-                ->reject(fn (ModulacionItem $item) => in_array((int) $item->id, $inspeccionadas, true))
-                ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion)));
+            ->when($fecha !== null, fn ($query) => $query->whereDate('fecha', $fecha))
+            ->when(
+                $centro !== null,
+                fn ($query) => $query->where('centro', strtoupper(trim($centro)))
+            )
+            ->get();
+
+        if ($jornadasRescate->isEmpty()) {
+            return collect();
+        }
+
+        return $jornadasRescate
+            ->flatMap(function (Modulacion $modulacion): Collection {
+                return $modulacion->items
+                    ->filter(function (ModulacionItem $item): bool {
+                        $inspeccion = VehiculoInspeccion5s::query()
+                            ->where('modulacion_item_id', $item->id)
+                            ->with(['asignaciones.evaluacion.evidencias', 'evidenciasRelativas'])
+                            ->first();
+
+                        if (! $inspeccion) {
+                            return true;
+                        }
+
+                        if (! $inspeccion->asignaciones()->exists()) {
+                            return ! $inspeccion->evidenciasRelativas->isNotEmpty();
+                        }
+
+                        return $inspeccion->asignaciones
+                            ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                                $asignacion->reemplazado_en === null
+                                && $asignacion->evaluacion !== null
+                                && mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'no_aplica')
+                            ->contains(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                                mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'realizada'
+                                || ! $asignacion->evaluacion->evidencias->isNotEmpty());
+                    })
+                    ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion));
+            })
+            ->unique('id')
+            ->values();
     }
 
     /** Devuelve el item solo si existe y su modulación es de la fecha indicada. */

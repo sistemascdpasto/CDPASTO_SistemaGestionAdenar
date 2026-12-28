@@ -161,7 +161,7 @@ class ModulacionController extends Controller
             ->orderBy('orden')
             ->orderBy('observaciones')
             ->orderBy('id')
-            ->get(['colaborador_id', 'cedula', 'nombres', 'cargo', 'observaciones', 'orden', 'fijo', 'permiso', 'no_asitio', 'incapacidad', 'vacaciones'])
+            ->get(['colaborador_id', 'cedula', 'nombres', 'cargo', 'observaciones', 'orden', 'fijo', 'rescate', 'permiso', 'no_asitio', 'incapacidad', 'vacaciones'])
             ->toArray();
     }
 
@@ -169,7 +169,7 @@ class ModulacionController extends Controller
     private function sincronizarFijosAnteriores(Modulacion $modulacion, string $fecha, string $centro): void
     {
         $actuales = $modulacion->novedades()->get(['colaborador_id', 'cedula']);
-        $bools    = ['permiso', 'no_asitio', 'incapacidad', 'vacaciones'];
+        $bools    = ['rescate', 'permiso', 'no_asitio', 'incapacidad', 'vacaciones'];
 
         collect($this->fijosInicialesDelCentro($fecha, $centro))
             ->unique(fn ($f) => $f['colaborador_id'] ?: $f['cedula'])
@@ -538,6 +538,7 @@ class ModulacionController extends Controller
             'novedades.*.observaciones'                => 'nullable|string',
             'novedades.*.orden'                        => 'nullable|integer|min:0',
             'novedades.*.fijo'                         => 'nullable|boolean',
+            'novedades.*.rescate'                      => 'nullable|boolean',
             'novedades.*.permiso'                      => 'nullable|boolean',
             'novedades.*.no_asitio'                    => 'nullable|boolean',
             'novedades.*.incapacidad'                  => 'nullable|boolean',
@@ -583,6 +584,12 @@ class ModulacionController extends Controller
             'readOnly'  => 'nullable|boolean',
         ]), $this->mensajesPlaneacion());
 
+        if (! $request->user()?->hasRole('Administrador')) {
+            $validated['novedades'] = collect($validated['novedades'] ?? [])
+                ->map(fn (array $novedad) => [...$novedad, 'rescate' => false])
+                ->all();
+        }
+
         $centro = $validated['centro'];
 
         if ($error = $planeaciones->validar($validated, $centro)) {
@@ -621,6 +628,12 @@ class ModulacionController extends Controller
         $this->prepararModoPlaneacion($request);
 
         $validated = $request->validate($this->reglasPlaneacion(), $this->mensajesPlaneacion());
+
+        if (! $request->user()?->hasRole('Administrador')) {
+            $validated['novedades'] = collect($validated['novedades'] ?? [])
+                ->map(fn (array $novedad) => [...$novedad, 'rescate' => false])
+                ->all();
+        }
 
         $centro = $validated['centro'];
 
@@ -805,6 +818,7 @@ class ModulacionController extends Controller
             'nombres'        => 'nullable|string|max:255',
             'cargo'          => 'nullable|string|max:100',
             'fijo'           => 'nullable|boolean',
+            'rescate'        => 'nullable|boolean',
             'permiso'        => 'nullable|boolean',
             'incapacidad'    => 'nullable|boolean',
             'vacaciones'     => 'nullable|boolean',
@@ -822,6 +836,9 @@ class ModulacionController extends Controller
             'nombres'        => $validated['nombres'] ?? null,
             'cargo'          => $validated['cargo'] ?? null,
             'fijo'           => ! empty($validated['fijo']),
+            'rescate'        => $request->user()?->hasRole('Administrador')
+                ? ! empty($validated['rescate'])
+                : false,
             'permiso'        => ! empty($validated['permiso']),
             'incapacidad'    => ! empty($validated['incapacidad']),
             'vacaciones'     => ! empty($validated['vacaciones']),

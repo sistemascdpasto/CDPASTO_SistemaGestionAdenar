@@ -122,6 +122,7 @@ interface ModulacionNovedadData {
     cargo?: string;
     observaciones?: string;
     fijo: boolean;
+    rescate: boolean;
     permiso: boolean;
     no_asitio: boolean;
     incapacidad: boolean;
@@ -145,6 +146,7 @@ interface FijoInicial {
     nombres?: string;
     cargo?: string;
     observaciones?: string;
+    rescate?: boolean;
     permiso?: boolean;
     no_asitio?: boolean;
     incapacidad?: boolean;
@@ -214,7 +216,7 @@ interface OpcionUbicacion {
 }
 
 type Centro = 'UC' | 'UD';
-type CampoNovedad = 'permiso' | 'no_asitio' | 'incapacidad' | 'vacaciones';
+type CampoNovedad = 'rescate' | 'permiso' | 'no_asitio' | 'incapacidad' | 'vacaciones';
 
 interface ClaveColaborador {
     id: string;
@@ -278,6 +280,7 @@ const NUEVA_NOVEDAD_VACIA = {
     nombres: '',
     cargo: '',
     observaciones: '',
+    rescate: false,
     permiso: false,
     no_asitio: false,
     incapacidad: false,
@@ -528,6 +531,7 @@ const novedadesDesdeFijos = (fijos: FijoInicial[] | undefined): ModulacionNoveda
         cargo: f.cargo,
         observaciones: f.observaciones ?? '',
         fijo: true,
+        rescate: f.rescate ?? false,
         permiso: f.permiso ?? false,
         no_asitio: f.no_asitio ?? false,
         incapacidad: f.incapacidad ?? false,
@@ -2337,6 +2341,7 @@ export default function ModulacionIndex({
             cargo: nov.cargo ?? null,
             observaciones: nov.observaciones ?? null,
             fijo: Boolean(nov.fijo),
+            rescate: Boolean(nov.rescate),
             permiso: Boolean(nov.permiso),
             no_asitio: Boolean(nov.no_asitio),
             incapacidad: Boolean(nov.incapacidad),
@@ -2354,6 +2359,7 @@ export default function ModulacionIndex({
                 cargo: nov.cargo ?? null,
                 observaciones: null,
                 fijo: false,
+                rescate: false,
                 permiso: false,
                 no_asitio: false,
                 incapacidad: false,
@@ -2406,6 +2412,7 @@ export default function ModulacionIndex({
                 cargo: novedad.cargo,
                 observaciones: novedad.observaciones,
                 fijo: novedad.fijo,
+                rescate: novedad.rescate,
                 permiso: novedad.permiso,
                 no_asitio: novedad.no_asitio,
                 incapacidad: novedad.incapacidad,
@@ -2619,6 +2626,7 @@ export default function ModulacionIndex({
                 cargo: nuevaNovedad.cargo,
                 observaciones: nuevaNovedad.observaciones,
                 fijo: false,
+                rescate: nuevaNovedad.rescate,
                 permiso: nuevaNovedad.permiso,
                 no_asitio: nuevaNovedad.no_asitio,
                 incapacidad: nuevaNovedad.incapacidad,
@@ -2859,7 +2867,7 @@ export default function ModulacionIndex({
     // ─── Valores derivados para el render ────────────────────────────────────
     const numeroViajeEnFormulario = editingViajeIndex !== null ? editingViajeIndex + 1 : (currentRoute.viajes?.length || 0) + 1;
     const tituloViajeFormulario = editingViajeIndex !== null ? `${tituloViaje(numeroViajeEnFormulario)} (editando)` : tituloViaje(numeroViajeEnFormulario);
-    const columnasNovedades = 7 + (isAdmin ? 1 : 0) + (isEditing ? 1 : 0);
+    const columnasNovedades = 7 + (isAdmin ? 2 : 0) + (isEditing ? 1 : 0);
 
     const despachadoresFiltrados = colaboradores.filter((c) => {
         const q = despachadoPorNombre.toLowerCase().trim();
@@ -3818,6 +3826,7 @@ export default function ModulacionIndex({
                                             <TableHead className="font-semibold">Nombres</TableHead>
                                             <TableHead className="font-semibold">Observaciones</TableHead>
                                             {isAdmin && <TableHead className="text-center font-semibold">Fijo</TableHead>}
+                                            {isAdmin && <TableHead className="text-center font-semibold">Rescate</TableHead>}
                                             {CAMPOS_NOVEDAD.map(({ campo, encabezado }) => (
                                                 <TableHead key={campo} className="text-center font-semibold">{encabezado}</TableHead>
                                             ))}
@@ -3869,6 +3878,7 @@ export default function ModulacionIndex({
                                                             )}
                                                         </TableCell>
                                                         {isAdmin && celdaCheck('fijo', 'Fijo', 'fijo')}
+                                                        {isAdmin && celdaCheck('rescate', 'Rescate', 'rescate')}
                                                         {CAMPOS_NOVEDAD.map(({ campo, etiqueta, idSufijo }) => celdaCheck(campo, etiqueta, idSufijo))}
                                                         {isEditing && (
                                                             <TableCell className="text-right">

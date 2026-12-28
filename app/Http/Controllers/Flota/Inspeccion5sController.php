@@ -860,12 +860,7 @@ class Inspeccion5sController extends Controller
             ->whereDate('fecha', '<=', $fechaHasta)
             ->when(
                 ! $esGestion,
-                fn ($q) => $q->whereHas('asignaciones', fn ($asignacionQuery) => $asignacionQuery
-                    ->whereRaw("LOWER(TRIM(tipo)) = ?", ['rescate'])
-                    ->where('colaborador_id', $colaboradorRescate->id)
-                    ->whereNull('reemplazado_en')
-                    ->whereHas('evaluacion', fn ($evaluacionQuery) => $evaluacionQuery
-                        ->where('estado', '!=', 'no_aplica')))
+                fn ($q) => $q->whereIn('modulacion_item_id', $idsPendientesRescate)
             )
             ->when($placa !== '', fn ($q) => $q->whereHas(
                 'vehiculo',
@@ -1057,6 +1052,13 @@ class Inspeccion5sController extends Controller
             ->with('modulacion')
             ->whereNotNull('doc_tras')
             ->whereRaw("TRIM(doc_tras) <> ''")
+            ->when(
+                ! $esGestion,
+                fn ($query) => $query->whereNotExists(fn ($e) => $e
+                    ->selectRaw('1')
+                    ->from('vehiculo_inspecciones_5s as inspecciones_rescate')
+                    ->whereColumn('inspecciones_rescate.modulacion_item_id', 'modulacion_items.id'))
+            )
             ->when(
                 ! $esGestion,
                 fn ($query) => $query->whereIn('id', $idsPendientesRescate)
@@ -1461,7 +1463,6 @@ class Inspeccion5sController extends Controller
             'observaciones_generales' => '',
             'conductor_rescate_id' => null,
             'conductor_rescate_nombre' => null,
-            'conductores_rescate' => $this->conductoresDisponiblesRescate(),
             'responsable_nombre' => $responsable['nombres'] ?? 'Sin colaborador asignado',
             'responsable_cedula' => $responsable['cedula'] ?? null,
             'kilometraje_actual' => null,
@@ -2109,9 +2110,6 @@ class Inspeccion5sController extends Controller
             'tripulantes' => $this->tripulantesInspeccion($servicio, $inspeccion),
             'conductor_rescate_id' => $inspeccion->colaborador_rescate_id,
             'conductor_rescate_nombre' => $inspeccion->colaborador_rescate_nombres,
-            ...($esGestion && $asignacion === null
-                ? ['conductores_rescate' => $this->conductoresDisponiblesRescate()]
-                : []),
             'asignaciones_historial' => $inspeccion->asignaciones()
                 ->with(['colaborador', 'evaluacion.evidencias'])
                 ->get()

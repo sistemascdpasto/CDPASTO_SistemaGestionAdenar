@@ -27,7 +27,6 @@ import {
     ClipboardCheck,
     FileSpreadsheet,
     LoaderCircle,
-    Search,
     Sparkles,
     Trash2,
     Upload,
@@ -90,9 +89,6 @@ interface Props {
     observaciones_generales?: string;
     responsable_nombre: string;
     responsable_cedula?: string | null;
-    conductor_rescate_id?: number | null;
-    conductor_rescate_nombre?: string | null;
-    conductores_rescate?: Array<{ id: number; nombres: string; cargo: string }>;
     asignaciones_historial?: AsignacionHistorial[];
     kilometraje_actual?: number | null;
     kilometraje_anterior?: number | null;
@@ -121,7 +117,6 @@ type FormData = {
     criterios: Record<CriterioKey, CriterioData>;
     kilometraje_actual: string;
     observaciones_generales: string;
-    conductor_rescate_id?: string;
     evidencias: File[];
     evidencias_eliminar: string[];
     firma_conductor: File | null;
@@ -160,7 +155,6 @@ function useInspeccionForm(props: Props) {
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
-        ...(props.conductores_rescate !== undefined ? { conductor_rescate_id: String(props.conductor_rescate_id ?? '') } : {}),
         evidencias: [],
         evidencias_eliminar: [],
         firma_conductor: null,
@@ -209,16 +203,11 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual:
-                props.es_rescate === true || (props.conductores_rescate !== undefined && formData.conductor_rescate_id)
+                props.es_rescate === true
                     ? null
                     : formData.kilometraje_actual === ''
                       ? null
                       : parseInt(formData.kilometraje_actual, 10),
-            ...(!inspeccion_id && formData.conductor_rescate_id !== undefined
-                ? {
-                      conductor_rescate_id: formData.conductor_rescate_id === '' ? null : parseInt(formData.conductor_rescate_id, 10),
-                  }
-                : {}),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
             ...(inspeccion_id ? { _method: 'put' } : {}),
@@ -431,21 +420,16 @@ function InspeccionPendiente({ fecha, centro, placa, placa_adicional, tripulante
 function ResumenInspeccion({
     props,
     form,
-    busquedaConductor,
-    setBusquedaConductor,
 }: {
     props: Props;
     form: InspeccionForm;
-    busquedaConductor: string;
-    setBusquedaConductor: (value: string) => void;
 }) {
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
     const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
-    const rescateSeleccionado =
-        props.es_rescate === true || (props.conductores_rescate !== undefined && Boolean(data.conductor_rescate_id));
+    const rescateSeleccionado = props.es_rescate === true;
 
     const total = CRITERIO_KEYS.length;
     const puntaje = Object.values(data.criterios).filter(({ resultado }) => resultado).length;
@@ -473,96 +457,6 @@ function ResumenInspeccion({
                         </div>
                     )}
                 </div>
-                {props.conductores_rescate !== undefined && props.asignacion_id == null && (
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="conductor_rescate_id">Conductor de rescate</Label>
-                        <div className="relative">
-                            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-                            <Input
-                                id="conductor_rescate_id"
-                                list="conductores_rescate_sugerencias"
-                                value={busquedaConductor}
-                                onChange={(event) => {
-                                    const texto = event.currentTarget.value;
-                                    setBusquedaConductor(texto);
-
-                                    if (texto === '') {
-                                        setData('conductor_rescate_id', '');
-                                        return;
-                                    }
-
-                                    const coincidencia = props.conductores_rescate?.find(
-                                        (conductor) => `${conductor.nombres} · ${conductor.cargo}`.toLocaleLowerCase() === texto.toLocaleLowerCase(),
-                                    );
-
-                                    setData('conductor_rescate_id', coincidencia ? String(coincidencia.id) : '');
-                                }}
-                                onKeyDown={(event) => {
-                                    if (event.key === 'Enter') {
-                                        event.preventDefault();
-                                    }
-                                }}
-                                placeholder="Buscar por nombre del conductor..."
-                                disabled={solo_lectura}
-                                autoComplete="off"
-                                className="pl-9"
-                            />
-                            <datalist id="conductores_rescate_sugerencias">
-                                {props.conductores_rescate.map((conductor) => (
-                                    <option key={conductor.id} value={`${conductor.nombres} · ${conductor.cargo}`} />
-                                ))}
-                            </datalist>
-                        </div>
-                        <MensajeError mensaje={errors.conductor_rescate_id} />
-                        {props.inspeccion_id && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={!form.data.conductor_rescate_id || form.processing}
-                                onClick={() => {
-                                    if (!form.data.conductor_rescate_id) return;
-                                    router.post(
-                                        route('flota.inspecciones-5s.rescates.store', props.inspeccion_id),
-                                        { conductor_rescate_id: Number(form.data.conductor_rescate_id) },
-                                        {
-                                            preserveScroll: true,
-                                            onSuccess: () => {
-                                                form.setData('conductor_rescate_id', '');
-                                                setBusquedaConductor('');
-                                            },
-                                        },
-                                    );
-                                }}
-                            >
-                                Registrar rescate
-                            </Button>
-                        )}
-                        {props.asignaciones_historial && props.asignaciones_historial.length > 0 && (
-                            <div className="rounded-md border p-3 text-sm">
-                                <p className="mb-2 font-semibold">Conductores de esta inspección</p>
-                                <ul className="space-y-1">
-                                    {props.asignaciones_historial.map((asignacion, index) => (
-                                        <li key={`${asignacion.tipo}-${index}`} className="flex flex-wrap justify-between gap-2">
-                                            <span>
-                                                {asignacion.colaborador} · {asignacion.tipo === 'original' ? 'Original' : 'Rescate'}
-                                                {asignacion.es_responsable_actual ? ' · Responsable actual' : ''}
-                                            </span>
-                                            <span className="text-muted-foreground">
-                                                {asignacion.estado === 'realizada'
-                                                    ? 'Realizada'
-                                                    : asignacion.estado === 'no_aplica'
-                                                      ? 'No aplica'
-                                                      : 'Pendiente'}
-                                                {' · '}
-                                                {asignacion.tiene_evidencia ? 'Con evidencia' : 'Sin evidencia'}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-                    </div>
-                )}
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                         <p className="text-muted-foreground text-xs">Fecha</p>
@@ -1014,12 +908,6 @@ export default function Inspeccion5sCreate(props: Props) {
     const form = useInspeccionForm(props);
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
     const [rescateAbierto, setRescateAbierto] = useState(Boolean(props.flash?.rescate_success));
-    const conductorRescateSeleccionado = props.conductores_rescate?.find(
-        (conductor) => String(conductor.id) === (form.data.conductor_rescate_id ?? ''),
-    );
-    const [busquedaConductor, setBusquedaConductor] = useState(
-        conductorRescateSeleccionado ? `${conductorRescateSeleccionado.nombres} · ${conductorRescateSeleccionado.cargo}` : '',
-    );
     const textos = TEXTOS[modoDe(props)];
     const titulo = solo_lectura && inspeccion_pendiente ? 'Jornada pendiente de inspección 5S' : textos.titulo;
 
@@ -1050,23 +938,12 @@ export default function Inspeccion5sCreate(props: Props) {
                 ) : (
                     <form
                         onSubmit={form.handleSubmit}
-                        onKeyDown={(event) => {
-                            if (
-                                event.key === 'Enter'
-                                && event.target instanceof HTMLInputElement
-                                && event.target.id === 'conductor_rescate_id'
-                            ) {
-                                event.preventDefault();
-                            }
-                        }}
                         className="space-y-5"
                     >
                         <div className="grid gap-5 lg:grid-cols-3">
                             <ResumenInspeccion
                                 props={props}
                                 form={form}
-                                busquedaConductor={busquedaConductor}
-                                setBusquedaConductor={setBusquedaConductor}
                             />
                             <CriteriosTable catalogo={props.catalogo_criterios} form={form} soloLectura={solo_lectura} />
                         </div>

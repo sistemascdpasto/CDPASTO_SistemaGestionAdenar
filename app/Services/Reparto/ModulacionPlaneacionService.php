@@ -328,6 +328,7 @@ class ModulacionPlaneacionService
                 'nombres' => $novedad['nombres'] ?? null,
                 'cargo' => $novedad['cargo'] ?? null,
                 'fijo' => !empty($novedad['fijo']),
+                'rescate' => !empty($novedad['rescate']),
                 'orden' => $novedad['orden'] ?? $index,
                 'permiso' => !empty($novedad['permiso']),
                 'no_asitio' => !empty($novedad['no_asitio']),
