@@ -21,6 +21,7 @@ class ActaTaller extends Model
 
     protected $fillable = [
         'numero_acta',
+        'vehiculo_id',
         'placa',
         'fecha_entrega',
         'hora_entrega',
@@ -85,6 +86,11 @@ class ActaTaller extends Model
     public function colaborador(): BelongsTo
     {
         return $this->belongsTo(Colaborador::class);
+    }
+
+    public function vehiculo(): BelongsTo
+    {
+        return $this->belongsTo(Vehiculo::class);
     }
 
     public function creador(): BelongsTo

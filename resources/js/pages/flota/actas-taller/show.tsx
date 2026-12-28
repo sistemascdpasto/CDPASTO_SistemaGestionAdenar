@@ -119,6 +119,7 @@ interface Props {
     acta: {
         id: number;
         numero_acta: string;
+        vehiculo_id?: number | null;
         placa?: string;
         fecha_entrega_raw?: string;
         fecha_entrega?: string;
@@ -143,7 +144,7 @@ interface Props {
         firma_recibe?:  string | null;
         nombre_recibe?: string | null;
     }; 
-    vehiculos: string[]; 
+    vehiculos: { id: number; placa: string }[];
     colaboradores: Record<string, unknown>[]; 
 }
 
@@ -164,7 +165,9 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
     }, [acta_creada, editar]);
 
     // Campos editables
-    const [placa,         setPlaca]         = useState(acta.placa ?? '');
+    const [vehiculoId,    setVehiculoId]    = useState(String(
+        acta.vehiculo_id ?? vehiculos.find(vehiculo => vehiculo.placa === acta.placa)?.id ?? '',
+    ));
     const [fechaEntrega,  setFechaEntrega]  = useState(acta.fecha_entrega_raw ?? acta.fecha_entrega ?? '');
     const [fechaEstimada, setFechaEstimada] = useState(acta.fecha_estimada_solucion_raw ?? acta.fecha_estimada_solucion ?? '');
     const [kilometraje,   setKilometraje]   = useState(String(acta.kilometraje_entrada ?? ''));
@@ -196,7 +199,9 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
 
     const cancelarEdicion = () => {
         // Restaura valores originales
-        setPlaca(acta.placa ?? '');
+        setVehiculoId(String(
+            acta.vehiculo_id ?? vehiculos.find(vehiculo => vehiculo.placa === acta.placa)?.id ?? '',
+        ));
         setFechaEntrega(acta.fecha_entrega_raw ?? acta.fecha_entrega ?? '');
         setFechaEstimada(acta.fecha_estimada_solucion_raw ?? acta.fecha_estimada_solucion ?? '');
         setKilometraje(String(acta.kilometraje_entrada ?? ''));
@@ -221,7 +226,7 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
 
         const fd = new FormData();
         fd.append('_method',                 'PUT');
-        fd.append('placa',                   placa);
+        fd.append('vehiculo_id',             vehiculoId);
         fd.append('fecha_entrega',           fechaEntrega);
         fd.append('fecha_estimada_solucion', fechaEstimada);
         fd.append('kilometraje_entrada',     kilometraje);
@@ -350,11 +355,11 @@ export default function ActasTallerShow({ acta, vehiculos, centro, acta_creada =
                     <SeccionCard title="Información del acta">
                         {editando ? (
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                                <Campo label="Placa" required error={errors['placa']}>
-                                    <select value={placa} onChange={e => setPlaca(e.target.value)}
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
+                                <Campo label="Placa" required error={errors['vehiculo_id'] ?? errors['placa']}>
+                                    <select value={vehiculoId} onChange={e => setVehiculoId(e.target.value)}
+                                        className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
                                         <option value="">Seleccionar placa</option>
-                                        {vehiculos.map(v => <option key={v} value={v}>{v}</option>)}
+                                        {vehiculos.map(v => <option key={v.id} value={v.id}>{v.placa}</option>)}
                                     </select>
                                 </Campo>
                                 <Campo label="Fecha de reporte" required error={errors['fecha_entrega']}>

@@ -30,8 +30,13 @@ interface ColaboradorOption {
     celular: string;
 }
 
+interface VehiculoOption {
+    id: number;
+    placa: string;
+}
+
 interface Props {
-    vehiculos: string[];
+    vehiculos: VehiculoOption[];
     centro: Centro;
     numero_acta: string;
     fecha_actual: string;
@@ -100,7 +105,7 @@ export default function ActasTallerCreate({
 
     // Campos del acta
     const [centroActual, setCentroActual] = useState<Centro>(centro);
-    const [placa,          setPlaca]          = useState('');
+    const [vehiculoId,     setVehiculoId]     = useState('');
     const [colaboradorId,  setColaboradorId]  = useState(colaborador_actual_id ? String(colaborador_actual_id) : '');
     const [fechaIngreso,   setFechaIngreso]   = useState(fecha_actual);
     const [horaIngreso,    setHoraIngreso]    = useState(hora_actual);
@@ -120,7 +125,7 @@ export default function ActasTallerCreate({
 
     useEffect(() => {
         setCentroActual(centro);
-        setPlaca('');
+        setVehiculoId('');
         const colaboradorInicial = colaboradores.find(item => item.id === colaborador_actual_id);
         setColaboradorId(colaboradorInicial ? String(colaboradorInicial.id) : '');
     }, [centro, colaborador_actual_id, colaboradores]);
@@ -147,6 +152,7 @@ export default function ActasTallerCreate({
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], [campo]: valor }; return c; });
     const actualizarObservacion = (i: number, valor: string) =>
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], observacion_solucion: valor }; return c; });
+    const agregarNovedad = () => setNovedades(prev => [...prev, novedadVacia()]);
     const agregarEvidencia = (i: number, file: File) => {
         const preview = URL.createObjectURL(file);
         setNovedades(prev => { const c = [...prev]; c[i] = { ...c[i], evidencias: [...c[i].evidencias, { file, preview, etiqueta: '' }] }; return c; });
@@ -161,7 +167,7 @@ export default function ActasTallerCreate({
 
         const fd = new FormData();
         fd.append('centro',                 centroActual);
-        fd.append('placa',                   placa);
+        fd.append('vehiculo_id',             vehiculoId);
         fd.append('fecha_ingreso',           fechaIngreso);
         fd.append('hora_ingreso',            horaIngreso);
         fd.append('fecha_estimada_solucion', fechaEstimada);
@@ -307,11 +313,11 @@ export default function ActasTallerCreate({
                             <Campo label="Cargo del colaborador" className="min-w-0">
                                 <Input value={colaboradorSeleccionado?.cargo ?? ''} readOnly className="h-9 min-w-0 text-sm" />
                             </Campo>
-                            <Campo label="Placa" required error={errors['placa']}>
-                                <select value={placa} onChange={e => setPlaca(e.target.value)}
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
+                            <Campo label="Placa" required error={errors['vehiculo_id'] ?? errors['placa']}>
+                                <select value={vehiculoId} onChange={e => setVehiculoId(e.target.value)}
+                                    className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring">
                                     <option value="">Seleccionar placa</option>
-                                    {vehiculos.map(v => <option key={v} value={v}>{v}</option>)}
+                                    {vehiculos.map(v => <option key={v.id} value={v.id}>{v.placa}</option>)}
                                 </select>
                             </Campo>
                             <Campo label="Fecha de ingreso" required error={errors['fecha_ingreso'] ?? errors['fecha_entrega']}>
@@ -345,6 +351,7 @@ export default function ActasTallerCreate({
                             onActualizarBooleano={actualizarBooleanoNovedad}
                             onActualizarObservacion={actualizarObservacion}
                             onAgregarEvidencia={agregarEvidencia}
+                            onAgregarNovedad={agregarNovedad}
                             onQuitarEvidencia={quitarEvidencia}
                             evidenciaGeneral={
                                 <EvidenciaUploader

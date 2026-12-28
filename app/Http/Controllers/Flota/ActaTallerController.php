@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -50,18 +51,48 @@ class ActaTallerController extends Controller
             ->where('centro', $centro)
             ->where('is_active', true)
             ->orderBy('placa')
-            ->pluck('placa')
+            ->get(['id', 'placa'])
+            ->map(fn (Vehiculo $vehiculo) => [
+                'id' => $vehiculo->id,
+                'placa' => $vehiculo->placa,
+            ])
+            ->all();
+    }
+
+    private function vehiculosPorCentro(string $centro): array
+    {
+        return Vehiculo::withTrashed()
+            ->where('centro', $centro)
+            ->orderBy('placa')
+            ->get(['id', 'placa'])
+            ->map(fn (Vehiculo $vehiculo) => [
+                'id' => $vehiculo->id,
+                'placa' => $vehiculo->placa,
+            ])
             ->all();
     }
 
     private function actasPorCentro(string $centro): Builder
     {
-        return ActaTaller::query()->whereIn('placa', $this->placasPorCentro($centro));
+        $vehiculos = Vehiculo::withTrashed()
+            ->where('centro', $centro)
+            ->get(['id', 'placa']);
+
+        return ActaTaller::query()->where(function (Builder $query) use ($vehiculos): void {
+            $query->whereIn('vehiculo_id', $vehiculos->pluck('id'))
+                ->orWhere(function (Builder $legacyQuery) use ($vehiculos): void {
+                    $legacyQuery->whereNull('vehiculo_id')
+                        ->whereIn('placa', $vehiculos->pluck('placa'));
+                });
+        });
     }
 
     private function centroDelActa(ActaTaller $acta): string
     {
-        $centro = Vehiculo::withTrashed()->where('placa', $acta->placa)->value('centro');
+        $centro = $acta->vehiculo()->withTrashed()->value('centro');
+        if ($centro === null && $acta->vehiculo_id === null) {
+            $centro = Vehiculo::withTrashed()->where('placa', $acta->placa)->value('centro');
+        }
 
         abort_unless(is_string($centro) && in_array($centro, self::CENTROS, true), 404);
 
@@ -83,6 +114,34 @@ class ActaTallerController extends Controller
                 'celular' => $c->celular_1 ?? '',
             ])
             ->toArray();
+    }
+
+    private function validarVehiculoDisponible(
+        int $vehiculoId,
+        string $placa,
+        string $campoError,
+        ?int $actaId = null
+    ): void
+    {
+        $actaPendienteExiste = ActaTaller::query()
+            ->where(function (Builder $query) use ($vehiculoId, $placa): void {
+                $query->where('vehiculo_id', $vehiculoId)
+                    ->orWhere(function (Builder $legacyQuery) use ($placa): void {
+                        $legacyQuery->whereNull('vehiculo_id')
+                            ->where('placa', $placa);
+                    });
+            })
+            ->where('estado_acta', '!=', ActaTaller::ESTADO_CERRADA)
+            ->when($actaId !== null, fn ($query) => $query->where('id', '!=', $actaId))
+            ->exists();
+
+        if ($actaPendienteExiste) {
+            throw ValidationException::withMessages([
+                $campoError => $actaId === null
+                    ? 'No se puede crear otra acta para este vehículo mientras la anterior no esté finalizada.'
+                    : 'No se puede asignar este vehículo porque ya tiene un acta pendiente de finalizar.',
+            ]);
+        }
     }
 
     private function limpiarDetallesNovedades(array $novedades): array
@@ -138,6 +197,7 @@ class ActaTallerController extends Controller
         return [
             'id' => $acta->id,
             'numero_acta' => $acta->numero_acta,
+            'vehiculo_id' => $acta->vehiculo_id,
             'placa' => $acta->placa,
             'fecha_entrega' => $acta->fecha_entrega?->format('Y-m-d H:i'),
             'fecha_entrega_raw' => $acta->fecha_entrega?->format('Y-m-d\TH:i'),
@@ -265,16 +325,23 @@ class ActaTallerController extends Controller
         $this->generarTitulosNovedades($request);
         $data = $request->validate([
             'centro' => ['required', Rule::in(self::CENTROS)],
+            'vehiculo_id' => [
+                'nullable',
+                'required_without:placa',
+                'integer',
+                Rule::exists((new Vehiculo)->getTable(), 'id')->where(fn ($query) => $query
+                    ->where('centro', $request->input('centro'))
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')),
+            ],
             'placa' => [
-                'required',
+                'nullable',
+                'required_without:vehiculo_id',
                 'string',
                 'max:50',
                 Rule::exists((new Vehiculo)->getTable(), 'placa')->where(fn ($query) => $query
                     ->where('centro', $request->input('centro'))
                     ->where('is_active', true)
-                    ->whereNull('deleted_at')),
-                Rule::unique((new ActaTaller)->getTable(), 'placa')->where(fn ($query) => $query
-                    ->where('estado_acta', '!=', ActaTaller::ESTADO_CERRADA)
                     ->whereNull('deleted_at')),
             ],
             'fecha_entrega' => ['nullable', 'required_without_all:fecha_ingreso,hora_ingreso', 'date'],
@@ -333,9 +400,19 @@ class ActaTallerController extends Controller
             'etiquetas_novedad' => ['nullable', 'array'],
             'etiquetas_novedad.*' => ['array'],
             'etiquetas_novedad.*.*' => ['nullable', 'string', 'max:100'],
-        ], [
-            'placa.unique' => 'No se puede crear otra acta para esta placa mientras la anterior no esté finalizada.',
         ]);
+
+        $vehiculoSeleccionado = isset($data['vehiculo_id'])
+            ? Vehiculo::query()->findOrFail($data['vehiculo_id'])
+            : Vehiculo::query()->where('placa', $data['placa'])->firstOrFail();
+        $campoPlaca = $request->filled('vehiculo_id') ? 'vehiculo_id' : 'placa';
+        $this->validarVehiculoDisponible(
+            $vehiculoSeleccionado->id,
+            $vehiculoSeleccionado->placa,
+            $campoPlaca
+        );
+        $data['vehiculo_id'] = $vehiculoSeleccionado->id;
+        $data['placa'] = $vehiculoSeleccionado->placa;
 
         if (isset($data['fecha_ingreso'], $data['hora_ingreso'])) {
             $data['fecha_entrega'] = "{$data['fecha_ingreso']} {$data['hora_ingreso']}";
@@ -359,6 +436,7 @@ class ActaTallerController extends Controller
         $acta = DB::transaction(function () use ($data, $request) {
             $acta = ActaTaller::create([
                 'numero_acta' => ActaTaller::generarNumero(),
+                'vehiculo_id' => $data['vehiculo_id'],
                 'placa' => $data['placa'],
                 'fecha_entrega' => $data['fecha_entrega'],
                 'hora_entrega' => $data['hora_entrega'],
@@ -448,7 +526,7 @@ class ActaTallerController extends Controller
         return Inertia::render('flota/actas-taller/show', [
             'acta' => $this->formatActa($actasTaller),
             'colaboradores' => $this->colaboradores(),
-            'vehiculos' => $this->placasPorCentro($centro),
+            'vehiculos' => $this->vehiculosPorCentro($centro),
             'centro' => $centro,
             'acta_creada' => (bool) session('acta_creada', false),
             'editar' => $request->boolean('editar')
@@ -467,16 +545,17 @@ class ActaTallerController extends Controller
 
         $this->generarTitulosNovedades($request);
         $data = $request->validate([
+            'vehiculo_id' => [
+                'sometimes',
+                'required',
+                'integer',
+                Rule::exists((new Vehiculo)->getTable(), 'id')->where('centro', $centro),
+            ],
             'placa' => [
                 'sometimes',
                 'string',
                 'max:50',
                 Rule::exists((new Vehiculo)->getTable(), 'placa')->where('centro', $centro),
-                Rule::unique((new ActaTaller)->getTable(), 'placa')
-                    ->ignore($actasTaller->id)
-                    ->where(fn ($query) => $query
-                        ->where('estado_acta', '!=', ActaTaller::ESTADO_CERRADA)
-                        ->whereNull('deleted_at')),
             ],
             'fecha_entrega' => ['sometimes', 'date'],
             'fecha_estimada_solucion' => ['nullable', 'date'],
@@ -541,11 +620,23 @@ class ActaTallerController extends Controller
             'etiquetas_novedad' => ['nullable', 'array'],
             'etiquetas_novedad.*' => ['array'],
             'etiquetas_novedad.*.*' => ['nullable', 'string', 'max:100'],
-        ], [
-            'placa.unique' => 'No se puede asignar esta placa porque ya tiene un acta pendiente de finalizar.',
         ]);
         if (array_key_exists('novedades', $data)) {
             $data['novedades'] = $this->limpiarDetallesNovedades($data['novedades'] ?? []);
+        }
+        if (array_key_exists('vehiculo_id', $data) || array_key_exists('placa', $data)) {
+            $vehiculoSeleccionado = array_key_exists('vehiculo_id', $data)
+                ? Vehiculo::withTrashed()->where('centro', $centro)->findOrFail($data['vehiculo_id'])
+                : Vehiculo::withTrashed()->where('centro', $centro)->where('placa', $data['placa'])->firstOrFail();
+            $campoPlaca = $request->exists('vehiculo_id') ? 'vehiculo_id' : 'placa';
+            $this->validarVehiculoDisponible(
+                $vehiculoSeleccionado->id,
+                $vehiculoSeleccionado->placa,
+                $campoPlaca,
+                $actasTaller->id
+            );
+            $data['vehiculo_id'] = $vehiculoSeleccionado->id;
+            $data['placa'] = $vehiculoSeleccionado->placa;
         }
 
         // Si el acta se cierra sin traer fecha_cierre, se completa

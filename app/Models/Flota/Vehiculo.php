@@ -48,6 +48,11 @@ class Vehiculo extends Model
         return $this->hasMany(VehiculoDocumento::class);
     }
 
+    public function actasTaller(): HasMany
+    {
+        return $this->hasMany(ActaTaller::class);
+    }
+
     public function disponibilidadHistorial(): HasMany
     {
         return $this->hasMany(VehiculoDisponibilidadHistorial::class);

@@ -79,6 +79,7 @@ interface Props {
     onActualizarBooleano: (i: number, campo: CampoNovedadBooleano, valor: boolean) => void;
     onActualizarObservacion: (i: number, valor: string) => void;
     onAgregarEvidencia: (i: number, file: File) => void;
+    onAgregarNovedad?: () => void;
     onQuitarEvidencia: (i: number, ei: number) => void;
     onVerEvidencia?: (url: string) => void;
     evidenciaGeneral?: React.ReactNode;
@@ -120,7 +121,7 @@ function CheckOption({ name, value, selected, label, onSelect, disabled = false 
 
 export default function NovedadesEditor({
     novedades, readOnly = false, onActualizar, onActualizarBooleano, onActualizarObservacion,
-    onAgregarEvidencia, onQuitarEvidencia, onVerEvidencia, evidenciaGeneral, errors,
+    onAgregarEvidencia, onAgregarNovedad, onQuitarEvidencia, onVerEvidencia, evidenciaGeneral, errors,
 }: Props) {
     const fileRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -134,6 +135,7 @@ export default function NovedadesEditor({
 
             {novedades.map((nov, i) => (
                 <article key={nov.id ?? i} className="grid gap-4 border-b border-sidebar-border/70 pb-5 last:border-b-0 last:pb-0 dark:border-sidebar-border">
+                    <h3 className="text-sm font-semibold text-foreground">Novedad {i + 1}</h3>
                     <div className="grid gap-4">
                         <div className="grid content-start gap-4">
                             {readOnly && (
@@ -378,6 +380,13 @@ export default function NovedadesEditor({
             ))}
 
             {evidenciaGeneral}
+
+            {!readOnly && onAgregarNovedad && (
+                <Button type="button" variant="outline" size="sm" onClick={onAgregarNovedad} className="w-fit gap-1.5">
+                    <Plus className="size-4" />
+                    Agregar otra novedad
+                </Button>
+            )}
         </div>
     );
 }

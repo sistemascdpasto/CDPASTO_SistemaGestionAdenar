@@ -251,6 +251,56 @@ class ActaTallerCentroTest extends TestCase
         $this->assertDatabaseCount('actas_taller', 0);
     }
 
+    public function test_store_guarda_la_fk_del_vehiculo_y_conserva_la_placa_como_snapshot(): void
+    {
+        $user = $this->actingAsFlota();
+        $vehiculo = $this->crearVehiculo('UC234', 'UC');
+
+        $this->actingAs($user)->get(route('flota.actas-taller.create', ['centro' => 'UC']))
+            ->assertInertia(fn ($page) => $page
+                ->where('vehiculos.0.id', $vehiculo->id)
+                ->where('vehiculos.0.placa', $vehiculo->placa));
+
+        $response = $this->actingAs($user)->post(route('flota.actas-taller.store'), [
+            'centro' => 'UC',
+            'vehiculo_id' => $vehiculo->id,
+            'fecha_entrega' => now()->format('Y-m-d H:i'),
+        ]);
+
+        $acta = ActaTaller::firstOrFail();
+        $response->assertRedirect(route('flota.actas-taller.show', $acta));
+        $this->assertSame($vehiculo->id, $acta->vehiculo_id);
+        $this->assertSame($vehiculo->id, $acta->vehiculo->id);
+        $this->assertSame($vehiculo->placa, $acta->placa);
+        $this->assertDatabaseHas('actas_taller', [
+            'id' => $acta->id,
+            'vehiculo_id' => $vehiculo->id,
+            'placa' => $vehiculo->placa,
+        ]);
+
+        $this->actingAs($user)->get(route('flota.actas-taller.index', ['centro' => 'UC']))
+            ->assertInertia(fn ($page) => $page
+                ->where('actas.total', 1)
+                ->where('actas.data.0.placa', $vehiculo->placa));
+    }
+
+    public function test_update_guarda_la_fk_y_actualiza_la_placa_snapshot_del_vehiculo(): void
+    {
+        $user = $this->actingAsFlota();
+        $this->crearVehiculo('UC123', 'UC');
+        $vehiculoNuevo = $this->crearVehiculo('UC124', 'UC');
+        $acta = $this->crearActa('UC123');
+
+        $this->actingAs($user)->put(route('flota.actas-taller.update', $acta), [
+            'vehiculo_id' => $vehiculoNuevo->id,
+        ])->assertRedirect();
+
+        $acta->refresh();
+        $this->assertSame($vehiculoNuevo->id, $acta->vehiculo_id);
+        $this->assertSame($vehiculoNuevo->placa, $acta->placa);
+        $this->assertSame($vehiculoNuevo->id, $acta->vehiculo->id);
+    }
+
     public function test_create_filtra_colaboradores_por_centro_y_store_rechaza_otro_centro(): void
     {
         $user = $this->actingAsFlota();
