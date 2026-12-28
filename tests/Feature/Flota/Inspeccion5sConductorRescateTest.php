@@ -175,6 +175,67 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertOk();
     }
 
+    public function test_admin_can_edit_a_rescue_evaluation_checklist_mileage_and_flota_signature(): void
+    {
+        Storage::fake('public');
+        $admin = $this->crearUsuarioConRol('Administrador');
+        $conductor = $this->crearConductor('Rescate');
+        [$modulacion, $item] = $this->crearPlaneacion($conductor);
+
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductor->id,
+        ]);
+        $asignacion = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductor->id,
+            'tipo' => 'rescate',
+            'asignado_en' => now(),
+        ]);
+        $evaluacion = $asignacion->evaluacion()->create([
+            'estado' => 'pendiente',
+        ]);
+        $criterio = VehiculoInspeccion5sCriterio::query()->where('orden', 1)->firstOrFail();
+        $evaluacion->respuestas()->create([
+            'inspeccion_id' => $inspeccion->id,
+            'criterio_id' => $criterio->id,
+            'resultado' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacion->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('solo_lectura', false)
+                ->where('es_rescate', true)
+                ->where('kilometraje_requerido', false)
+                ->where('puede_firmar_flota', true));
+
+        $criterios = $this->criteriosFormulario();
+        $criterios['s1_c1'] = ['resultado' => false, 'accion_correctiva' => 'Ajustar la carga'];
+
+        $this->actingAs($admin)
+            ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacion->id]), [
+                'criterios' => $criterios,
+                'kilometraje_actual' => 125000,
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacion->id]));
+
+        $this->assertSame(125000, $evaluacion->fresh()->kilometraje_actual);
+        $this->assertNotNull($evaluacion->fresh()->firma_flota);
+        Storage::disk('public')->assertExists($evaluacion->fresh()->firma_flota);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
+            'evaluacion_id' => $evaluacion->id,
+            'criterio_id' => $criterio->id,
+            'resultado' => false,
+            'accion_correctiva' => 'Ajustar la carga',
+        ]);
+    }
+
     public function test_both_conductors_in_modulation_see_the_same_pending_5s_vehicle(): void
     {
         $conductorPrincipal = $this->crearConductor('Principal');

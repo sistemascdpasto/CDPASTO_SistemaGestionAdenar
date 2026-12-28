@@ -810,7 +810,8 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->from(route('flota.inspecciones-5s.historial'))
             ->actingAs($flota)
             ->delete(route('flota.inspecciones-5s.destroy', $inspeccion->id))
-            ->assertNoContent();
+            ->assertRedirect(route('flota.inspecciones-5s.historial'))
+            ->assertSessionHas('success', "Inspección 5S del vehículo {$item->placa} eliminada exitosamente.");
 
         $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccion->id]);
         $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [

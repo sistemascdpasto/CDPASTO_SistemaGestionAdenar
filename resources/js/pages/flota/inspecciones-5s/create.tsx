@@ -203,7 +203,7 @@ function useInspeccionForm(props: Props) {
             ...formData,
             // Entero si hay valor; null si está vacío.
             kilometraje_actual:
-                props.es_rescate === true
+                props.es_rescate === true && !inspeccion_id
                     ? null
                     : formData.kilometraje_actual === ''
                       ? null
@@ -430,6 +430,7 @@ function ResumenInspeccion({
     const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
     const { data, setData, errors, clearErrors } = form;
     const rescateSeleccionado = props.es_rescate === true;
+    const rescateNuevo = rescateSeleccionado && props.inspeccion_id == null;
 
     const total = CRITERIO_KEYS.length;
     const puntaje = Object.values(data.criterios).filter(({ resultado }) => resultado).length;
@@ -483,8 +484,8 @@ function ResumenInspeccion({
                             min={kilometraje_anterior ?? 0}
                             step={1}
                             required={kilometraje_requerido && !solo_lectura && !rescateSeleccionado}
-                            disabled={solo_lectura || rescateSeleccionado}
-                            placeholder={rescateSeleccionado ? 'No aplica al registrar un rescate' : kilometraje_requerido ? undefined : 'Opcional'}
+                            disabled={solo_lectura || rescateNuevo}
+                            placeholder={rescateNuevo ? 'No aplica al registrar un rescate' : kilometraje_requerido ? undefined : 'Opcional'}
                             value={data.kilometraje_actual}
                             onChange={(e) => {
                                 setData('kilometraje_actual', e.currentTarget.value);

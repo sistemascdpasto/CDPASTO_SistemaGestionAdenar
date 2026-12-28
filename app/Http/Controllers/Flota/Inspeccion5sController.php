@@ -365,7 +365,7 @@ class Inspeccion5sController extends Controller
             ->with('success', "Inspección 5S del vehículo {$inspeccion->placa} actualizada exitosamente.");
     }
 
-    public function destroy(Request $request, int $id): \Illuminate\Http\Response
+    public function destroy(Request $request, int $id): RedirectResponse
     {
         abort_unless(
             $this->esGestion($request),
@@ -436,7 +436,10 @@ class Inspeccion5sController extends Controller
             ]);
         }
 
-        return response()->noContent();
+        return back()->with(
+            'success',
+            "Inspección 5S del vehículo {$inspeccion->placa} eliminada exitosamente."
+        );
     }
 
     // ── Guardar inspección ────────────────────────────────────────────────────
@@ -1734,8 +1737,11 @@ class Inspeccion5sController extends Controller
         $evaluacionEdicion = $edicion && $inspeccion
             ? ($asignacion?->evaluacion ?? $this->evaluacionActual($inspeccion))
             : null;
-        $reglasKilometraje = mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate'
-            ? ['prohibited']
+        $esRescate = mb_strtolower(trim((string) ($asignacion?->tipo ?? '')), 'UTF-8') === 'rescate';
+        $reglasKilometraje = $esRescate
+            ? ($edicion
+                ? ['sometimes', 'nullable', 'integer', 'min:0']
+                : ['prohibited'])
             : ($edicion
                 ? ['sometimes', 'required', 'integer', 'min:0']
                 : ['required', 'integer', 'min:0']);

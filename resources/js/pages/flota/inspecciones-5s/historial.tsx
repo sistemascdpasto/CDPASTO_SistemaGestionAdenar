@@ -152,7 +152,6 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
     const [colaborador, setColaborador] = useState(filters.colaborador ?? '');
     const [estado, setEstado] = useState<Filters['estado']>(filters.estado ?? 'todos');
     const [inspeccionAEliminar, setInspeccionAEliminar] = useState<InspeccionResumen | null>(null);
-
     const isFirstRender = useRef(true);
 
     const applyFilters = (overrides: Partial<Filters> = {}) => {
@@ -192,14 +191,11 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
     };
 
     const handleEliminar = () => {
-        if (!inspeccionAEliminar) return;
+        if (inspeccionAEliminar?.id == null) return;
 
         router.delete(route('flota.inspecciones-5s.destroy', inspeccionAEliminar.id), {
             preserveScroll: true,
-            onSuccess: () => {
-                setInspeccionAEliminar(null);
-                router.reload({ preserveScroll: true });
-            },
+            onSuccess: () => setInspeccionAEliminar(null),
         });
     };
 
@@ -555,19 +551,21 @@ export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, 
                     </div>
                 )}
             </div>
-
-            <AlertDialog open={!!inspeccionAEliminar} onOpenChange={(open) => !open && setInspeccionAEliminar(null)}>
+            <AlertDialog open={inspeccionAEliminar !== null} onOpenChange={(open) => !open && setInspeccionAEliminar(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>¿Eliminar la inspección de {inspeccionAEliminar?.placa}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Esta acción eliminará permanentemente la inspección y sus criterios de la base de datos. También se eliminarán sus
-                            evidencias fotográficas y no se podrá deshacer.
+                            Esta acción eliminará permanentemente la inspección y sus evaluaciones, criterios, evidencias y firmas. No se puede deshacer.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleEliminar} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        <AlertDialogAction
+                            type="button"
+                            onClick={handleEliminar}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
                             Eliminar permanentemente
                         </AlertDialogAction>
                     </AlertDialogFooter>
