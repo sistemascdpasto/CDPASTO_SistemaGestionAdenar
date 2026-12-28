@@ -43,18 +43,77 @@ class ModulacionDeletionTest extends TestCase
 
     public function test_administrador_guarda_novedad_rescate_en_batch(): void
     {
+        foreach (['UC', 'UD'] as $centro) {
+            $cedula = $centro === 'UC' ? '900000099' : '900000098';
+            $placa = $centro === 'UC' ? 'RES123' : 'RES456';
+
+            $this->actingAs($this->usuarioAdministrador())
+                ->postJson(route('reparto.modulacion.storeBatchApi'), [
+                    'fecha' => '2026-12-28',
+                    'centro' => $centro,
+                    'rutas' => [[
+                        'placa' => $placa,
+                        'tripulacion' => [],
+                        'viajes' => [],
+                    ]],
+                    'novedades' => [[
+                        'cedula' => $cedula,
+                        'nombres' => 'Conductor Rescate',
+                        'cargo' => 'CONDUCTOR',
+                        'fijo' => false,
+                        'rescate' => true,
+                        'permiso' => false,
+                        'no_asitio' => false,
+                        'incapacidad' => false,
+                        'vacaciones' => false,
+                    ]],
+                ])
+                ->assertOk();
+
+            $this->assertDatabaseHas('modulacion_novedades', [
+                'cedula' => $cedula,
+                'rescate' => true,
+            ]);
+        }
+    }
+
+    public function test_administrador_actualiza_rescate_en_planeacion_uc_existente(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'UC999',
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+        $novedad = ModulacionNovedad::create([
+            'modulacion_id' => $modulacion->id,
+            'cedula' => '900000077',
+            'nombres' => 'Rescate UC',
+            'cargo' => 'CONDUCTOR',
+            'fijo' => false,
+            'rescate' => false,
+        ]);
+
         $this->actingAs($this->usuarioAdministrador())
             ->postJson(route('reparto.modulacion.storeBatchApi'), [
+                'modulacion_id' => $modulacion->id,
                 'fecha' => '2026-12-28',
                 'centro' => 'UC',
                 'rutas' => [[
-                    'placa' => 'RES123',
+                    'id' => ModulacionItem::where('modulacion_id', $modulacion->id)->value('id'),
+                    'placa' => 'UC999',
                     'tripulacion' => [],
                     'viajes' => [],
                 ]],
                 'novedades' => [[
-                    'cedula' => '900000099',
-                    'nombres' => 'Conductor Rescate',
+                    'id' => $novedad->id,
+                    'modulacion_id' => $modulacion->id,
+                    'cedula' => '900000077',
+                    'nombres' => 'Rescate UC',
                     'cargo' => 'CONDUCTOR',
                     'fijo' => false,
                     'rescate' => true,
@@ -62,12 +121,13 @@ class ModulacionDeletionTest extends TestCase
                     'no_asitio' => false,
                     'incapacidad' => false,
                     'vacaciones' => false,
+                    'orden' => 0,
                 ]],
             ])
             ->assertOk();
 
         $this->assertDatabaseHas('modulacion_novedades', [
-            'cedula' => '900000099',
+            'id' => $novedad->id,
             'rescate' => true,
         ]);
     }
