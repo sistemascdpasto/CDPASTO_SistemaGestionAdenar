@@ -31,23 +31,25 @@ interface InspeccionResumen {
     diligenciada_por: string | null;
     conductor_realizo: string | null;
     conductor_pendiente: string[];
-    conductores?: Array<{
-        nombre: string;
-        colaborador_id: number | null;
-        diligenciada_por: string | null;
-        asignacion_id: number | null;
-        tiene_evaluacion: boolean;
-        realizado_por?: string | null;
-        tipo: 'original' | 'rescate';
-        estado: string;
-        tiene_evidencia: boolean;
-        puntaje: number | null;
-        porcentaje: number | null;
-        responsable_actual: boolean;
-    }>;
+    conductores?: ConductorInspeccion[];
     puntaje: number | null;
     porcentaje: number | null;
     estado: 'realizada' | 'pendiente';
+}
+
+interface ConductorInspeccion {
+    nombre: string;
+    colaborador_id: number | null;
+    diligenciada_por: string | null;
+    asignacion_id: number | null;
+    tiene_evaluacion: boolean;
+    realizado_por?: string | null;
+    tipo: 'original' | 'rescate';
+    estado: string;
+    tiene_evidencia: boolean;
+    puntaje: number | null;
+    porcentaje: number | null;
+    responsable_actual: boolean;
 }
 
 interface PaginationLink {
@@ -141,14 +143,7 @@ function EstadoConductorBadge({ estado }: { estado: string }) {
 
 // ─── Página ────────────────────────────────────────────────────────────────────
 
-export default function Inspeccion5sHistorial({
-    inspecciones,
-    resumen,
-    filters,
-    hoy,
-    puedeGestionar,
-    colaborador_id_actual,
-}: Props) {
+export default function Inspeccion5sHistorial({ inspecciones, resumen, filters, hoy, puedeGestionar, colaborador_id_actual }: Props) {
     const { props } = usePage<{ flash?: { success?: string; error?: string } }>();
     const [fechaDesde, setFechaDesde] = useState(filters.fechaDesde ?? '');
     const [fechaHasta, setFechaHasta] = useState(filters.fechaHasta ?? '');
@@ -209,6 +204,11 @@ export default function Inspeccion5sHistorial({
     };
 
     const hasFilters = Boolean(fechaDesde || fechaHasta || placa || centro || colaborador || estado !== 'todos');
+    const filas = inspecciones.data.flatMap((inspeccion) =>
+        inspeccion.conductores?.length
+            ? inspeccion.conductores.map((conductor, conductorIndex) => ({ inspeccion, conductor, conductorIndex }))
+            : [{ inspeccion, conductor: null, conductorIndex: 0 }],
+    );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -373,81 +373,49 @@ export default function Inspeccion5sHistorial({
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {inspecciones.data.map((insp) => (
-                                            <TableRow key={insp.id ?? `pendiente-${insp.modulacion_item_id}-${insp.fecha}`} className="text-sm">
-                                                <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
-                                                <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
-                                                <TableCell>
-                                                    {insp.conductores?.length ? (
-                                                        <div className="space-y-1">
-                                                            {insp.conductores.map((conductor, index) => (
-                                                                <div key={`${conductor.tipo}-${conductor.asignacion_id ?? index}`} className="text-xs">
-                                                                    <span className="font-medium">{conductor.nombre}</span>
-                                                                    {conductor.tipo === 'rescate' && (
-                                                                        <span className="text-muted-foreground ml-1">(RESCATE)</span>
-                                                                    )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ) : (
-                                                        <div>{insp.colaborador_nombres}</div>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {insp.conductores?.length ? (
-                                                        <div className="space-y-1.5">
-                                                            {insp.conductores.filter((conductor) => conductor.diligenciada_por).length ? (
-                                                                insp.conductores
-                                                                    .filter((conductor) => conductor.diligenciada_por)
-                                                                    .map((conductor, index) => (
-                                                                        <div key={`${conductor.tipo}-${index}`} className="text-xs font-medium">
-                                                                            {conductor.diligenciada_por}
-                                                                        </div>
-                                                                    ))
-                                                            ) : (
-                                                                <span className="text-muted-foreground">—</span>
+                                        {filas.map(({ inspeccion: insp, conductor, conductorIndex }) => {
+                                            const estadoConductor = conductor?.estado ?? insp.estado;
+                                            const nombreConductor = conductor?.nombre ?? insp.colaborador_nombres;
+
+                                            return (
+                                                <TableRow
+                                                    key={`${insp.id ?? `pendiente-${insp.modulacion_item_id}-${insp.fecha}`}-${conductor?.asignacion_id ?? conductor?.colaborador_id ?? 'sin-conductor'}-${conductorIndex}`}
+                                                    className="text-sm"
+                                                >
+                                                    <TableCell className="text-muted-foreground tabular-nums">{formatFecha(insp.fecha)}</TableCell>
+                                                    <TableCell className="font-mono font-semibold tracking-wide">{insp.placa}</TableCell>
+                                                    <TableCell>
+                                                        <div className="text-xs">
+                                                            <span className="font-medium">{nombreConductor}</span>
+                                                            {conductor?.tipo === 'rescate' && (
+                                                                <span className="text-muted-foreground ml-1">(RESCATE)</span>
                                                             )}
                                                         </div>
-                                                    ) : (
-                                                        (insp.conductor_realizo ?? insp.diligenciada_por ?? '—')
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {insp.conductor_pendiente?.length ? (
-                                                        <div className="space-y-1">
-                                                            {insp.conductor_pendiente.map((nombre) => (
-                                                                <div key={nombre} className="text-xs">
-                                                                    {nombre}
-                                                                </div>
-                                                            ))}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {conductor
+                                                            ? (conductor.diligenciada_por ?? '—')
+                                                            : (insp.conductor_realizo ?? insp.diligenciada_por ?? '—')}
+                                                    </TableCell>
+                                                    <TableCell>{estadoConductor === 'pendiente' ? nombreConductor : '—'}</TableCell>
+                                                    <TableCell>
+                                                        <div className="text-center">
+                                                            <EstadoConductorBadge estado={estadoConductor} />
                                                         </div>
-                                                    ) : (
-                                                        '—'
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="text-center">
-                                                        <EstadoConductorBadge estado={insp.estado} />
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <PuntajeBadge puntaje={insp.puntaje} porcentaje={insp.porcentaje} />
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        {insp.id !== null ? (
-                                                            <>
-                                                                {insp.conductores
-                                                                    ?.filter(
-                                                                        (conductor) =>
-                                                                            conductor.asignacion_id !== null &&
-                                                                            conductor.tiene_evaluacion,
-                                                                    )
-                                                                    .map((conductor) => {
-                                                                        if (insp.id === null || conductor.asignacion_id === null) return null;
-
-                                                                        return (
-                                                                            <div key={conductor.asignacion_id} className="flex items-center gap-1">
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <PuntajeBadge
+                                                            puntaje={conductor ? conductor.puntaje : insp.puntaje}
+                                                            porcentaje={conductor ? conductor.porcentaje : insp.porcentaje}
+                                                        />
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="flex items-center justify-center gap-1">
+                                                            {insp.id !== null ? (
+                                                                <>
+                                                                    {conductor && conductor.asignacion_id !== null ? (
+                                                                        conductor.tiene_evaluacion ? (
+                                                                            <div className="flex items-center gap-1">
                                                                                 <Link
                                                                                     href={route('flota.inspecciones-5s.asignaciones.show', [
                                                                                         insp.id,
@@ -459,7 +427,8 @@ export default function Inspeccion5sHistorial({
                                                                                 >
                                                                                     <Eye className="h-4 w-4" />
                                                                                 </Link>
-                                                                                {(puedeGestionar || conductor.colaborador_id === colaborador_id_actual) && (
+                                                                                {(puedeGestionar ||
+                                                                                    conductor.colaborador_id === colaborador_id_actual) && (
                                                                                     <Link
                                                                                         href={route('flota.inspecciones-5s.asignaciones.edit', [
                                                                                             insp.id,
@@ -473,79 +442,76 @@ export default function Inspeccion5sHistorial({
                                                                                     </Link>
                                                                                 )}
                                                                             </div>
-                                                                        );
-                                                                    })}
-                                                                {!insp.conductores?.some(
-                                                                    (conductor) =>
-                                                                        conductor.responsable_actual &&
-                                                                        conductor.asignacion_id !== null &&
-                                                                        conductor.tiene_evaluacion,
-                                                                ) && (
-                                                                    <>
-                                                                        <Link
-                                                                            href={route('flota.inspecciones-5s.show', insp.id)}
-                                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                            title="Ver detalle"
-                                                                            aria-label={`Ver inspección ${insp.placa}`}
+                                                                        ) : (
+                                                                            <span className="text-muted-foreground text-xs">Sin evaluación</span>
+                                                                        )
+                                                                    ) : (
+                                                                        <>
+                                                                            <Link
+                                                                                href={route('flota.inspecciones-5s.show', insp.id)}
+                                                                                className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                title="Ver detalle"
+                                                                                aria-label={`Ver inspección ${insp.placa}`}
+                                                                            >
+                                                                                <Eye className="h-4 w-4" />
+                                                                            </Link>
+                                                                            <Link
+                                                                                href={route('flota.inspecciones-5s.edit', insp.id)}
+                                                                                className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                title="Editar inspección"
+                                                                                aria-label={`Editar inspección ${insp.placa}`}
+                                                                            >
+                                                                                <Pencil className="h-4 w-4" />
+                                                                            </Link>
+                                                                        </>
+                                                                    )}
+                                                                    {puedeGestionar && conductorIndex === 0 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setInspeccionAEliminar(insp)}
+                                                                            className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                            title="Eliminar inspección"
+                                                                            aria-label={`Eliminar inspección ${insp.placa}`}
                                                                         >
-                                                                            <Eye className="h-4 w-4" />
-                                                                        </Link>
+                                                                            <Trash2 className="h-4 w-4" />
+                                                                        </button>
+                                                                    )}
+                                                                </>
+                                                            ) : estadoConductor === 'pendiente' && insp.modulacion_item_id !== null ? (
+                                                                <>
+                                                                    <Link
+                                                                        href={route('flota.inspecciones-5s.pendiente.show', {
+                                                                            modulacionItemId: insp.modulacion_item_id,
+                                                                            fecha: insp.fecha,
+                                                                        })}
+                                                                        className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                        title="Ver jornada pendiente"
+                                                                        aria-label={`Ver jornada pendiente ${insp.placa}`}
+                                                                    >
+                                                                        <Eye className="h-4 w-4" />
+                                                                    </Link>
+                                                                    {insp.fecha <= hoy && (
                                                                         <Link
-                                                                            href={route('flota.inspecciones-5s.edit', insp.id)}
-                                                                            className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                            title="Editar inspección"
-                                                                            aria-label={`Editar inspección ${insp.placa}`}
+                                                                            href={route('flota.inspecciones-5s.create', {
+                                                                                modulacion_item_id: insp.modulacion_item_id,
+                                                                                fecha: insp.fecha,
+                                                                            })}
+                                                                            className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                                                                            title="Registrar inspección pendiente"
+                                                                            aria-label={`Registrar inspección pendiente ${insp.placa}`}
                                                                         >
                                                                             <Pencil className="h-4 w-4" />
                                                                         </Link>
-                                                                    </>
-                                                                )}
-                                                                {puedeGestionar && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setInspeccionAEliminar(insp)}
-                                                                        className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                        title="Eliminar inspección"
-                                                                        aria-label={`Eliminar inspección ${insp.placa}`}
-                                                                    >
-                                                                        <Trash2 className="h-4 w-4" />
-                                                                    </button>
-                                                                )}
-                                                            </>
-                                                        ) : insp.estado === 'pendiente' && insp.modulacion_item_id !== null ? (
-                                                            <>
-                                                                <Link
-                                                                    href={route('flota.inspecciones-5s.pendiente.show', {
-                                                                        modulacionItemId: insp.modulacion_item_id,
-                                                                        fecha: insp.fecha,
-                                                                    })}
-                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                    title="Ver jornada pendiente"
-                                                                    aria-label={`Ver jornada pendiente ${insp.placa}`}
-                                                                >
-                                                                    <Eye className="h-4 w-4" />
-                                                                </Link>
-                                                                {insp.fecha <= hoy && (
-                                                                    <Link
-                                                                        href={route('flota.inspecciones-5s.create', {
-                                                                            modulacion_item_id: insp.modulacion_item_id,
-                                                                            fecha: insp.fecha,
-                                                                        })}
-                                                                        className="flex h-8 w-8 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
-                                                                        title="Registrar inspección pendiente"
-                                                                        aria-label={`Registrar inspección pendiente ${insp.placa}`}
-                                                                    >
-                                                                        <Pencil className="h-4 w-4" />
-                                                                    </Link>
-                                                                )}
-                                                            </>
-                                                        ) : (
-                                                            <span className="text-muted-foreground text-xs">Sin diligenciar</span>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
+                                                                    )}
+                                                                </>
+                                                            ) : (
+                                                                <span className="text-muted-foreground text-xs">Sin diligenciar</span>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
                                     </TableBody>
                                 </Table>
                             </div>

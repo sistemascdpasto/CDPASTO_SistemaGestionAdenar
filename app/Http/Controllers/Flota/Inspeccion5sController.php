@@ -515,17 +515,21 @@ class Inspeccion5sController extends Controller
         $usuario = $request->user();
         $colaboradorId = $colaborador?->id ?? $item->colaborador_id;
         $colaboradorOriginalId = (int) ($item->colaborador_id ?? $colaboradorId);
-        $conductoresObligadosIds = $this->idsConductoresPlanificados($item, $colaboradorOriginalId);
-        if (! in_array($colaboradorOriginalId, $conductoresObligadosIds, true)) {
-            $conductoresObligadosIds[] = $colaboradorOriginalId;
+        $conductoresObligadosIds = $this->idsConductoresPlanificados($item);
+        if ($conductoresObligadosIds !== []
+            && ! in_array($colaboradorOriginalId, $conductoresObligadosIds, true)) {
+            $colaboradorOriginalId = $conductoresObligadosIds[0];
         }
-        if ($colaboradorId !== null) {
-            $conductoresObligadosIds = array_values(array_unique([
-                ...$conductoresObligadosIds,
-                (int) $colaboradorId,
-            ]));
+        if ($esGestion && $conductoresObligadosIds === []) {
+            throw ValidationException::withMessages([
+                'modulacion_item_id' => 'La planeación no tiene conductores asignados para diligenciar la inspección 5S.',
+            ]);
         }
+
         $colaboradorEvaluadoId = (int) ($colaboradorId ?? $colaboradorOriginalId);
+        if ($esGestion && ! in_array($colaboradorEvaluadoId, $conductoresObligadosIds, true)) {
+            $colaboradorEvaluadoId = $conductoresObligadosIds[0];
+        }
 
         $inspeccion = DB::transaction(function () use (
             $validated,
@@ -623,10 +627,9 @@ class Inspeccion5sController extends Controller
                 ->first();
 
             if (! $asignacionEfectiva) {
-                $tipoAsignacion = $inspeccionExistente
-                    && ! in_array($colaboradorEvaluadoId, $conductoresObligadosIds, true)
-                        ? 'rescate'
-                        : 'original';
+                $tipoAsignacion = in_array($colaboradorEvaluadoId, $conductoresObligadosIds, true)
+                    ? 'original'
+                    : 'rescate';
                 $asignacionEfectiva = $inspeccion->asignaciones()->create([
                     'colaborador_id' => $colaboradorEvaluadoId,
                     'tipo' => $tipoAsignacion,
@@ -835,61 +838,17 @@ class Inspeccion5sController extends Controller
                     ->orWhereHas('tripulantes.colaborador', fn ($tripulanteQuery) => $tripulanteQuery
                         ->whereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$colaborador}%"])
                         ->orWhere('cedula', 'like', "%{$colaborador}%"))
+                    ->orWhereHas('asignaciones.colaborador', fn ($asignacionQuery) => $asignacionQuery
+                       ->whereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$colaborador}%"])
+                       ->orWhere('cedula', 'like', "%{$colaborador}%"))
             ));
 
-        $inspeccionesRealizadas = 0;
-        $inspeccionesFaltantes = ModulacionItem::query()
-            ->whereHas('modulacion', fn ($query) => $query
-                ->whereDate('fecha', '>=', $fechaDesde)
-                ->whereDate('fecha', '<=', $fechaHasta)
-                ->when(
-                    in_array($centro, self::CENTROS, true),
-                    fn ($query) => $query->where('centro', $centro)
-                ))
-            ->when($placa !== '', fn ($query) => $query->where('placa', 'like', "%{$placa}%"))
-            ->when($colaborador !== '', fn ($query) => $query->where(
-                fn ($subquery) => $subquery
-                    ->where('nombres', 'like', "%{$colaborador}%")
-                    ->orWhere('cedula', 'like', "%{$colaborador}%")
-                    ->orWhere('tripulacion', 'like', "%{$colaborador}%")
-                    ->orWhereExists(function ($tripulanteQuery) use ($colaborador): void {
-                        $tripulanteQuery
-                            ->selectRaw('1')
-                            ->from('vehiculo_inspeccion_5s_tripulantes as tripulantes')
-                            ->join(
-                                'vehiculo_inspecciones_5s as inspecciones',
-                                'inspecciones.id',
-                                '=',
-                                'tripulantes.inspeccion_id'
-                            )
-                            ->join(
-                                'colaboradores as tripulante_colaborador',
-                                'tripulante_colaborador.id',
-                                '=',
-                                'tripulantes.colaborador_id'
-                            )
-                            ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id')
-                            ->where(function ($nombreQuery) use ($colaborador): void {
-                                $nombreQuery
-                                    ->whereRaw(
-                                        "CONCAT(tripulante_colaborador.nombres, ' ', tripulante_colaborador.apellidos) LIKE ?",
-                                        ["%{$colaborador}%"]
-                                    )
-                                    ->orWhere('tripulante_colaborador.cedula', 'like', "%{$colaborador}%");
-                            });
-                    })
-            ))
-            ->whereNotExists(fn ($query) => $query
-                ->selectRaw('1')
-                ->from('vehiculo_inspecciones_5s as inspecciones')
-                ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id'))
-            ->count();
-
-        $realizadas = (clone $inspeccionesQuery)
+        $inspeccionesRealizadas = (clone $inspeccionesQuery)
             ->with([
                 'respuestas.criterio',
                 'usuarioFlota',
                 'vehiculo',
+                'modulacionItem',
                 'colaborador.user',
                 'tripulantes.colaborador',
                 'asignaciones.colaborador',
@@ -905,8 +864,16 @@ class Inspeccion5sController extends Controller
                     ->select('placa')
                     ->whereColumn('vehiculos.id', 'vehiculo_inspecciones_5s.vehiculo_id')
             )
-            ->get()
-            ->map(function (VehiculoInspeccion5s $i): array {
+            ->get();
+        $idsConductoresPorItem = $this->idsConductoresPlanificadosPorItems(
+            $inspeccionesRealizadas->pluck('modulacionItem')->filter()->unique('id')->values()
+        );
+        $idsConductoresRealizados = collect($idsConductoresPorItem)->flatten()->unique()->values();
+        $colaboradoresPlanificados = $idsConductoresRealizados->isEmpty()
+            ? collect()
+            : Colaborador::query()->whereIn('id', $idsConductoresRealizados)->get()->keyBy('id');
+        $realizadas = $inspeccionesRealizadas
+            ->map(function (VehiculoInspeccion5s $i) use ($idsConductoresPorItem, $colaboradoresPlanificados): array {
                 $asignaciones = $i->asignaciones;
                 $asignacionActual = $asignaciones
                     ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
@@ -962,7 +929,10 @@ class Inspeccion5sController extends Controller
                     ?? $evaluacionActual?->respuestas
                     ?? $i->respuestas;
                 $puntaje = $respuestasActuales->filter(fn ($respuesta) => (bool) $respuesta->resultado)->count();
-                if ($conductores->isEmpty()) {
+                $idsPlanificados = $idsConductoresPorItem[$i->modulacion_item_id] ?? [];
+                $colaboradorLegadoId = (int) ($i->colaborador_id ?? 0);
+                if ($conductores->isEmpty()
+                    && ($idsPlanificados === [] || in_array($colaboradorLegadoId, $idsPlanificados, true))) {
                     $conductores = collect([[
                         'nombre' => $i->colaborador_nombres,
                         'colaborador_id' => $i->colaborador_id,
@@ -978,6 +948,31 @@ class Inspeccion5sController extends Controller
                         'porcentaje' => $respuestasActuales->isNotEmpty() ? (int) round(($puntaje / 11) * 100) : null,
                         'responsable_actual' => true,
                     ]]);
+                }
+                $idsAsignados = $asignaciones->pluck('colaborador_id')->map(fn ($id) => (int) $id)->all();
+                if ($asignaciones->isEmpty()
+                    && in_array($colaboradorLegadoId, $idsPlanificados, true)) {
+                    $idsAsignados[] = $colaboradorLegadoId;
+                }
+                foreach (array_diff($idsPlanificados, $idsAsignados) as $conductorId) {
+                    $conductor = $colaboradoresPlanificados->get($conductorId);
+                    if (! $conductor) {
+                        continue;
+                    }
+
+                    $conductores->push([
+                        'nombre' => $conductor->nombre_completo,
+                        'colaborador_id' => $conductor->id,
+                        'asignacion_id' => null,
+                        'tiene_evaluacion' => false,
+                        'diligenciada_por' => null,
+                        'tipo' => 'original',
+                        'estado' => 'pendiente',
+                        'tiene_evidencia' => false,
+                        'puntaje' => null,
+                        'porcentaje' => null,
+                        'responsable_actual' => true,
+                    ]);
                 }
 
                 return [
@@ -1006,8 +1001,6 @@ class Inspeccion5sController extends Controller
                     'estado' => $realizada ? 'realizada' : 'pendiente',
                 ];
             });
-        $inspeccionesRealizadas = $realizadas->where('estado', 'realizada')->count();
-
         $pendientesQuery = ModulacionItem::query()
             ->with('modulacion')
             ->whereNotNull('doc_tras')
@@ -1066,23 +1059,42 @@ class Inspeccion5sController extends Controller
             ->whereNotExists(fn ($query) => $query
                 ->selectRaw('1')
                 ->from('vehiculo_inspecciones_5s as inspecciones')
-                ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id')
-                ->whereExists(fn ($evidencias) => $evidencias
-                    ->selectRaw('1')
-                    ->from('vehiculo_inspeccion_5s_evidencias as evidencias')
-                    ->whereColumn('evidencias.inspeccion_id', 'inspecciones.id')));
+                ->whereColumn('inspecciones.modulacion_item_id', 'modulacion_items.id'));
 
-        $pendientes = $pendientesQuery
+        $pendientesItems = $pendientesQuery
             ->get()
             ->sortByDesc(fn (ModulacionItem $item) => $item->modulacion?->fecha)
             ->sortBy('placa')
-            ->values()
-            ->map(function (ModulacionItem $item) use ($fechaDesde): array {
+            ->values();
+        $idsConductoresPorItem = $this->idsConductoresPlanificadosPorItems($pendientesItems);
+        $idsConductoresPendientes = collect($idsConductoresPorItem)->flatten()->unique()->values();
+        $colaboradoresPendientes = $idsConductoresPendientes->isEmpty()
+            ? collect()
+            : Colaborador::query()->whereIn('id', $idsConductoresPendientes)->get()->keyBy('id');
+        $pendientes = $pendientesItems
+            ->map(function (ModulacionItem $item) use ($fechaDesde, $idsConductoresPorItem, $colaboradoresPendientes): array {
                 $fechaModulacion = $item->modulacion?->fecha;
                 $fechaFila = is_string($fechaModulacion)
                     ? substr($fechaModulacion, 0, 10)
                     : ($fechaModulacion?->format('Y-m-d') ?? $fechaDesde);
-                $nombreConductor = trim((string) ($item->nombres ?? ''));
+                $conductores = collect($idsConductoresPorItem[$item->id] ?? [])
+                    ->map(fn (int $id) => $colaboradoresPendientes->get($id))
+                    ->filter()
+                    ->map(fn (Colaborador $conductor): array => [
+                        'nombre' => $conductor->nombre_completo,
+                        'colaborador_id' => $conductor->id,
+                        'asignacion_id' => null,
+                        'tiene_evaluacion' => false,
+                        'diligenciada_por' => null,
+                        'tipo' => 'original',
+                        'estado' => 'pendiente',
+                        'tiene_evidencia' => false,
+                        'puntaje' => null,
+                        'porcentaje' => null,
+                        'responsable_actual' => true,
+                    ])
+                    ->values();
+                $nombreConductor = $conductores->first()['nombre'] ?? trim((string) ($item->nombres ?? ''));
 
                 return [
                     'id'                  => null,
@@ -1093,20 +1105,8 @@ class Inspeccion5sController extends Controller
                     'colaborador_nombres' => $nombreConductor,
                     'diligenciada_por'    => null,
                     'conductor_realizo'   => null,
-                    'conductor_pendiente' => $nombreConductor !== '' ? [$nombreConductor] : [],
-                    'conductores' => $nombreConductor !== '' ? [[
-                            'nombre' => $nombreConductor,
-                            'colaborador_id' => $item->colaborador_id,
-                            'asignacion_id' => null,
-                            'tiene_evaluacion' => false,
-                            'diligenciada_por' => null,
-                            'tipo' => 'original',
-                            'estado' => 'pendiente',
-                            'tiene_evidencia' => false,
-                            'puntaje' => null,
-                            'porcentaje' => null,
-                            'responsable_actual' => true,
-                        ]] : [],
+                    'conductor_pendiente' => $conductores->pluck('nombre')->all(),
+                    'conductores'         => $conductores->all(),
                     'puntaje'             => null,
                     'porcentaje'          => null,
                     'estado'              => 'pendiente',
@@ -1114,14 +1114,31 @@ class Inspeccion5sController extends Controller
             });
 
         $filasTodas = $realizadas->concat($pendientes);
-        $inspeccionesFaltantes = $esGestion
-            ? $inspeccionesFaltantes + $realizadas->where('estado', 'pendiente')->count()
-            : $pendientes->count() + $realizadas->where('estado', 'pendiente')->count();
-        $filas = match ($estado) {
-            'realizadas' => $filasTodas->where('estado', 'realizada'),
-            'pendientes' => $filasTodas->where('estado', 'pendiente'),
-            default => $filasTodas,
-        };
+        $inspeccionesRealizadas = $realizadas->sum(
+            fn (array $fila) => collect($fila['conductores'])->where('estado', 'realizada')->count()
+        );
+        $inspeccionesFaltantes = $realizadas->sum(
+            fn (array $fila) => collect($fila['conductores'])->where('estado', 'pendiente')->count()
+        ) + $pendientes->sum(fn (array $fila) => count($fila['conductores']));
+        $filas = $filasTodas->flatMap(function (array $fila) use ($estado) {
+            if ($estado === 'todos') {
+                return [$fila];
+            }
+
+            $conductores = collect($fila['conductores'] ?? []);
+            if ($conductores->isEmpty()) {
+                return $fila['estado'] === $estado ? [$fila] : [];
+            }
+
+            $estadoConductor = $estado === 'realizadas' ? 'realizada' : 'pendiente';
+            $conductoresFiltrados = $conductores
+                ->where('estado', $estadoConductor)
+                ->values();
+
+            return $conductoresFiltrados->isEmpty()
+                ? []
+                : [[...$fila, 'conductores' => $conductoresFiltrados->all()]];
+        });
 
         $filas = $filas
             ->sort(function (array $a, array $b): int {
@@ -1190,7 +1207,12 @@ class Inspeccion5sController extends Controller
 
     private function esConductor(Colaborador $colaborador): bool
     {
-        return str_contains(mb_strtoupper(trim((string) $colaborador->cargo), 'UTF-8'), 'CONDUCTOR');
+        return $this->cargoEsConductor($colaborador->cargo);
+    }
+
+    private function cargoEsConductor(?string $cargo): bool
+    {
+        return str_contains(mb_strtoupper(trim((string) $cargo), 'UTF-8'), 'CONDUCTOR');
     }
 
     private function autorizarEdicion(
@@ -1871,43 +1893,97 @@ class Inspeccion5sController extends Controller
     }
 
     /**
-     * @return array<int, array{nombres: string, cedula: string, cargo: string}>
+     * @return array<int, int>
      */
-    private function idsConductoresPlanificados(
-        ModulacionItem $item,
-        int $colaboradorOriginalId
-    ): array {
-        $ids = [];
+    private function idsConductoresPlanificados(ModulacionItem $item): array
+    {
+        return $this->idsConductoresPlanificadosPorItems(collect([$item]))[(int) $item->id] ?? [];
+    }
 
-        $principal = Colaborador::query()->find($colaboradorOriginalId);
-        if ($principal !== null && $this->esConductor($principal)) {
-            $ids[] = $principal->id;
+    /**
+     * @param Collection<int, ModulacionItem> $items
+     * @return array<int, array<int, int>>
+     */
+    private function idsConductoresPlanificadosPorItems(Collection $items): array
+    {
+        $personasPorItem = [];
+        foreach ($items as $item) {
+            $tripulacion = $item->tripulacion;
+            if (is_string($tripulacion)) {
+                $tripulacion = json_decode($tripulacion, true);
+            }
+
+            $personasPorItem[(int) $item->id] = array_merge(
+                [[
+                    'colaborador_id' => $item->colaborador_id,
+                    'cedula' => $item->cedula,
+                    'cargo' => $item->cargo,
+                ]],
+                array_values(array_filter(
+                    is_array($tripulacion) ? $tripulacion : [],
+                    fn ($persona) => is_array($persona)
+                ))
+            );
         }
 
-        $tripulacion = $item->tripulacion;
-        if (is_string($tripulacion)) {
-            $tripulacion = json_decode($tripulacion, true);
+        $personas = collect($personasPorItem)->flatten(1);
+        $ids = $personas
+            ->pluck('colaborador_id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values();
+        $cedulas = $personas
+            ->pluck('cedula')
+            ->map(fn ($cedula) => trim((string) $cedula))
+            ->filter()
+            ->unique()
+            ->values();
+        $colaboradores = collect();
+        if ($ids->isNotEmpty() || $cedulas->isNotEmpty()) {
+            $colaboradores = Colaborador::query()
+                ->where(function ($query) use ($ids, $cedulas): void {
+                    if ($ids->isNotEmpty()) {
+                        $query->whereIn('id', $ids);
+                    }
+                    if ($cedulas->isNotEmpty()) {
+                        $ids->isNotEmpty()
+                            ? $query->orWhereIn('cedula', $cedulas)
+                            : $query->whereIn('cedula', $cedulas);
+                    }
+                })
+                ->get();
         }
-        foreach (is_array($tripulacion) ? $tripulacion : [] as $persona) {
-            if (! is_array($persona)) {
-                continue;
-            }
-            $id = (int) ($persona['colaborador_id'] ?? 0);
-            if ($id <= 0) {
-                $cedula = trim((string) ($persona['cedula'] ?? ''));
-                $id = $cedula !== ''
-                    ? (int) (Colaborador::query()->where('cedula', $cedula)->value('id') ?? 0)
-                    : 0;
-            }
-            $conductor = $id > 0 ? Colaborador::query()->find($id) : null;
-            $cargo = trim((string) ($persona['cargo'] ?? ''));
-            if ($conductor !== null
-                && ($cargo === '' || $this->esConductor($conductor) || str_contains(mb_strtoupper($cargo, 'UTF-8'), 'CONDUCTOR'))) {
-                $ids[] = $conductor->id;
-            }
-        }
+        $colaboradoresPorId = $colaboradores->keyBy('id');
+        $colaboradoresPorCedula = $colaboradores
+            ->filter(fn (Colaborador $colaborador) => filled($colaborador->cedula))
+            ->keyBy(fn (Colaborador $colaborador) => trim((string) $colaborador->cedula));
 
-        return array_values(array_unique($ids));
+        return collect($personasPorItem)
+            ->map(function (array $personas) use ($colaboradoresPorId, $colaboradoresPorCedula): array {
+                $ids = [];
+                foreach ($personas as $persona) {
+                    $id = (int) ($persona['colaborador_id'] ?? 0);
+                    $colaborador = $id > 0 ? $colaboradoresPorId->get($id) : null;
+                    if (! $colaborador && filled($persona['cedula'] ?? null)) {
+                        $colaborador = $colaboradoresPorCedula->get(trim((string) $persona['cedula']));
+                    }
+                    if (! $colaborador) {
+                        continue;
+                    }
+
+                    $cargo = trim((string) ($persona['cargo'] ?? ''));
+                    if ($cargo === '') {
+                        $cargo = trim((string) $colaborador->cargo);
+                    }
+                    if ($this->cargoEsConductor($cargo)) {
+                        $ids[] = (int) $colaborador->id;
+                    }
+                }
+
+                return array_values(array_unique($ids));
+            })
+            ->all();
     }
 
     private function tripulantesInspeccion(

@@ -140,6 +140,16 @@ class Inspeccion5sCumplimientoService
         $colaboradoresPorCedula = collect($colaboradores)
             ->filter(fn ($c) => ! empty($c['cedula']))
             ->keyBy(fn ($c) => $this->normalizarCedula($c['cedula']));
+        $idsColaboradores = collect($colaboradores)
+            ->pluck('id')
+            ->filter()
+            ->unique()
+            ->values();
+        $cargosPorId = $idsColaboradores->isEmpty()
+            ? collect()
+            : DB::table('colaboradores')
+                ->whereIn('id', $idsColaboradores)
+                ->pluck('cargo', 'id');
 
         // ── 4. Contar los días de cada asignación y conservar cumplimientos previos ──
         $diasPorColaborador = [];
@@ -150,7 +160,8 @@ class Inspeccion5sCumplimientoService
             $planificados = $this->conductoresPlanificadosDelItem(
                 $item,
                 $colaboradoresPorId,
-                $colaboradoresPorCedula
+                $colaboradoresPorCedula,
+                $cargosPorId
             );
             $rescatesActivos = $asignaciones
                 ->filter(fn ($asignacion) => $asignacion->reemplazado_en === null
@@ -319,7 +330,8 @@ class Inspeccion5sCumplimientoService
     private function conductoresPlanificadosDelItem(
         object $item,
         Collection $porId,
-        Collection $porCedula
+        Collection $porCedula,
+        Collection $cargosPorId
     ): array {
         $ids = [];
         $principal = $this->resolverColaboradorId(
@@ -330,10 +342,13 @@ class Inspeccion5sCumplimientoService
         );
         if ($principal !== null) {
             $cargoPrincipal = trim((string) ($item->cargo ?? ''));
-            $colaboradorPrincipal = $porId->get($principal);
-            $cargoPrincipal = $cargoPrincipal !== ''
-                ? $cargoPrincipal
-                : trim((string) ($colaboradorPrincipal['cargo'] ?? ''));
+            if ($cargoPrincipal === '') {
+                $colaboradorPrincipal = $porId->get($principal);
+                $cargoPrincipal = trim((string) ($colaboradorPrincipal['cargo'] ?? ''));
+                if ($cargoPrincipal === '') {
+                    $cargoPrincipal = trim((string) $cargosPorId->get($principal, ''));
+                }
+            }
             if (PlanPremiacionSupport::isConductor($cargoPrincipal)
                 || mb_stripos($cargoPrincipal, 'CONDUCTOR') !== false) {
                 $ids[] = $principal;
@@ -348,17 +363,26 @@ class Inspeccion5sCumplimientoService
             if (! is_array($persona)) {
                 continue;
             }
-            $cargo = trim((string) ($persona['cargo'] ?? ''));
-            if ($cargo !== '' && mb_stripos($cargo, 'CONDUCTOR') === false) {
-                continue;
-            }
             $id = $this->resolverColaboradorId(
                 ! empty($persona['colaborador_id']) ? (int) $persona['colaborador_id'] : null,
                 ! empty($persona['cedula']) ? trim($persona['cedula']) : null,
                 $porId,
                 $porCedula
             );
-            if ($id !== null) {
+            if ($id === null) {
+                continue;
+            }
+
+            $cargo = trim((string) ($persona['cargo'] ?? ''));
+            if ($cargo === '') {
+                $colaborador = $porId->get($id);
+                $cargo = trim((string) ($colaborador['cargo'] ?? ''));
+                if ($cargo === '') {
+                    $cargo = trim((string) $cargosPorId->get($id, ''));
+                }
+            }
+            if (PlanPremiacionSupport::isConductor($cargo)
+                || mb_stripos($cargo, 'CONDUCTOR') !== false) {
                 $ids[] = $id;
             }
         }

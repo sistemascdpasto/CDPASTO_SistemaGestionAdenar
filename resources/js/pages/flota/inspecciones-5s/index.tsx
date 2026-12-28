@@ -93,9 +93,10 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
         .filter((v) => {
             if (filtroPlaca && !v.placa.toUpperCase().includes(filtroPlaca.toUpperCase())) return false;
             if (filtroConductor) {
-                const conductor = v.tripulantes[0];
-                const q = filtroConductor.toLowerCase();
-                if (!conductor || !(conductor.nombres.toLowerCase().includes(q) || conductor.cedula.includes(q))) return false;
+                const q = filtroConductor.trim().toLowerCase();
+                if (!v.tripulantes.some((conductor) => conductor.nombres.toLowerCase().includes(q) || conductor.cedula.toLowerCase().includes(q))) {
+                    return false;
+                }
             }
             return true;
         })
@@ -281,17 +282,19 @@ export default function Inspecciones5sIndex({ vehiculos_asignados, fecha, hoy, s
                                                                         <Eye className="h-4 w-4" />
                                                                     </Link>
                                                                 )}
-                                                                {!vehiculo.inspeccion_completada && vehiculo.puede_diligenciar && vehiculo.inspeccion_asignacion_id !== null && (
-                                                                    <Link
-                                                                        href={route('flota.inspecciones-5s.asignaciones.edit', [
-                                                                            vehiculo.inspeccion_id,
-                                                                            vehiculo.inspeccion_asignacion_id,
-                                                                        ])}
-                                                                        className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors"
-                                                                    >
-                                                                        Diligenciar
-                                                                    </Link>
-                                                                )}
+                                                                {!vehiculo.inspeccion_completada &&
+                                                                    vehiculo.puede_diligenciar &&
+                                                                    vehiculo.inspeccion_asignacion_id !== null && (
+                                                                        <Link
+                                                                            href={route('flota.inspecciones-5s.asignaciones.edit', [
+                                                                                vehiculo.inspeccion_id,
+                                                                                vehiculo.inspeccion_asignacion_id,
+                                                                            ])}
+                                                                            className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors"
+                                                                        >
+                                                                            Diligenciar
+                                                                        </Link>
+                                                                    )}
                                                                 {vehiculo.inspeccion_completada && vehiculo.puede_editar && estado !== 'vencida' && (
                                                                     <Link
                                                                         href={

@@ -92,6 +92,56 @@ class Inspeccion5sCumplimientoServiceTest extends TestCase
         $this->assertSame(1, $resultado[$conductores[1]->id]['dias_incumplidos']);
     }
 
+    public function test_cargo_explicito_de_planeacion_excluye_auxiliar_con_cargo_desactualizado(): void
+    {
+        $fecha = now()->subDay()->toDateString();
+        $conductor = Colaborador::create([
+            'cedula' => '1000000031',
+            'nombres' => 'Conductor Planeado',
+            'apellidos' => 'Prueba',
+            'cargo' => 'Conductor',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        $auxiliar = Colaborador::create([
+            'cedula' => '1000000032',
+            'nombres' => 'Auxiliar Planeado',
+            'apellidos' => 'Prueba',
+            'cargo' => 'Conductor',
+            'turno' => 'manana',
+            'area' => 'Operativa',
+            'is_active' => true,
+        ]);
+        $modulacion = Modulacion::create(['fecha' => $fecha, 'centro' => 'UC']);
+        ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => 'ROL123',
+            'doc_tras' => 'DT-ROL123',
+            'colaborador_id' => $conductor->id,
+            'cedula' => $conductor->cedula,
+            'cargo' => 'Conductor',
+            'tripulacion' => [[
+                'colaborador_id' => $auxiliar->id,
+                'cedula' => $auxiliar->cedula,
+                'cargo' => 'Auxiliar',
+            ]],
+        ]);
+
+        $resultado = app(Inspeccion5sCumplimientoService::class)->calcularPorPeriodo(
+            [
+                ['id' => $conductor->id, 'cedula' => $conductor->cedula],
+                ['id' => $auxiliar->id, 'cedula' => $auxiliar->cedula],
+            ],
+            Carbon::parse($fecha)->month,
+            Carbon::parse($fecha)->year,
+            'UC'
+        );
+
+        $this->assertSame(1, $resultado[$conductor->id]['dias_evaluables']);
+        $this->assertSame(0, $resultado[$auxiliar->id]['dias_evaluables']);
+    }
+
     public function test_periodo_sin_planeacion_retorna_metricas_no_evaluables_y_dias_excluidos(): void
     {
         $colaborador = Colaborador::create([

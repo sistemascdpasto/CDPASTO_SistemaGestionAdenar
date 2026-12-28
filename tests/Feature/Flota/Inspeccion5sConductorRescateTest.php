@@ -63,6 +63,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
 
         $conductorPrincipal = $this->crearConductor('Principal');
         $conductorComplementario = $this->crearConductor('Complementario');
+        $conductorTerciario = $this->crearConductor('Terciario');
+        $auxiliarConCargoDesactualizado = $this->crearConductor('Auxiliar', 'Conductor');
         $usuarioPrincipal = $this->crearUsuarioConRol('Reparto');
         $usuarioPrincipal->colaborador()->save($conductorPrincipal);
         $usuarioComplementario = $this->crearUsuarioConRol('Reparto');
@@ -70,12 +72,32 @@ class Inspeccion5sConductorRescateTest extends TestCase
 
         [$modulacion, $item] = $this->crearPlaneacion($conductorPrincipal);
         $item->update([
-            'tripulacion' => [[
-                'colaborador_id' => $conductorComplementario->id,
-                'cedula' => $conductorComplementario->cedula,
-                'nombres' => $conductorComplementario->nombre_completo,
-                'cargo' => 'Conductor',
-            ]],
+            'tripulacion' => [
+                [
+                    'colaborador_id' => $conductorComplementario->id,
+                    'cedula' => $conductorComplementario->cedula,
+                    'nombres' => $conductorComplementario->nombre_completo,
+                    'cargo' => 'Conductor',
+                ],
+                [
+                    'colaborador_id' => $conductorTerciario->id,
+                    'cedula' => $conductorTerciario->cedula,
+                    'nombres' => $conductorTerciario->nombre_completo,
+                    'cargo' => 'Conductor',
+                ],
+                [
+                    'colaborador_id' => $conductorTerciario->id,
+                    'cedula' => $conductorTerciario->cedula,
+                    'nombres' => $conductorTerciario->nombre_completo,
+                    'cargo' => 'Conductor',
+                ],
+                [
+                    'colaborador_id' => $auxiliarConCargoDesactualizado->id,
+                    'cedula' => $auxiliarConCargoDesactualizado->cedula,
+                    'nombres' => $auxiliarConCargoDesactualizado->nombre_completo,
+                    'cargo' => 'Auxiliar',
+                ],
+            ],
         ]);
 
         $this->actingAs($usuarioComplementario)
@@ -92,7 +114,15 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertRedirect();
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
-        $this->assertDatabaseCount('vehiculo_inspeccion_5s_asignaciones', 2);
+        $this->assertDatabaseCount('vehiculo_inspeccion_5s_asignaciones', 3);
+        $this->assertEqualsCanonicalizing(
+            [$conductorPrincipal->id, $conductorComplementario->id, $conductorTerciario->id],
+            $inspeccion->asignaciones()->pluck('colaborador_id')->all()
+        );
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_asignaciones', [
+            'inspeccion_id' => $inspeccion->id,
+            'colaborador_id' => $auxiliarConCargoDesactualizado->id,
+        ]);
 
         $asignacionPrincipal = $inspeccion->asignaciones()
             ->where('colaborador_id', $conductorPrincipal->id)
@@ -179,6 +209,115 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('vehiculos_asignados.0.placa', $item->placa));
     }
 
+    public function test_pending_history_lists_each_unique_planned_driver_and_excludes_auxiliaries(): void
+    {
+        $flota = $this->crearUsuarioConRol('Flota');
+        $conductorPrincipal = $this->crearConductor('Principal');
+        $conductorComplementario = $this->crearConductor('Complementario');
+        $conductorTerciario = $this->crearConductor('Terciario');
+        $auxiliarConCargoDesactualizado = $this->crearConductor('Auxiliar', 'Conductor');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorPrincipal);
+        $tripulanteTerciario = [
+            'colaborador_id' => $conductorTerciario->id,
+            'cedula' => $conductorTerciario->cedula,
+            'nombres' => $conductorTerciario->nombre_completo,
+            'cargo' => 'Conductor',
+        ];
+        $item->update([
+            'tripulacion' => [
+                [
+                    'colaborador_id' => $conductorComplementario->id,
+                    'cedula' => $conductorComplementario->cedula,
+                    'nombres' => $conductorComplementario->nombre_completo,
+                    'cargo' => 'Conductor',
+                ],
+                $tripulanteTerciario,
+                $tripulanteTerciario,
+                [
+                    'colaborador_id' => $auxiliarConCargoDesactualizado->id,
+                    'cedula' => $auxiliarConCargoDesactualizado->cedula,
+                    'nombres' => $auxiliarConCargoDesactualizado->nombre_completo,
+                    'cargo' => 'Auxiliar',
+                ],
+            ],
+        ]);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 3)
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorPrincipal->nombre_completo)
+                ->where('inspecciones.data.0.conductores.1.nombre', $conductorComplementario->nombre_completo)
+                ->where('inspecciones.data.0.conductores.2.nombre', $conductorTerciario->nombre_completo)
+                ->where('inspecciones.data.0.conductor_pendiente', [
+                    $conductorPrincipal->nombre_completo,
+                    $conductorComplementario->nombre_completo,
+                    $conductorTerciario->nombre_completo,
+                ]));
+    }
+
+    public function test_existing_inspection_shows_planned_drivers_without_assignments_as_pending(): void
+    {
+        $flota = $this->crearUsuarioConRol('Flota');
+        $conductorPrincipal = $this->crearConductor('Principal');
+        $conductorComplementario = $this->crearConductor('Complementario');
+        $conductorTerciario = $this->crearConductor('Terciario');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorPrincipal);
+        $tripulanteTerciario = [
+            'colaborador_id' => $conductorTerciario->id,
+            'cedula' => $conductorTerciario->cedula,
+            'nombres' => $conductorTerciario->nombre_completo,
+            'cargo' => 'Conductor',
+        ];
+        $item->update([
+            'tripulacion' => [
+                [
+                    'colaborador_id' => $conductorComplementario->id,
+                    'cedula' => $conductorComplementario->cedula,
+                    'nombres' => $conductorComplementario->nombre_completo,
+                    'cargo' => 'Conductor',
+                ],
+                $tripulanteTerciario,
+                $tripulanteTerciario,
+            ],
+        ]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $this->vehiculoId($item->placa),
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+            'colaborador_id' => $conductorPrincipal->id,
+        ]);
+        $asignacionPrincipal = $inspeccion->asignaciones()->create([
+            'colaborador_id' => $conductorPrincipal->id,
+            'tipo' => 'original',
+            'asignado_en' => now(),
+        ]);
+        $asignacionPrincipal->evaluacion()->create(['estado' => 'pendiente']);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 3)
+                ->where('inspecciones.data.0.conductores.0.asignacion_id', $asignacionPrincipal->id)
+                ->where('inspecciones.data.0.conductores.1.nombre', $conductorComplementario->nombre_completo)
+                ->where('inspecciones.data.0.conductores.1.estado', 'pendiente')
+                ->where('inspecciones.data.0.conductores.1.asignacion_id', null)
+                ->where('inspecciones.data.0.conductores.2.nombre', $conductorTerciario->nombre_completo)
+                ->where('inspecciones.data.0.conductores.2.estado', 'pendiente'));
+    }
+
     public function test_rescue_driver_can_view_all_pending_vehicles_in_history_for_the_same_center_and_day(): void
     {
         $conductorRuta = $this->crearConductor('Ruta');
@@ -229,7 +368,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('puedeGestionar', false)
                 ->where('inspecciones.total', 2)
-                ->where('resumen.faltantes', 2));
+                ->where('resumen.faltantes', 3));
 
         $this->actingAs($usuarioRescate)
             ->get(route('flota.inspecciones-5s.pendiente.show', [
@@ -342,7 +481,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
         ]);
     }
 
-    public function test_history_shows_each_driver_score_and_status_in_one_vehicle_row(): void
+    public function test_history_preserves_each_driver_score_and_status(): void
     {
         $flota = $this->crearUsuarioConRol('Flota');
         $conductorA = $this->crearConductor('Conductor A');
@@ -409,6 +548,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->where('resumen.realizadas', 2)
+                ->where('resumen.faltantes', 1)
                 ->where('inspecciones.total', 1)
                 ->has('inspecciones.data', 1)
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorA->nombre_completo)
@@ -424,6 +565,31 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('inspecciones.data.0.conductores.2.nombre', $conductorPendiente->nombre_completo)
                 ->where('inspecciones.data.0.conductores.2.estado', 'pendiente')
                 ->where('inspecciones.data.0.conductor_pendiente.0', $conductorPendiente->nombre_completo));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'estado' => 'realizadas',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 2)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.0.conductores.1.estado', 'realizada'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'estado' => 'pendientes',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorPendiente->nombre_completo));
 
         $usuarioA = $this->crearUsuarioConRol('Reparto');
         $usuarioA->colaborador()->save($conductorA);
