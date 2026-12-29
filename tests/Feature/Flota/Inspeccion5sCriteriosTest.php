@@ -121,6 +121,24 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->assertSame('Lectura y observación migradas', $evaluacion->fresh()->observaciones);
     }
 
+    public function test_old_5s_inspections_are_deleted_by_the_cutoff_migration(): void
+    {
+        [, , $inspeccionAntigua] = $this->crearInspeccionExistente('2026-12-17');
+        [, , $inspeccionConservada] = $this->crearInspeccionExistente('2026-12-18');
+        $evidenciaAntiguaId = $inspeccionAntigua->evidenciasRelativas()->value('id');
+        $respuestaAntiguaId = $inspeccionAntigua->respuestas()->value('id');
+
+        $migration = require database_path(
+            'migrations/2026_12_29_080000_delete_5s_inspections_before_december_18_2026.php'
+        );
+        $migration->up();
+
+        $this->assertDatabaseMissing('vehiculo_inspecciones_5s', ['id' => $inspeccionAntigua->id]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_evidencias', ['id' => $evidenciaAntiguaId]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', ['id' => $respuestaAntiguaId]);
+        $this->assertModelExists($inspeccionConservada);
+    }
+
     public function test_migration_preserves_different_parent_and_evaluation_values(): void
     {
         [, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
@@ -1202,6 +1220,32 @@ class Inspeccion5sCriteriosTest extends TestCase
                     ->where('inspecciones.data.0.id', $inspeccion->id)
                 );
         }
+    }
+
+    public function test_management_history_never_returns_inspections_before_december_18_2026(): void
+    {
+        [, , $inspeccionAntigua] = $this->crearInspeccionExistente('2026-12-17');
+        [, , $inspeccionDesdeLimite] = $this->crearInspeccionExistente('2026-12-18');
+
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => '2026-12-17',
+                'fecha_hasta' => '2026-12-18',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('fechaMinima', '2026-12-18')
+                ->where('filters.fechaDesde', '2026-12-18')
+                ->where('filters.fechaHasta', '2026-12-18')
+                ->where('inspecciones.total', 1)
+                ->where('inspecciones.data.0.id', $inspeccionDesdeLimite->id)
+                ->missing('inspecciones.data.1')
+            );
+
+        $this->assertModelExists($inspeccionAntigua);
     }
 
     public function test_management_history_summarizes_completed_and_missing_inspections_for_current_filters(): void

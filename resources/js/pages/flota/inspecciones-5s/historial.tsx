@@ -100,6 +100,7 @@ interface Props {
     resumen: Resumen;
     filters: Filters;
     hoy: string;
+    fechaMinima: string;
     puedeGestionar: boolean;
     colaborador_id_actual: number | null;
     rescates_pendientes: RescatePendiente[];
@@ -161,6 +162,7 @@ export default function Inspeccion5sHistorial({
     resumen,
     filters,
     hoy,
+    fechaMinima,
     puedeGestionar,
     colaborador_id_actual,
     rescates_pendientes,
@@ -331,11 +333,11 @@ export default function Inspeccion5sHistorial({
                     <CardContent className="grid min-w-0 grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Desde</Label>
-                            <Input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="h-9 text-sm" />
+                            <Input type="date" min={fechaMinima} value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="h-9 text-sm" />
                         </div>
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Hasta</Label>
-                            <Input type="date" value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} className="h-9 text-sm" />
+                            <Input type="date" min={fechaMinima} value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} className="h-9 text-sm" />
                         </div>
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Placa</Label>

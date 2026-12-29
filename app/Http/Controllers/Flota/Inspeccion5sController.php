@@ -34,6 +34,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class Inspeccion5sController extends Controller
 {
+    private const FECHA_MINIMA_HISTORIAL = '2026-12-18';
+
     private const ZONA = 'America/Bogota';
 
     private const ROLES_GESTION = ['Administrador', 'Flota'];
@@ -972,8 +974,6 @@ class Inspeccion5sController extends Controller
         );
 
         $hoy = $this->hoy();
-        $fechaDesde = $request->input('fecha_desde') ?: $hoy;
-        $fechaHasta = $request->input('fecha_hasta') ?: $hoy;
         $placa      = trim((string) $request->input('placa', ''));
         $centro     = $request->input('centro', '');
         $validated = $request->validate([
@@ -982,6 +982,14 @@ class Inspeccion5sController extends Controller
             'fecha_hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_desde'],
             'estado' => ['nullable', 'in:todos,realizadas,pendientes'],
         ]);
+        $fechaDesde = max(
+            $validated['fecha_desde'] ?? $hoy,
+            self::FECHA_MINIMA_HISTORIAL
+        );
+        $fechaHasta = max(
+            $validated['fecha_hasta'] ?? $hoy,
+            self::FECHA_MINIMA_HISTORIAL
+        );
         $colaborador = trim((string) ($validated['colaborador'] ?? ''));
         $estado = $validated['estado'] ?? 'todos';
 
@@ -1350,6 +1358,7 @@ class Inspeccion5sController extends Controller
             ],
             'filters'      => compact('fechaDesde', 'fechaHasta', 'placa', 'centro', 'colaborador', 'estado'),
             'hoy'          => $hoy,
+            'fechaMinima'  => self::FECHA_MINIMA_HISTORIAL,
             'puedeGestionar' => $esGestion,
             'colaborador_id_actual' => $esGestion ? null : $colaboradorRescate?->id,
             'rescates_pendientes' => $rescatesPendientes,
