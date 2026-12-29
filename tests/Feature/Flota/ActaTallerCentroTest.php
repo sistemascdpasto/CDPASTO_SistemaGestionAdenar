@@ -414,11 +414,23 @@ class ActaTallerCentroTest extends TestCase
         $user = $this->actingAsFlota();
         $this->crearVehiculo('UC123', 'UC');
         $this->crearVehiculo('UC124', 'UC');
+        Storage::fake('public');
+        $imagen = \Illuminate\Http\UploadedFile::fake()->image('foto.png', 100, 100)->getContent();
+        Storage::disk('public')->put('actas-taller/imagenes/foto.png', $imagen);
+        Storage::disk('public')->put('actas-taller/firmas/firma.png', $imagen);
 
         $acta = $this->crearActa('UC123');
         $acta->update([
             'motivo_ingreso' => 'Mantenimiento preventivo',
             'observaciones' => 'Revisar frenos',
+            'nombre_entrega' => 'Nombre entrega Excel',
+            'nombre_recibe' => 'Nombre recibe Excel',
+            'firma_entrega' => 'actas-taller/firmas/firma.png',
+            'firma_recibe' => 'actas-taller/firmas/firma.png',
+        ]);
+        $acta->evidencias()->create([
+            'path' => 'actas-taller/imagenes/foto.png',
+            'etiqueta' => 'Fotografía general Excel',
         ]);
         $acta->novedades()->create([
             'titulo' => 'Desgaste de frenos',
@@ -428,6 +440,10 @@ class ActaTallerCentroTest extends TestCase
             'sustitucion_componentes' => true,
             'sustitucion_componentes_detalle' => 'Pastillas nuevas',
             'orden' => 0,
+        ])->evidencias()->create([
+            'acta_taller_id' => $acta->id,
+            'path' => 'actas-taller/imagenes/foto.png',
+            'etiqueta' => 'Fotografía novedad Excel',
         ]);
         $this->crearActa('UC124');
 
@@ -472,14 +488,78 @@ class ActaTallerCentroTest extends TestCase
                 }
 
                 $columns = array_flip($headings);
+                $drawings = $export->drawings();
+                $coordenadasDibujos = collect($drawings)
+                    ->mapWithKeys(fn ($drawing) => [$drawing->getName() => $drawing->getCoordinates()]);
 
                 return $rows[0][$columns['N.º Acta']] === $acta->numero_acta
                     && $rows[0][$columns['Novedad']] === 'Desgaste de frenos'
                     && $rows[0][$columns['Sustitución de componentes (novedad)']] === 'Sí'
                     && $rows[0][$columns['Detalle de sustitución (novedad)']] === 'Pastillas nuevas'
-                    && $rows[0][$columns['Motivo de ingreso']] === 'Mantenimiento preventivo';
+                    && $rows[0][$columns['Motivo de ingreso']] === 'Mantenimiento preventivo'
+                    && $rows[0][$columns['Firma y nombre de quien entrega']] === 'Nombre entrega Excel'
+                    && $rows[0][$columns['Firma y nombre de quien recibe']] === 'Nombre recibe Excel'
+                    && count($drawings) === 4
+                    && $coordenadasDibujos->get('Firma de quien entrega') === 'AL2'
+                    && $coordenadasDibujos->get('Firma de quien recibe') === 'AM2'
+                    && $coordenadasDibujos->get('Fotografía general Excel') === 'AN2'
+                    && $coordenadasDibujos->get('Fotografía novedad Excel') === 'AO2';
             }
         );
+    }
+
+    public function test_excel_detallado_incluye_imagenes_embebidas(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put(
+            'actas-taller/imagenes/foto.png',
+            \Illuminate\Http\UploadedFile::fake()->image('foto.png', 100, 100)->getContent()
+        );
+        Storage::disk('public')->put(
+            'actas-taller/firmas/firma.png',
+            \Illuminate\Http\UploadedFile::fake()->image('firma.png', 100, 100)->getContent()
+        );
+
+        $this->crearVehiculo('UC123', 'UC');
+        $acta = $this->crearActa('UC123');
+        $acta->update([
+            'nombre_entrega' => 'Entrega prueba Excel',
+            'nombre_recibe' => 'Recibe prueba Excel',
+            'firma_entrega' => 'actas-taller/firmas/firma.png',
+            'firma_recibe' => 'actas-taller/firmas/firma.png',
+        ]);
+        $acta->evidencias()->create([
+            'path' => 'actas-taller/imagenes/foto.png',
+            'etiqueta' => 'Fotografía del vehículo',
+        ]);
+
+        $export = new ActaTallerCompletaExport(
+            $acta->load(['novedades.evidencias', 'evidencias', 'colaborador']),
+            'UC'
+        );
+        $contenido = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
+        $rutaTemporal = tempnam(sys_get_temp_dir(), 'acta-taller-');
+        $archivo = new \ZipArchive();
+        $abierto = false;
+
+        try {
+            file_put_contents($rutaTemporal, $contenido);
+            $abierto = $archivo->open($rutaTemporal) === true;
+            $this->assertTrue($abierto);
+            $archivos = [];
+            for ($indice = 0; $indice < $archivo->numFiles; $indice++) {
+                $archivos[] = $archivo->getNameIndex($indice);
+            }
+            $imagenes = array_filter($archivos, fn (string $nombre) => str_starts_with($nombre, 'xl/media/'));
+            $this->assertNotEmpty($imagenes, implode(', ', $archivos));
+        } finally {
+            if ($abierto) {
+                $archivo->close();
+            }
+            if (is_file($rutaTemporal)) {
+                unlink($rutaTemporal);
+            }
+        }
     }
 
     public function test_exporta_pdf_con_novedades_y_sin_campos_retirados(): void
@@ -488,12 +568,14 @@ class ActaTallerCentroTest extends TestCase
         $this->crearVehiculo('UC123', 'UC');
         $acta = $this->crearActa('UC123');
         $firmaPath = 'actas-taller/firmas/firma.png';
+        $fotoGeneralPath = 'actas-taller/evidencias/foto-general.png';
+        $fotoNovedadPath = 'actas-taller/evidencias/foto-novedad.png';
+        $imagen = \Illuminate\Http\UploadedFile::fake()->image('foto.png', 100, 100)->getContent();
 
         Storage::fake('public');
-        Storage::disk('public')->put(
-            $firmaPath,
-            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC')
-        );
+        Storage::disk('public')->put($firmaPath, $imagen);
+        Storage::disk('public')->put($fotoGeneralPath, $imagen);
+        Storage::disk('public')->put($fotoNovedadPath, $imagen);
 
         $acta->update([
             'kilometraje_salida' => 125500,
@@ -502,11 +584,11 @@ class ActaTallerCentroTest extends TestCase
             'observaciones' => 'Observaciones PDF',
             'observacion_cierre' => 'Cierre de prueba PDF',
             'contacto_taller' => 'Taller PDF',
-            'nombre_entrega' => 'Entrega PDF',
+            'nombre_entrega' => 'Nombre exacto de entrega PDF',
             'identificacion_entrega' => 'ID PDF',
             'cargo_entrega' => 'Encargado PDF',
             'telefono_entrega' => '3001234567',
-            'nombre_recibe' => 'Responsable PDF',
+            'nombre_recibe' => 'Nombre exacto de quien recibe PDF',
             'nombre_autorizacion' => 'Autoriza PDF',
             'estado_vehiculo' => ['luces' => 'Operativas'],
             'inventario' => ['llanta_repuesto' => true],
@@ -527,14 +609,31 @@ class ActaTallerCentroTest extends TestCase
             'orden' => 0,
         ]);
         $acta->evidencias()->create([
-            'path' => 'actas-taller/evidencias/evidencia.pdf',
+            'path' => $fotoGeneralPath,
             'etiqueta' => 'Evidencia general PDF',
         ]);
         $novedad->evidencias()->create([
             'acta_taller_id' => $acta->id,
-            'path' => 'actas-taller/evidencias/evidencia-novedad.pdf',
+            'path' => $fotoNovedadPath,
             'etiqueta' => 'Evidencia de novedad PDF',
         ]);
+
+        $html = view('flota.acta-taller-pdf', [
+            'acta' => $acta->fresh()->load(['novedades.evidencias', 'evidencias', 'colaborador']),
+            'centro' => 'UC',
+        ])->render();
+        $this->assertSame(4, substr_count($html, '<img src="data:image/png;base64,'));
+        $posFirmaEntrega = strpos($html, 'Firma de quien entrega');
+        $posNombreEntrega = strrpos($html, 'Nombre exacto de entrega PDF');
+        $posFirmaRecibe = strpos($html, 'Firma de quien recibe');
+        $posNombreRecibe = strrpos($html, 'Nombre exacto de quien recibe PDF');
+        $this->assertNotFalse($posFirmaEntrega);
+        $this->assertNotFalse($posNombreEntrega);
+        $this->assertNotFalse($posFirmaRecibe);
+        $this->assertNotFalse($posNombreRecibe);
+        $this->assertTrue($posFirmaEntrega < $posNombreEntrega);
+        $this->assertTrue($posNombreEntrega < $posFirmaRecibe);
+        $this->assertTrue($posFirmaRecibe < $posNombreRecibe);
 
         $response = $this->actingAs($user)
             ->get(route('flota.actas-taller.exportar-acta-pdf', $acta))
@@ -542,6 +641,7 @@ class ActaTallerCentroTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
 
         $documentoPdf = (new Parser)->parseContent($response->getContent());
+        $this->assertGreaterThan(0, preg_match_all('/\/Subtype\s*\/Image/', $response->getContent()));
         $mediaBox = $documentoPdf->getPages()[0]->get('MediaBox')->getDetails();
         $this->assertEquals([0, 0, 612, 792], array_values($mediaBox));
 
@@ -558,7 +658,7 @@ class ActaTallerCentroTest extends TestCase
         $this->assertStringContainsString('Cargo del colaborador', $textoPdf);
         $this->assertStringContainsString('Fecha de ingreso', $textoPdf);
         $this->assertStringContainsString('Hora de ingreso', $textoPdf);
-        $this->assertStringContainsString('Entrega PDF', $textoPdf);
+        $this->assertStringContainsString('Nombre exacto de entrega PDF', $textoPdf);
         $this->assertStringContainsString('ID PDF', $textoPdf);
         $this->assertStringContainsString('Encargado PDF', $textoPdf);
         $this->assertStringContainsString('3001234567', $textoPdf);
@@ -567,6 +667,7 @@ class ActaTallerCentroTest extends TestCase
         $this->assertStringContainsString('Observación de solución PDF', $textoPdf);
         $this->assertStringContainsString('Evidencia general PDF', $textoPdf);
         $this->assertStringContainsString('Evidencia de novedad PDF', $textoPdf);
+        $this->assertStringContainsString('Nombre exacto de quien recibe PDF', $textoPdf);
         $this->assertStringNotContainsString('En revisión', $textoPdf);
         foreach ([
             '125500',

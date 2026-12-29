@@ -44,6 +44,9 @@
         .evidencias-titulo { margin: 0 0 5px; color: #374151; font-size: 8px; font-weight: 600; }
         .evidencia-item { display: inline-block; margin: 0 5px 4px 0; padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; font-size: 7.5px; }
         .evidencia-item a { color: #166534; text-decoration: none; }
+        .evidencia-foto { display: inline-block; width: 145px; margin: 0 8px 8px 0; vertical-align: top; text-align: center; }
+        .evidencia-foto img { max-width: 140px; max-height: 105px; border: 1px solid #d1d5db; border-radius: 5px; }
+        .evidencia-foto-nombre { margin-top: 3px; color: #374151; font-size: 7px; overflow-wrap: anywhere; }
         .footer { margin-top: 10px; padding-top: 6px; border-top: 1px solid #d1d5db; color: #6b7280; font-size: 7.5px; }
         .footer-derecha { float: right; }
 
@@ -70,6 +73,21 @@
         'cancelada' => 'badge-cancelada',
         default => 'badge-pendiente',
     };
+    $imgUri = function (?string $path): ?string {
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        if (! $path || ! $disk->exists($path)) {
+            return null;
+        }
+
+        $mime = $disk->mimeType($path);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/bmp'], true)) {
+            return null;
+        }
+
+        return "data:{$mime};base64,".base64_encode($disk->get($path));
+    };
+    $firmaEntregaUri = $imgUri($acta->firma_entrega);
+    $firmaRecibeUri = $imgUri($acta->firma_recibe);
     $evidenciasGenerales = $acta->evidencias->whereNull('novedad_id');
     $nombreColaborador = $acta->colaborador
         ? trim("{$acta->colaborador->nombres} {$acta->colaborador->apellidos}")
@@ -229,9 +247,17 @@
                         <div class="evidencias">
                             <div class="evidencias-titulo">Fotos generales del acta</div>
                             @foreach ($evidenciasGenerales as $evidencia)
-                                <span class="evidencia-item">
-                                    <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
-                                </span>
+                                @php($foto = $imgUri($evidencia->path))
+                                @if ($foto)
+                                    <div class="evidencia-foto">
+                                        <img src="{{ $foto }}" alt="{{ $evidencia->etiqueta ?: basename($evidencia->path) }}" />
+                                        <div class="evidencia-foto-nombre">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</div>
+                                    </div>
+                                @else
+                                    <span class="evidencia-item">
+                                        <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
+                                    </span>
+                                @endif
                             @endforeach
                         </div>
                     @endif
@@ -240,9 +266,17 @@
                         <div class="evidencias">
                             <div class="evidencias-titulo">Evidencias de la novedad</div>
                             @foreach ($nov->evidencias as $evidencia)
-                                <span class="evidencia-item">
-                                    <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
-                                </span>
+                                @php($foto = $imgUri($evidencia->path))
+                                @if ($foto)
+                                    <div class="evidencia-foto">
+                                        <img src="{{ $foto }}" alt="{{ $evidencia->etiqueta ?: basename($evidencia->path) }}" />
+                                        <div class="evidencia-foto-nombre">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</div>
+                                    </div>
+                                @else
+                                    <span class="evidencia-item">
+                                        <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
+                                    </span>
+                                @endif
                             @endforeach
                         </div>
                     @endif
@@ -253,9 +287,17 @@
                     <div class="evidencias">
                         <div class="evidencias-titulo">Fotos generales del acta</div>
                         @foreach ($evidenciasGenerales as $evidencia)
-                            <span class="evidencia-item">
-                                <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
-                            </span>
+                            @php($foto = $imgUri($evidencia->path))
+                            @if ($foto)
+                                <div class="evidencia-foto">
+                                    <img src="{{ $foto }}" alt="{{ $evidencia->etiqueta ?: basename($evidencia->path) }}" />
+                                    <div class="evidencia-foto-nombre">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</div>
+                                </div>
+                            @else
+                                <span class="evidencia-item">
+                                    <a href="{{ $evidencia->url }}">{{ $evidencia->etiqueta ?: basename($evidencia->path) }}</a>
+                                </span>
+                            @endif
                         @endforeach
                     </div>
                 @endif
@@ -269,19 +311,21 @@
             <tr>
                 <td class="firma-celda">
                     <div class="firma-etiqueta">Firma de quien entrega</div>
-                    @if ($acta->firma_entrega)
-                        <img src="{{ storage_path('app/public/' . $acta->firma_entrega) }}" alt="Firma entrega" class="firma-img" />
+                    @if ($firmaEntregaUri)
+                        <img src="{{ $firmaEntregaUri }}" alt="Firma entrega" class="firma-img" />
                     @else
                         <div class="firma-box"></div>
                     @endif
+                    <div class="firma-nombre">{{ $valorTexto($acta->nombre_entrega) }}</div>
                 </td>
                 <td class="firma-celda">
                     <div class="firma-etiqueta">Firma de quien recibe</div>
-                    @if ($acta->firma_recibe)
-                        <img src="{{ storage_path('app/public/' . $acta->firma_recibe) }}" alt="Firma recibe" class="firma-img" />
+                    @if ($firmaRecibeUri)
+                        <img src="{{ $firmaRecibeUri }}" alt="Firma recibe" class="firma-img" />
                     @else
                         <div class="firma-box"></div>
                     @endif
+                    <div class="firma-nombre">{{ $valorTexto($acta->nombre_recibe) }}</div>
                 </td>
             </tr>
         </table>
