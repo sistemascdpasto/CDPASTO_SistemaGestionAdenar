@@ -238,6 +238,63 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('inspecciones.data.1.conductores.0.estado', 'realizada'));
     }
 
+    public function test_second_conductor_keeps_completed_status_when_it_submits_after_the_first(): void
+    {
+        Storage::fake('public');
+        $conductorA = $this->crearConductor('Conductor primero');
+        $conductorB = $this->crearConductor('Conductor segundo');
+        $usuarioA = $this->crearUsuarioConRol('Reparto');
+        $usuarioA->colaborador()->save($conductorA);
+        $usuarioB = $this->crearUsuarioConRol('Reparto');
+        $usuarioB->colaborador()->save($conductorB);
+
+        [$modulacion, $item] = $this->crearPlaneacion($conductorA);
+        $item->update([
+            'tripulacion' => [[
+                'colaborador_id' => $conductorB->id,
+                'cedula' => $conductorB->cedula,
+                'nombres' => $conductorB->nombre_completo,
+                'cargo' => 'Conductor',
+            ]],
+        ]);
+
+        foreach ([$usuarioA, $usuarioB] as $usuario) {
+            $this->actingAs($usuario)
+                ->post(route('flota.inspecciones-5s.store'), [
+                    'modulacion_id' => $modulacion->id,
+                    'modulacion_item_id' => $item->id,
+                    'fecha' => $modulacion->fecha,
+                    'kilometraje_actual' => 100000,
+                    'firma_conductor' => UploadedFile::fake()->image('firma.png'),
+                    'evidencias' => [UploadedFile::fake()->image('evidencia.jpg')],
+                    'criterios' => $this->criteriosFormulario(),
+                ])
+                ->assertRedirect();
+        }
+
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $estados = $inspeccion->asignaciones()
+            ->with('evaluacion')
+            ->get()
+            ->mapWithKeys(fn ($asignacion) => [
+                (int) $asignacion->colaborador_id => $asignacion->evaluacion->estado,
+            ]);
+
+        $this->assertSame('realizada', $estados[(int) $conductorA->id]);
+        $this->assertSame('realizada', $estados[(int) $conductorB->id]);
+
+        $this->actingAs($this->crearUsuarioConRol('Flota'))
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 2)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.1.conductores.0.estado', 'realizada'));
+    }
+
     public function test_admin_can_edit_a_rescue_evaluation_checklist_mileage_and_flota_signature(): void
     {
         Storage::fake('public');

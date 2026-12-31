@@ -891,10 +891,7 @@ class Inspeccion5sController extends Controller
             foreach ($conductoresObligadosIds as $obligadoId) {
                 $asignacionPlanificada = $inspeccion->asignaciones()
                     ->where('colaborador_id', $obligadoId)
-                    ->where(function ($query): void {
-                        $query->whereNull('reemplazado_en')
-                            ->orWhereRaw("LOWER(TRIM(tipo)) = ?", ['rescate']);
-                    })
+                    ->whereNull('reemplazado_en')
                     ->latest('asignado_en')
                     ->first();
 
