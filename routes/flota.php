@@ -179,6 +179,12 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
         Route::delete('inspecciones-5s/{id}', [Inspeccion5sController::class, 'destroy'])
             ->where('id', '[0-9]+')
             ->name('inspecciones-5s.destroy');
+        Route::delete(
+            'inspecciones-5s/{id}/asignaciones/{asignacionId}',
+            [Inspeccion5sController::class, 'destroyAsignacion']
+        )
+            ->whereNumber(['id', 'asignacionId'])
+            ->name('inspecciones-5s.asignaciones.destroy');
         // Historial: registrada antes del wildcard {id}; el controlador verifica rol internamente.
         Route::get('inspecciones-5s/historial', [Inspeccion5sController::class, 'historial'])
             ->name('inspecciones-5s.historial');

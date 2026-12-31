@@ -678,6 +678,66 @@ class Inspeccion5sController extends Controller
         );
     }
 
+    public function destroyAsignacion(
+        Request $request,
+        int $id,
+        int $asignacionId
+    ): RedirectResponse {
+        abort_unless(
+            $this->esGestion($request),
+            403,
+            'Solo el personal de Flota o Administradores pueden eliminar evaluaciones.'
+        );
+
+        $inspeccion = VehiculoInspeccion5s::with(['asignaciones.evaluacion.evidencias'])
+            ->findOrFail($id);
+        $asignacion = $inspeccion->asignaciones
+            ->first(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                (int) $asignacion->id === $asignacionId);
+        abort_unless($asignacion !== null, 404);
+
+        $evaluacion = $asignacion->evaluacion;
+        $archivos = collect([
+            ...($evaluacion?->evidencias->pluck('archivo_path')->all() ?? []),
+            $evaluacion?->firma_conductor,
+            $evaluacion?->firma_flota,
+        ])
+            ->filter(fn (mixed $archivo) => is_string($archivo) && trim($archivo) !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($asignacion, $evaluacion): void {
+            if ($evaluacion) {
+                VehiculoInspeccion5sRespuesta::query()
+                    ->where('evaluacion_id', $evaluacion->id)
+                    ->delete();
+                VehiculoInspeccion5sEvidencia::query()
+                    ->where('evaluacion_id', $evaluacion->id)
+                    ->delete();
+                $evaluacion->delete();
+            }
+
+            $asignacion->delete();
+        });
+
+        $archivosEliminados = $archivos === [] || Storage::disk('public')->delete($archivos);
+        if (! $archivosEliminados) {
+            Log::warning('No se pudieron eliminar todos los archivos de una evaluación 5S eliminada.', [
+                'inspeccion_id' => $id,
+                'asignacion_id' => $asignacionId,
+            ]);
+        }
+
+        $quedanAsignaciones = $inspeccion->asignaciones()->exists();
+        if (! $quedanAsignaciones) {
+            $inspeccion->evidenciasRelativas()->delete();
+            $inspeccion->delete();
+        }
+
+        return back()->with('success', 'La evaluación del conductor fue eliminada.');
+    }
+
     // ── Guardar inspección ────────────────────────────────────────────────────
 
     public function store(Request $request, InspeccionService5s $servicio): RedirectResponse

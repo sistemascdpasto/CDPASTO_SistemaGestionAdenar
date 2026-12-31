@@ -187,7 +187,10 @@ export default function Inspeccion5sHistorial({
     const [vehiculoRescateSeleccionadoId, setVehiculoRescateSeleccionadoId] = useState('');
     const [placaRescateBusqueda, setPlacaRescateBusqueda] = useState('');
     const [conductorRescateBusqueda, setConductorRescateBusqueda] = useState('');
-    const [inspeccionAEliminar, setInspeccionAEliminar] = useState<InspeccionResumen | null>(null);
+    const [asignacionAEliminar, setAsignacionAEliminar] = useState<{
+        inspeccion: InspeccionResumen;
+        conductor: ConductorInspeccion;
+    } | null>(null);
     const isFirstRender = useRef(true);
 
     const applyFilters = (overrides: Partial<Filters> = {}) => {
@@ -227,12 +230,18 @@ export default function Inspeccion5sHistorial({
     };
 
     const handleEliminar = () => {
-        if (inspeccionAEliminar?.id == null) return;
+        if (asignacionAEliminar?.inspeccion.id == null || asignacionAEliminar.conductor.asignacion_id == null) return;
 
-        router.delete(route('flota.inspecciones-5s.destroy', inspeccionAEliminar.id), {
-            preserveScroll: true,
-            onSuccess: () => setInspeccionAEliminar(null),
-        });
+        router.delete(
+            route('flota.inspecciones-5s.asignaciones.destroy', [
+                asignacionAEliminar.inspeccion.id,
+                asignacionAEliminar.conductor.asignacion_id,
+            ]),
+            {
+                preserveScroll: true,
+                onSuccess: () => setAsignacionAEliminar(null),
+            },
+        );
     };
 
     const hasFilters = Boolean(fechaDesde || fechaHasta || placa || centro || colaborador || estado !== 'todos');
@@ -658,13 +667,13 @@ export default function Inspeccion5sHistorial({
                                                                             )}
                                                                         </>
                                                                     )}
-                                                                    {puedeGestionar && conductorIndex === 0 && (
+                                                                    {puedeGestionar && conductor?.asignacion_id !== null && conductor?.asignacion_id !== undefined && (
                                                                         <button
                                                                             type="button"
-                                                                            onClick={() => setInspeccionAEliminar(insp)}
+                                                                            onClick={() => setAsignacionAEliminar({ inspeccion: insp, conductor })}
                                                                             className="text-destructive hover:bg-destructive/10 flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                            title="Eliminar inspección"
-                                                                            aria-label={`Eliminar inspección ${insp.placa}`}
+                                                                            title={`Eliminar evaluación de ${conductor.nombre}`}
+                                                                            aria-label={`Eliminar evaluación de ${conductor.nombre} para ${insp.placa}`}
                                                                         >
                                                                             <Trash2 className="h-4 w-4" />
                                                                         </button>
@@ -748,13 +757,15 @@ export default function Inspeccion5sHistorial({
                     </div>
                 )}
             </div>
-            <AlertDialog open={inspeccionAEliminar !== null} onOpenChange={(open) => !open && setInspeccionAEliminar(null)}>
+            <AlertDialog open={asignacionAEliminar !== null} onOpenChange={(open) => !open && setAsignacionAEliminar(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>¿Eliminar la inspección de {inspeccionAEliminar?.placa}?</AlertDialogTitle>
+                        <AlertDialogTitle>
+                            ¿Eliminar la evaluación de {asignacionAEliminar?.conductor.nombre}?
+                        </AlertDialogTitle>
                         <AlertDialogDescription>
-                            Esta acción eliminará permanentemente la inspección y sus evaluaciones, criterios, evidencias y firmas. No se puede
-                            deshacer.
+                            Se eliminarán únicamente los criterios, evidencias y firmas de este conductor. La inspección de la placa y las demás
+                            evaluaciones se conservarán.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

@@ -1031,6 +1031,27 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorPendiente->nombre_completo));
 
         $this->actingAs($flota)
+            ->delete(route('flota.inspecciones-5s.asignaciones.destroy', [
+                $inspeccion->id,
+                $asignacionB->id,
+            ]))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_asignaciones', [
+            'id' => $asignacionB->id,
+        ]);
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_evaluaciones', [
+            'asignacion_id' => $asignacionB->id,
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_asignaciones', [
+            'id' => $asignacionA->id,
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_asignaciones', [
+            'id' => $asignacionPendiente->id,
+        ]);
+        $this->assertModelExists($inspeccion);
+
+        $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.historial', [
                 'fecha_desde' => $modulacion->fecha,
                 'fecha_hasta' => $modulacion->fecha,
@@ -1039,10 +1060,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('inspecciones.data', 1)
-                ->has('inspecciones.data.0.conductores', 1)
-                ->where('inspecciones.data.0.conductores.0.nombre', $conductorB->nombre_completo)
-                ->where('inspecciones.data.0.conductores.0.estado', 'realizada'));
+                ->has('inspecciones.data', 0));
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.historial', [
@@ -1078,22 +1096,15 @@ class Inspeccion5sConductorRescateTest extends TestCase
 
         $this->actingAs($usuarioA)
             ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacionB->id]))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->actingAs($usuarioB)
             ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacionB->id]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('asignacion_id', $asignacionB->id)
-                ->where('responsable_nombre', $conductorB->nombre_completo));
+            ->assertNotFound();
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacionB->id]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('solo_lectura', true)
-                ->where('asignacion_id', $asignacionB->id)
-                ->where('criterios.s1_c1.resultado', true));
+            ->assertNotFound();
 
         $this->actingAs($flota)
             ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacionA->id]), [
@@ -1110,8 +1121,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
             'resultado' => false,
             'accion_correctiva' => 'Corrección exclusiva A',
         ]);
-        $this->assertDatabaseHas('vehiculo_inspeccion_5s_respuestas', [
-            'evaluacion_id' => $asignacionB->evaluacion->id,
+        $this->assertDatabaseMissing('vehiculo_inspeccion_5s_respuestas', [
+            'inspeccion_id' => $inspeccion->id,
             'criterio_id' => $criterioInicial,
             'resultado' => true,
         ]);
