@@ -2649,7 +2649,7 @@ export default function ModulacionIndex({
                 preserveState: true,
                 onError: () => {
                     setNovedadesLocal((prev) => prev.map((n) =>
-                        n.id === id ? { ...n, rescate: !Boolean(value) } : n
+                        n.id === id ? { ...n, rescate: !value } : n
                     ));
                 },
             });

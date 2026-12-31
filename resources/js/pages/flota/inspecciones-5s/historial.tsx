@@ -185,6 +185,7 @@ export default function Inspeccion5sHistorial({
     const [estado, setEstado] = useState<Filters['estado']>(filters.estado ?? 'todos');
     const [rescateSeleccionadoId, setRescateSeleccionadoId] = useState('');
     const [vehiculoRescateSeleccionadoId, setVehiculoRescateSeleccionadoId] = useState('');
+    const [placaRescateBusqueda, setPlacaRescateBusqueda] = useState('');
     const [conductorRescateBusqueda, setConductorRescateBusqueda] = useState('');
     const [inspeccionAEliminar, setInspeccionAEliminar] = useState<InspeccionResumen | null>(null);
     const isFirstRender = useRef(true);
@@ -278,9 +279,6 @@ export default function Inspeccion5sHistorial({
     const vehiculoRescateSeleccionado = placasRescate.find(
         ({ modulacion_item_id }) => String(modulacion_item_id) === vehiculoRescateSeleccionadoId,
     );
-    const etiquetaRescateSeleccionado = rescateSeleccionado
-        ? `${rescateSeleccionado.nombre} · ${rescateSeleccionado.cedula ?? 'Sin cédula'}`
-        : '';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -443,23 +441,33 @@ export default function Inspeccion5sHistorial({
                         <CardContent className="grid gap-4 p-4 pt-0 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                             <div className="grid gap-1.5">
                                 <Label htmlFor="vehiculo-rescate-historial">1. Placa pendiente</Label>
-                                <select
+                                <Input
                                     id="vehiculo-rescate-historial"
-                                    value={vehiculoRescateSeleccionadoId}
+                                    list="vehiculo-rescate-historial-opciones"
+                                    value={placaRescateBusqueda}
+                                    placeholder="Escriba placa"
                                     onChange={(event) => {
-                                        setVehiculoRescateSeleccionadoId(event.currentTarget.value);
+                                        const valor = event.currentTarget.value;
+                                        setPlacaRescateBusqueda(valor);
+                                        const coincidencia = placasRescate.find((vehiculo) =>
+                                            `${vehiculo.placa} · ${formatFecha(vehiculo.fecha)} · ${vehiculo.centro}` === valor,
+                                        );
+                                        setVehiculoRescateSeleccionadoId(
+                                            coincidencia ? String(coincidencia.modulacion_item_id) : '',
+                                        );
                                         setRescateSeleccionadoId('');
                                         setConductorRescateBusqueda('');
                                     }}
                                     className="border-input bg-background text-foreground h-10 w-full rounded-md border px-3 text-sm"
-                                >
-                                    <option value="">Seleccione una placa</option>
+                                />
+                                <datalist id="vehiculo-rescate-historial-opciones">
                                     {placasRescate.map((vehiculo) => (
-                                        <option key={vehiculo.modulacion_item_id} value={vehiculo.modulacion_item_id}>
-                                            {vehiculo.placa} · {formatFecha(vehiculo.fecha)} · {vehiculo.centro}
-                                        </option>
+                                        <option
+                                            key={vehiculo.modulacion_item_id}
+                                            value={`${vehiculo.placa} · ${formatFecha(vehiculo.fecha)} · ${vehiculo.centro}`}
+                                        />
                                     ))}
-                                </select>
+                                </datalist>
                             </div>
                             <div className="grid gap-1.5">
                                 <Label htmlFor="rescate-historial">2. Conductor de rescate</Label>
@@ -495,6 +503,7 @@ export default function Inspeccion5sHistorial({
                                         router.post(route('flota.inspecciones-5s.rescates.asignar'), {
                                             conductor_rescate_id: rescateSeleccionado.id,
                                             modulacion_item_id: vehiculoRescateSeleccionado.modulacion_item_id,
+                                            fecha: vehiculoRescateSeleccionado.fecha,
                                         })
                                     }
                                     className="inline-flex h-10 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:outline-none"

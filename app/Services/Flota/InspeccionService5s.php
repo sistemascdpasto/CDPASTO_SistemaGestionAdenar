@@ -276,6 +276,92 @@ class InspeccionService5s
             ->all();
     }
 
+    /**
+     * @param Collection<int, ModulacionItem> $items
+     * @return array<int, array<int, int>>
+     */
+    public function idsConductoresPlanificadosPorItems(Collection $items): array
+    {
+        $personasPorItem = [];
+        foreach ($items as $item) {
+            $tripulacion = $item->tripulacion;
+            if (is_string($tripulacion)) {
+                $tripulacion = json_decode($tripulacion, true);
+            }
+
+            $personasPorItem[(int) $item->id] = array_merge(
+                [[
+                    'colaborador_id' => $item->colaborador_id,
+                    'cedula' => $item->cedula,
+                    'cargo' => $item->cargo,
+                ]],
+                array_values(array_filter(
+                    is_array($tripulacion) ? $tripulacion : [],
+                    fn ($persona) => is_array($persona)
+                ))
+            );
+        }
+
+        $personas = collect($personasPorItem)->flatten(1);
+        $ids = $personas
+            ->pluck('colaborador_id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values();
+        $cedulas = $personas
+            ->pluck('cedula')
+            ->map(fn ($cedula) => trim((string) $cedula))
+            ->filter()
+            ->unique()
+            ->values();
+        $colaboradores = collect();
+        if ($ids->isNotEmpty() || $cedulas->isNotEmpty()) {
+            $colaboradores = Colaborador::query()
+                ->where(function ($query) use ($ids, $cedulas): void {
+                    if ($ids->isNotEmpty()) {
+                        $query->whereIn('id', $ids);
+                    }
+                    if ($cedulas->isNotEmpty()) {
+                        $ids->isNotEmpty()
+                            ? $query->orWhereIn('cedula', $cedulas)
+                            : $query->whereIn('cedula', $cedulas);
+                    }
+                })
+                ->get();
+        }
+        $colaboradoresPorId = $colaboradores->keyBy('id');
+        $colaboradoresPorCedula = $colaboradores
+            ->filter(fn (Colaborador $colaborador) => filled($colaborador->cedula))
+            ->keyBy(fn (Colaborador $colaborador) => trim((string) $colaborador->cedula));
+
+        return collect($personasPorItem)
+            ->map(function (array $personas) use ($colaboradoresPorId, $colaboradoresPorCedula): array {
+                $ids = [];
+                foreach ($personas as $persona) {
+                    $id = (int) ($persona['colaborador_id'] ?? 0);
+                    $colaborador = $id > 0 ? $colaboradoresPorId->get($id) : null;
+                    if (! $colaborador && filled($persona['cedula'] ?? null)) {
+                        $colaborador = $colaboradoresPorCedula->get(trim((string) $persona['cedula']));
+                    }
+                    if (! $colaborador) {
+                        continue;
+                    }
+
+                    $cargo = trim((string) ($persona['cargo'] ?? ''));
+                    if ($cargo === '') {
+                        $cargo = trim((string) $colaborador->cargo);
+                    }
+                    if ($this->cargoEsConductor($cargo)) {
+                        $ids[] = (int) $colaborador->id;
+                    }
+                }
+
+                return array_values(array_unique($ids));
+            })
+            ->all();
+    }
+
     public function conductoresRescateParaHistorial(
         string $fechaDesde,
         string $fechaHasta,
@@ -354,6 +440,24 @@ class InspeccionService5s
     private function cargoEsConductor(?string $cargo): bool
     {
         return str_contains(mb_strtoupper(trim((string) $cargo), 'UTF-8'), 'CONDUCTOR');
+    }
+
+    public function reemplazarConductoresOriginales(VehiculoInspeccion5s $inspeccion): void
+    {
+        $ahora = now();
+        $originales = $inspeccion->asignaciones()
+            ->where('tipo', 'original')
+            ->whereNull('reemplazado_en')
+            ->get();
+
+        foreach ($originales as $original) {
+            $original->update(['reemplazado_en' => $ahora]);
+            $original->evaluacion?->update([
+                'estado' => 'no_aplica',
+                'fecha_realizacion' => null,
+                'realizado_por_colaborador_id' => null,
+            ]);
+        }
     }
 
     /**
