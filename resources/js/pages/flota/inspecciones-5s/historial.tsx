@@ -141,7 +141,7 @@ function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number | null; porcent
 }
 
 function EstadoConductorBadge({ estado }: { estado: string }) {
-    const texto = estado === 'realizada' ? 'Realizada' : estado === 'no_aplica' ? 'No aplica' : 'Pendiente';
+    const texto = estado === 'realizada' ? 'Realizada' : estado === 'no_aplica' ? 'Se pasó' : 'Pendiente';
     const color =
         estado === 'realizada'
             ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'

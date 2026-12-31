@@ -572,6 +572,26 @@ class Inspeccion5sConductorRescateTest extends TestCase
         $this->assertSame($conductorRescate->id, $evaluacion->realizado_por_colaborador_id);
         $this->assertNotNull($evaluacion->firma_flota);
         Storage::disk('public')->assertExists($evaluacion->firma_flota);
+
+        $asignacionOriginal = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorRuta->id)
+            ->where('tipo', 'original')
+            ->firstOrFail();
+        $this->assertNotNull($asignacionOriginal->reemplazado_en);
+        $this->assertSame('no_aplica', $asignacionOriginal->evaluacion->estado);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorRescate->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.0.conductores.0.puntaje', 11)
+                ->where('inspecciones.data.1.conductores.0.nombre', $conductorRuta->nombre_completo)
+                ->where('inspecciones.data.1.conductores.0.estado', 'no_aplica'));
     }
 
     public function test_admin_can_select_any_active_conductor_as_manual_rescue(): void

@@ -813,6 +813,23 @@ class Inspeccion5sController extends Controller
                 ]);
             }
 
+            if ($esRescateGestion) {
+                $ahora = now();
+                $asignacionesOriginalesActivas = $inspeccion->asignaciones()
+                    ->where('tipo', 'original')
+                    ->whereNull('reemplazado_en')
+                    ->get();
+
+                foreach ($asignacionesOriginalesActivas as $asignacionOriginal) {
+                    $asignacionOriginal->update(['reemplazado_en' => $ahora]);
+                    $asignacionOriginal->evaluacion?->update([
+                        'estado' => 'no_aplica',
+                        'fecha_realizacion' => null,
+                        'realizado_por_colaborador_id' => null,
+                    ]);
+                }
+            }
+
             $asignacionEfectiva = $inspeccion->asignaciones()
                 ->where('colaborador_id', $colaboradorEvaluadoId)
                 ->whereNull('reemplazado_en')
@@ -1408,9 +1425,9 @@ class Inspeccion5sController extends Controller
                     return $porPlaca;
                 }
 
-                $ordenEstado = ['realizada' => 0, 'pendiente' => 1];
+                $ordenEstado = ['realizada' => 0, 'no_aplica' => 1, 'pendiente' => 2];
 
-                return $ordenEstado[$a['estado']] <=> $ordenEstado[$b['estado']];
+                return ($ordenEstado[$a['estado']] ?? 3) <=> ($ordenEstado[$b['estado']] ?? 3);
             })
             ->values();
 
