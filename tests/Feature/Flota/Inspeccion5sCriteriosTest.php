@@ -65,6 +65,21 @@ class Inspeccion5sCriteriosTest extends TestCase
         ));
     }
 
+    public function test_second_journey_mileage_migration_is_idempotent(): void
+    {
+        $migration = require database_path(
+            'migrations/2026_12_31_115146_add_second_journey_mileage_to_5s_evaluations.php'
+        );
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertTrue(Schema::hasColumn(
+            'vehiculo_inspeccion_5s_evaluaciones',
+            'kilometraje_segunda_jornada'
+        ));
+    }
+
     public function test_single_inspection_migration_adds_replacement_unique_before_dropping_composite(): void
     {
         Schema::table('vehiculo_inspecciones_5s', function (Blueprint $table): void {
@@ -527,11 +542,21 @@ class Inspeccion5sCriteriosTest extends TestCase
         $this->actingAs($user)
             ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacion->id]), [
                 'observaciones_generales' => 'Edición posterior al registro',
+                'kilometraje_segunda_jornada' => 99000,
                 'criterios' => $this->criteriosFormulario(),
             ])
             ->assertRedirect(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacion->id]));
 
         $this->assertSame('Edición posterior al registro', $evaluacion->fresh()->observaciones);
+        $this->assertSame(99000, $evaluacion->fresh()->kilometraje_segunda_jornada);
+
+        $this->actingAs($user)
+            ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacion->id]), [
+                'kilometraje_actual' => 98500,
+                'kilometraje_segunda_jornada' => 98000,
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertSessionHasErrors('kilometraje_segunda_jornada');
 
         $this->get(route('flota.inspecciones-5s.index'))
             ->assertOk()

@@ -175,6 +175,69 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertOk();
     }
 
+    public function test_two_conductors_can_both_complete_the_same_vehicle_inspection_independently(): void
+    {
+        Storage::fake('public');
+        $conductorA = $this->crearConductor('Conductor A');
+        $conductorB = $this->crearConductor('Conductor B');
+        $usuarioA = $this->crearUsuarioConRol('Reparto');
+        $usuarioA->colaborador()->save($conductorA);
+        $usuarioB = $this->crearUsuarioConRol('Reparto');
+        $usuarioB->colaborador()->save($conductorB);
+
+        [$modulacion, $item] = $this->crearPlaneacion($conductorA);
+        $item->update([
+            'tripulacion' => [[
+                'colaborador_id' => $conductorB->id,
+                'cedula' => $conductorB->cedula,
+                'nombres' => $conductorB->nombre_completo,
+                'cargo' => 'Conductor',
+            ]],
+        ]);
+
+        foreach ([
+            [$usuarioA, $conductorA, 'foto-a.jpg'],
+            [$usuarioB, $conductorB, 'foto-b.jpg'],
+        ] as [$usuario, $conductor, $foto]) {
+            $this->actingAs($usuario)
+                ->post(route('flota.inspecciones-5s.store'), [
+                    'modulacion_id' => $modulacion->id,
+                    'modulacion_item_id' => $item->id,
+                    'fecha' => $modulacion->fecha,
+                    'kilometraje_actual' => 100000,
+                    'firma_conductor' => UploadedFile::fake()->image('firma-'.$conductor->id.'.png'),
+                    'evidencias' => [UploadedFile::fake()->image($foto)],
+                    'criterios' => $this->criteriosFormulario(),
+                ])
+                ->assertRedirect();
+        }
+
+        $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
+        $evaluaciones = $inspeccion->asignaciones()
+            ->with('evaluacion')
+            ->get()
+            ->mapWithKeys(fn ($asignacion) => [
+                (int) $asignacion->colaborador_id => $asignacion->evaluacion,
+            ]);
+
+        $this->assertCount(2, $evaluaciones);
+        $this->assertSame('realizada', $evaluaciones[(int) $conductorA->id]->estado);
+        $this->assertSame('realizada', $evaluaciones[(int) $conductorB->id]->estado);
+        $this->assertCount(1, $evaluaciones[(int) $conductorA->id]->evidencias);
+        $this->assertCount(1, $evaluaciones[(int) $conductorB->id]->evidencias);
+
+        $this->actingAs($this->crearUsuarioConRol('Flota'))
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 2)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.1.conductores.0.estado', 'realizada'));
+    }
+
     public function test_admin_can_edit_a_rescue_evaluation_checklist_mileage_and_flota_signature(): void
     {
         Storage::fake('public');
@@ -466,8 +529,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('rescates_pendientes', 1)
-                ->where('rescates_pendientes.0.id', $conductorRescate->id)
+                ->has('rescates_pendientes', 2)
                 ->where('rescates_pendientes.0.vehiculos.0.modulacion_item_id', $item->id)
                 ->where('rescates_pendientes.0.vehiculos.0.placa', $item->placa));
 
@@ -512,7 +574,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
         Storage::disk('public')->assertExists($evaluacion->firma_flota);
     }
 
-    public function test_admin_cannot_diligence_a_rescue_not_registered_in_modulation(): void
+    public function test_admin_can_select_any_active_conductor_as_manual_rescue(): void
     {
         $admin = $this->crearUsuarioConRol('Administrador');
         $conductorRuta = $this->crearConductor('Ruta');
@@ -524,7 +586,10 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 $conductorNoRescate->id,
                 $item->id,
             ]))
-            ->assertNotFound();
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conductor_rescate_id', $conductorNoRescate->id)
+                ->where('responsable_nombre', $conductorNoRescate->nombre_completo));
 
         $this->actingAs($admin)
             ->post(route('flota.inspecciones-5s.rescates.store'), [
@@ -532,10 +597,18 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'modulacion_id' => $modulacion->id,
                 'modulacion_item_id' => $item->id,
                 'fecha' => $modulacion->fecha,
+                'kilometraje_actual' => 125000,
+                'firma_flota' => UploadedFile::fake()->image('firma-flota.png'),
+                'evidencias' => [UploadedFile::fake()->image('evidencia.jpg')],
+                'criterios' => $this->criteriosFormulario(),
             ])
-            ->assertForbidden();
+            ->assertRedirect();
 
-        $this->assertDatabaseCount('vehiculo_inspecciones_5s', 0);
+        $this->assertDatabaseHas('vehiculo_inspeccion_5s_asignaciones', [
+            'inspeccion_id' => VehiculoInspeccion5s::query()->where('modulacion_item_id', $item->id)->value('id'),
+            'colaborador_id' => $conductorNoRescate->id,
+            'tipo' => 'rescate',
+        ]);
     }
 
     public function test_history_does_not_offer_a_vehicle_for_a_rescue_with_a_completed_evaluation(): void
@@ -587,14 +660,20 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 'fecha_hasta' => $modulacion->fecha,
             ]))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->has('rescates_pendientes', 0));
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('rescates_pendientes', 1)
+                ->where('rescates_pendientes.0.id', $conductorRuta->id)
+                ->where('rescates_pendientes.0.vehiculos.0.modulacion_item_id', $item->id));
 
         $this->actingAs($admin)
             ->get(route('flota.inspecciones-5s.rescates.create', [
                 $conductorRescate->id,
                 $item->id,
             ]))
-            ->assertNotFound();
+            ->assertRedirect(route('flota.inspecciones-5s.asignaciones.edit', [
+                VehiculoInspeccion5s::query()->where('modulacion_item_id', $item->id)->value('id'),
+                $asignacionRescate->id,
+            ]));
     }
 
     public function test_rescue_driver_can_access_all_pending_vehicles_in_the_same_center_and_day(): void
@@ -809,6 +888,34 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->has('inspecciones.data', 1)
                 ->has('inspecciones.data.0.conductores', 1)
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorPendiente->nombre_completo));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'colaborador' => $conductorB->cedula,
+                'estado' => 'todos',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorB->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.estado', 'realizada'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+                'colaborador' => $conductorPendiente->nombre_completo,
+                'estado' => 'pendientes',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inspecciones.data', 1)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorPendiente->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.estado', 'pendiente'));
 
         $usuarioA = $this->crearUsuarioConRol('Reparto');
         $usuarioA->colaborador()->save($conductorA);

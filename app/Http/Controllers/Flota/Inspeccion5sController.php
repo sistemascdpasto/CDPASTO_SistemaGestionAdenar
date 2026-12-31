@@ -131,10 +131,14 @@ class Inspeccion5sController extends Controller
         abort_unless($item->modulacion !== null, 404);
         $fecha = substr((string) $item->modulacion->fecha, 0, 10);
         abort_unless(
-            $fecha <= $this->hoy()
-                && $servicio->puedeAccederComoRescate($rescate, $modulacionItemId, $fecha),
+            $fecha <= $this->hoy(),
             404,
-            'El rescate o el vehículo ya no están habilitados para diligenciar esta inspección.'
+            'La jornada no está habilitada para diligenciar una inspección de rescate.'
+        );
+        abort_unless(
+            filled(trim((string) ($item->doc_tras ?? ''))),
+            404,
+            'La jornada no tiene Documento de Transporte registrado.'
         );
 
         $datos = $servicio->datosFormulario($modulacionItemId, $fecha, (int) $rescate->id);
@@ -157,12 +161,13 @@ class Inspeccion5sController extends Controller
                 409,
                 'Este rescate ya fue marcado como no aplicable para el vehículo.'
             );
-            abort_unless(
-                $estadoEvaluacion !== 'realizada'
-                    || $asignacionExistente->evaluacion->evidencias->isEmpty(),
-                404,
-                'La evaluación de este rescate ya está completa.'
-            );
+            if ($estadoEvaluacion === 'realizada'
+                && $asignacionExistente->evaluacion->evidencias->isNotEmpty()) {
+                return redirect()->route('flota.inspecciones-5s.asignaciones.edit', [
+                    $datos['inspeccion']->id,
+                    $asignacionExistente->id,
+                ]);
+            }
 
             return redirect()->route('flota.inspecciones-5s.asignaciones.edit', [
                 $datos['inspeccion']->id,
@@ -287,6 +292,8 @@ class Inspeccion5sController extends Controller
         // array_key_exists distingue entre una clave ausente y una enviada como null.
         $kilometrajeFueEnviado = array_key_exists('kilometraje_actual', $validated);
         $kilometrajeNuevo      = $validated['kilometraje_actual'] ?? null;
+        $segundaJornadaFueEnviada = array_key_exists('kilometraje_segunda_jornada', $validated);
+        $segundaJornadaNueva = $validated['kilometraje_segunda_jornada'] ?? null;
 
         if ($kilometrajeNuevo !== null) {
             $this->validarKilometraje(
@@ -296,6 +303,16 @@ class Inspeccion5sController extends Controller
                 (int) $kilometrajeNuevo,
                 $inspeccion->id
             );
+        }
+        if ($segundaJornadaNueva !== null) {
+            $kilometrajeInicial = $kilometrajeNuevo
+                ?? $evaluacion?->kilometraje_actual
+                ?? $inspeccion->kilometraje_actual;
+            if ($kilometrajeInicial !== null && $segundaJornadaNueva < (int) $kilometrajeInicial) {
+                throw ValidationException::withMessages([
+                    'kilometraje_segunda_jornada' => 'El kilometraje de la segunda jornada no puede ser menor al kilometraje inicial.',
+                ]);
+            }
         }
 
         $evidenciasOriginales = $evaluacion
@@ -375,6 +392,8 @@ class Inspeccion5sController extends Controller
                 $actualizacionEvaluacion,
                 $kilometrajeFueEnviado,
                 $kilometrajeNuevo,
+                $segundaJornadaFueEnviada,
+                $segundaJornadaNueva,
                 $evidenciasAEliminar,
                 $evidenciasOriginales,
                 $evidenciasSubidas,
@@ -390,6 +409,9 @@ class Inspeccion5sController extends Controller
                 } else {
                     $actualizacion['kilometraje_actual'] = $kilometrajeNuevo;
                 }
+            }
+            if ($segundaJornadaFueEnviada && $evaluacionObjetivo) {
+                $actualizacionEvaluacion['kilometraje_segunda_jornada'] = $segundaJornadaNueva;
             }
 
             if ($actualizacion !== []) {
@@ -586,14 +608,9 @@ class Inspeccion5sController extends Controller
                 ->where('is_active', true)
                 ->findOrFail($contextoRescate['conductor_rescate_id']);
             abort_unless(
-                $this->esConductor($rescateGestion)
-                    && $servicio->puedeAccederComoRescate(
-                        $rescateGestion,
-                        (int) $contextoRescate['modulacion_item_id'],
-                        $contextoRescate['fecha']
-                    ),
+                $this->esConductor($rescateGestion),
                 403,
-                'El conductor o el vehículo no están autorizados para este rescate.'
+                'El colaborador seleccionado no tiene cargo de conductor.'
             );
         }
 
@@ -626,22 +643,6 @@ class Inspeccion5sController extends Controller
                 403,
                 'La jornada no corresponde al vehículo seleccionado.'
             );
-
-            $inspeccionExistente = VehiculoInspeccion5s::query()
-                ->where('modulacion_item_id', $item->id)
-                ->with('asignaciones.evaluacion')
-                ->first();
-            $asignacionExistente = $inspeccionExistente?->asignaciones
-                ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
-                    (int) $asignacion->colaborador_id === (int) $rescateGestion->id
-                    && $asignacion->reemplazado_en === null
-                )
-                ->last();
-            abort_unless(
-                $asignacionExistente?->evaluacion === null,
-                409,
-                'El rescate ya tiene una evaluación; ábrala desde el historial para editarla.'
-            );
         }
 
         throw_if(
@@ -658,6 +659,26 @@ class Inspeccion5sController extends Controller
                 : $colaborador->id
         );
         abort_unless((bool) $datosFormulario, 404, 'La jornada no coincide con la fecha indicada.');
+        $inspeccionExistente = $datosFormulario['inspeccion'];
+        if ($inspeccionExistente) {
+            $inspeccionExistente->loadMissing('asignaciones.evaluacion.evidencias');
+        }
+
+        if ($esRescateGestion) {
+            $asignacionExistente = $inspeccionExistente?->asignaciones
+                ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                    (int) $asignacion->colaborador_id === (int) $rescateGestion->id
+                    && $asignacion->reemplazado_en === null
+                )
+                ->last();
+            abort_unless(
+                $asignacionExistente?->evaluacion === null
+                    || mb_strtolower(trim((string) ($asignacionExistente->evaluacion->estado ?? '')), 'UTF-8') !== 'realizada'
+                    || $asignacionExistente->evaluacion->evidencias->isEmpty(),
+                409,
+                'El rescate ya tiene una evaluación; ábrala desde el historial para editarla.'
+            );
+        }
 
         $placa = $datosFormulario['placa'];
         $vehiculoId = $datosFormulario['vehiculo_id'];
@@ -698,10 +719,6 @@ class Inspeccion5sController extends Controller
             $colaboradorEvaluadoId = $conductoresObligadosIds[0];
         }
 
-        $inspeccionExistente = VehiculoInspeccion5s::query()
-            ->where('modulacion_item_id', $item->id)
-            ->with(['asignaciones.evaluacion.evidencias'])
-            ->first();
         $asignacionExistente = $inspeccionExistente?->asignaciones
             ->where('colaborador_id', $colaboradorEvaluadoId)
             ->whereNull('reemplazado_en')
@@ -791,7 +808,7 @@ class Inspeccion5sController extends Controller
                         'asignado_en' => $itemBloqueado->created_at ?? now(),
                     ]);
                 }
-                $asignacionPlanificada->evaluacion()->firstOrCreate([
+                $asignacionPlanificada->evaluacion()->firstOrCreate([], [
                     'estado' => 'pendiente',
                 ]);
             }
@@ -1032,8 +1049,8 @@ class Inspeccion5sController extends Controller
         $estado = $validated['estado'] ?? 'todos';
 
         $inspeccionesQuery = VehiculoInspeccion5s::query()
-            ->whereDate('fecha', '>=', $fechaDesde)
-            ->whereDate('fecha', '<=', $fechaHasta)
+            ->where('fecha', '>=', $fechaDesde)
+            ->where('fecha', '<=', $fechaHasta)
             ->when(
                 ! $esGestion,
                 fn ($q) => $q->whereIn('modulacion_item_id', $idsPendientesRescate)
@@ -1113,6 +1130,7 @@ class Inspeccion5sController extends Controller
                         return [
                             'nombre' => $asignacion->colaborador?->nombre_completo ?? 'Colaborador',
                             'colaborador_id' => $asignacion->colaborador_id,
+                            'cedula' => $asignacion->colaborador?->cedula,
                             'realizado_por' => $evaluacion?->realizadoPor?->nombre_completo
                                 ?? ($tieneEvidencia ? $asignacion->colaborador?->nombre_completo : null),
                             'asignacion_id' => $asignacion->id,
@@ -1155,6 +1173,7 @@ class Inspeccion5sController extends Controller
                     $conductores = collect([[
                         'nombre' => $i->colaborador_nombres,
                         'colaborador_id' => $i->colaborador_id,
+                        'cedula' => null,
                         'asignacion_id' => null,
                         'tiene_evaluacion' => false,
                         'diligenciada_por' => $realizada
@@ -1182,6 +1201,7 @@ class Inspeccion5sController extends Controller
                     $conductores->push([
                         'nombre' => $conductor->nombre_completo,
                         'colaborador_id' => $conductor->id,
+                        'cedula' => $conductor->cedula,
                         'asignacion_id' => null,
                         'tiene_evaluacion' => false,
                         'diligenciada_por' => null,
@@ -1242,8 +1262,8 @@ class Inspeccion5sController extends Controller
                 fn ($query) => $query->whereIn('id', $idsPendientesRescate)
             )
             ->whereHas('modulacion', fn ($query) => $query
-                ->whereDate('fecha', '>=', $fechaDesde)
-                ->whereDate('fecha', '<=', $fechaHasta)
+                ->where('fecha', '>=', $fechaDesde)
+                ->where('fecha', '<=', $fechaHasta)
                 ->when(
                     in_array($centro, self::CENTROS, true),
                     fn ($query) => $query->where('centro', $centro)
@@ -1308,6 +1328,7 @@ class Inspeccion5sController extends Controller
                     ->map(fn (Colaborador $conductor): array => [
                         'nombre' => $conductor->nombre_completo,
                         'colaborador_id' => $conductor->id,
+                        'cedula' => $conductor->cedula,
                         'asignacion_id' => null,
                         'tiene_evaluacion' => false,
                         'diligenciada_por' => null,
@@ -1345,8 +1366,17 @@ class Inspeccion5sController extends Controller
         $inspeccionesFaltantes = $realizadas->sum(
             fn (array $fila) => collect($fila['conductores'])->where('estado', 'pendiente')->count()
         ) + $pendientes->sum(fn (array $fila) => count($fila['conductores']));
-        $filas = $filasTodas->flatMap(function (array $fila) use ($estado) {
+        $filas = $filasTodas->flatMap(function (array $fila) use ($estado, $colaborador) {
             $conductores = collect($fila['conductores'] ?? []);
+            if ($colaborador !== '') {
+                $busqueda = mb_strtolower($colaborador, 'UTF-8');
+                $conductores = $conductores->filter(function (array $conductor) use ($busqueda): bool {
+                    $nombre = mb_strtolower((string) ($conductor['nombre'] ?? ''), 'UTF-8');
+                    $cedula = mb_strtolower((string) ($conductor['cedula'] ?? ''), 'UTF-8');
+
+                    return str_contains($nombre, $busqueda) || str_contains($cedula, $busqueda);
+                });
+            }
             if ($conductores->isEmpty()) {
                 $estadoConductor = $estado === 'realizadas' ? 'realizada' : 'pendiente';
                 return $estado === 'todos' || $fila['estado'] === $estadoConductor ? [$fila] : [];
@@ -1394,7 +1424,7 @@ class Inspeccion5sController extends Controller
             ['path' => $request->url(), 'query' => $request->query()]
         );
         $rescatesPendientes = $esGestion
-            ? $servicio->rescatesPendientesParaHistorial(
+            ? $servicio->conductoresRescateParaHistorial(
                 $fechaDesde,
                 min($fechaHasta, $hoy),
                 in_array($centro, self::CENTROS, true) ? $centro : null
@@ -2034,6 +2064,9 @@ class Inspeccion5sController extends Controller
                 'array:'.implode(',', $criterios),
             ],
             'kilometraje_actual' => $reglasKilometraje,
+            'kilometraje_segunda_jornada' => $edicion
+                ? ['sometimes', 'nullable', 'integer', 'min:0']
+                : ['prohibited'],
             'observaciones_generales' => ['nullable', 'string', 'max:2000'],
             'evidencias' => ['nullable', 'array', 'max:'.max(0, 5 - $evidenciasRestantes)],
             'evidencias.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -2137,6 +2170,8 @@ class Inspeccion5sController extends Controller
             'kilometraje_actual.required' => 'El kilometraje actual es obligatorio.',
             'kilometraje_actual.integer' => 'El kilometraje debe ser un número entero.',
             'kilometraje_actual.min' => 'El kilometraje no puede ser negativo.',
+            'kilometraje_segunda_jornada.integer' => 'El kilometraje de la segunda jornada debe ser un número entero.',
+            'kilometraje_segunda_jornada.min' => 'El kilometraje de la segunda jornada no puede ser negativo.',
             'firma_conductor.required' => 'La firma del conductor es obligatoria.',
             'firma_conductor.image' => 'La firma del conductor debe ser una imagen PNG válida.',
             'firma_flota.image' => 'La firma de revisión debe ser una imagen PNG válida.',
@@ -2373,6 +2408,7 @@ class Inspeccion5sController extends Controller
             'responsable_cedula' => $evaluacion?->asignacion?->colaborador?->cedula
                 ?? $inspeccion->colaborador_cedula,
             'kilometraje_actual' => $evaluacion?->kilometraje_actual ?? $inspeccion->kilometraje_actual,
+            'kilometraje_segunda_jornada' => $evaluacion?->kilometraje_segunda_jornada,
             'kilometraje_anterior' => $this->kilometrajeAnterior($servicio, $inspeccion),
             'firma_conductor_url' => $firmaConductor
                 ? Storage::url($firmaConductor)

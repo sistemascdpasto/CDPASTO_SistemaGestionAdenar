@@ -26,6 +26,7 @@ class VehiculoInspeccion5sEvaluacion extends Model
         'firmado_flota_at',
         'usuario_flota_id',
         'kilometraje_actual',
+        'kilometraje_segunda_jornada',
     ];
 
     protected function casts(): array
@@ -35,6 +36,7 @@ class VehiculoInspeccion5sEvaluacion extends Model
             'firmado_conductor_at' => 'datetime',
             'firmado_flota_at' => 'datetime',
             'kilometraje_actual' => 'integer',
+            'kilometraje_segunda_jornada' => 'integer',
             'puntaje' => 'integer',
             'porcentaje' => 'decimal:2',
         ];

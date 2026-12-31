@@ -92,6 +92,7 @@ interface Props {
     responsable_cedula?: string | null;
     asignaciones_historial?: AsignacionHistorial[];
     kilometraje_actual?: number | null;
+    kilometraje_segunda_jornada?: number | null;
     kilometraje_anterior?: number | null;
     firma_conductor_url?: string | null;
     nombre_firma_conductor?: string;
@@ -116,6 +117,7 @@ type FormData = {
     fecha: string;
     criterios: Record<CriterioKey, CriterioData>;
     kilometraje_actual: string;
+    kilometraje_segunda_jornada: string;
     observaciones_generales: string;
     evidencias: File[];
     evidencias_eliminar: string[];
@@ -155,6 +157,7 @@ function useInspeccionForm(props: Props) {
         fecha: props.fecha,
         criterios: criteriosIniciales(props.criterios),
         kilometraje_actual: String(props.kilometraje_actual ?? ''),
+        kilometraje_segunda_jornada: String(props.kilometraje_segunda_jornada ?? ''),
         observaciones_generales: props.observaciones_generales ?? '',
         evidencias: [],
         evidencias_eliminar: [],
@@ -186,13 +189,22 @@ function useInspeccionForm(props: Props) {
             ...current,
             criterios: criteriosIniciales(props.criterios),
             kilometraje_actual: String(props.kilometraje_actual ?? ''),
+            kilometraje_segunda_jornada: String(props.kilometraje_segunda_jornada ?? ''),
             observaciones_generales: props.observaciones_generales ?? '',
             evidencias: [],
             evidencias_eliminar: [],
             firma_conductor: null,
             firma_flota: null,
         }));
-    }, [props.asignacion_id, props.inspeccion_id, props.criterios, props.kilometraje_actual, props.observaciones_generales, setData]);
+    }, [
+        props.asignacion_id,
+        props.inspeccion_id,
+        props.criterios,
+        props.kilometraje_actual,
+        props.kilometraje_segunda_jornada,
+        props.observaciones_generales,
+        setData,
+    ]);
 
     const actualizarCriterio = (key: CriterioKey, cambios: Partial<CriterioData>) => {
         setData('criterios', { ...data.criterios, [key]: { ...data.criterios[key], ...cambios } });
@@ -223,6 +235,10 @@ function useInspeccionForm(props: Props) {
                     : formData.kilometraje_actual === ''
                       ? null
                       : parseInt(formData.kilometraje_actual, 10),
+            kilometraje_segunda_jornada:
+                formData.kilometraje_segunda_jornada === ''
+                    ? null
+                    : parseInt(formData.kilometraje_segunda_jornada, 10),
             firma_conductor: firmaConductor ?? formData.firma_conductor,
             firma_flota: firmaFlota ?? formData.firma_flota,
             ...(inspeccion_id ? { _method: 'put' } : {}),
@@ -544,6 +560,26 @@ function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm
                             {kilometraje_anterior === null ? 'Sin registro anterior' : `${kilometraje_anterior.toLocaleString('es-CO')} km`}
                         </p>
                     </div>
+                    {props.inspeccion_id != null && (
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="kilometraje_segunda_jornada">Kilometraje segunda jornada (km)</Label>
+                            <Input
+                                id="kilometraje_segunda_jornada"
+                                type="number"
+                                min={data.kilometraje_actual === '' ? (kilometraje_anterior ?? 0) : Number(data.kilometraje_actual)}
+                                step={1}
+                                disabled={solo_lectura}
+                                placeholder="Opcional"
+                                value={data.kilometraje_segunda_jornada}
+                                onChange={(e) => {
+                                    setData('kilometraje_segunda_jornada', e.currentTarget.value);
+                                    clearErrors('kilometraje_segunda_jornada');
+                                }}
+                                aria-invalid={Boolean(errors.kilometraje_segunda_jornada)}
+                            />
+                            <MensajeError mensaje={errors.kilometraje_segunda_jornada} />
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t pt-3">
                     <div>

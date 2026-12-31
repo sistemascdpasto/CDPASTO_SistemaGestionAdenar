@@ -409,7 +409,7 @@ export default function Inspeccion5sHistorial({
                             <div>
                                 <p className="text-foreground text-sm font-semibold">Diligenciar inspección de rescate</p>
                                 <p className="text-muted-foreground mt-1 text-sm">
-                                    Seleccione primero el conductor registrado como rescate y luego una placa pendiente de su jornada.
+                                    Seleccione manualmente un conductor de rescate y luego una placa pendiente.
                                 </p>
                             </div>
                         </CardHeader>
@@ -425,7 +425,7 @@ export default function Inspeccion5sHistorial({
                                     }}
                                     className="border-input bg-background text-foreground h-10 w-full rounded-md border px-3 text-sm"
                                 >
-                                    <option value="">Seleccione un rescate</option>
+                                    <option value="">Seleccione un conductor</option>
                                     {rescates_pendientes.map((rescate) => (
                                         <option key={rescate.id} value={rescate.id}>
                                             {rescate.nombre} · {rescate.cedula ?? 'Sin cédula'}
