@@ -1235,6 +1235,12 @@ class Inspeccion5sController extends Controller
                         $realizadorId = $evaluacion?->realizado_por_colaborador_id;
                         $estaEvaluacionCorrespondeAlRealizador = $realizadorId === null
                             || (int) $realizadorId === (int) $asignacion->colaborador_id;
+                        $reemplazadoPor = $asignacion->reemplazado_en !== null
+                            && $asignacion->evaluacion?->estado === 'no_aplica'
+                            && $asignacionActual?->tipo === 'rescate'
+                            ? ($asignacionActual->colaborador?->nombre_completo
+                                ?? $asignacionActual->evaluacion?->realizadoPor?->nombre_completo)
+                            : null;
 
                         return [
                             'nombre' => $asignacion->colaborador?->nombre_completo ?? 'Colaborador',
@@ -1251,6 +1257,7 @@ class Inspeccion5sController extends Controller
                                 : null,
                             'tipo' => $asignacion->tipo,
                             'estado' => $evaluacion?->estado ?? 'pendiente',
+                            'reemplazado_por' => $reemplazadoPor,
                             'tiene_evidencia' => $tieneEvidencia,
                             'puntaje' => $respuestas->isNotEmpty() && $estaEvaluacionCorrespondeAlRealizador ? $puntaje : null,
                             'porcentaje' => $respuestas->isNotEmpty() && $estaEvaluacionCorrespondeAlRealizador
@@ -1291,6 +1298,7 @@ class Inspeccion5sController extends Controller
                         'tipo' => 'original',
                         'estado' => $realizada ? 'realizada' : 'pendiente',
                         'tiene_evidencia' => $i->evidenciasRelativas->isNotEmpty(),
+                        'reemplazado_por' => null,
                         'puntaje' => $respuestasActuales->isNotEmpty() ? $puntaje : null,
                         'porcentaje' => $respuestasActuales->isNotEmpty() ? (int) round(($puntaje / 11) * 100) : null,
                         'responsable_actual' => true,
@@ -1317,6 +1325,7 @@ class Inspeccion5sController extends Controller
                         'tipo' => 'original',
                         'estado' => 'pendiente',
                         'tiene_evidencia' => false,
+                        'reemplazado_por' => null,
                         'puntaje' => null,
                         'porcentaje' => null,
                         'responsable_actual' => true,
@@ -1444,6 +1453,7 @@ class Inspeccion5sController extends Controller
                         'tipo' => 'original',
                         'estado' => 'pendiente',
                         'tiene_evidencia' => false,
+                        'reemplazado_por' => null,
                         'puntaje' => null,
                         'porcentaje' => null,
                         'responsable_actual' => true,

@@ -47,6 +47,7 @@ interface ConductorInspeccion {
     realizado_por?: string | null;
     tipo: 'original' | 'rescate';
     estado: string;
+    reemplazado_por?: string | null;
     tiene_evidencia: boolean;
     puntaje: number | null;
     porcentaje: number | null;
@@ -140,8 +141,15 @@ function PuntajeBadge({ puntaje, porcentaje }: { puntaje: number | null; porcent
     );
 }
 
-function EstadoConductorBadge({ estado }: { estado: string }) {
-    const texto = estado === 'realizada' ? 'Realizada' : estado === 'no_aplica' ? 'Se pasó' : 'Pendiente';
+function EstadoConductorBadge({ estado, reemplazadoPor }: { estado: string; reemplazadoPor?: string | null }) {
+    const texto =
+        estado === 'realizada'
+            ? 'Realizada'
+            : estado === 'no_aplica'
+              ? reemplazadoPor
+                  ? `Reemplazado por ${reemplazadoPor}`
+                  : 'Reemplazado'
+              : 'Pendiente';
     const color =
         estado === 'realizada'
             ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
@@ -570,7 +578,10 @@ export default function Inspeccion5sHistorial({
                                                     <TableCell>{estadoConductor === 'pendiente' ? nombreConductor : '—'}</TableCell>
                                                     <TableCell>
                                                         <div className="text-center">
-                                                            <EstadoConductorBadge estado={estadoConductor} />
+                                                            <EstadoConductorBadge
+                                                                estado={estadoConductor}
+                                                                reemplazadoPor={conductor?.reemplazado_por}
+                                                            />
                                                         </div>
                                                     </TableCell>
                                                     <TableCell>

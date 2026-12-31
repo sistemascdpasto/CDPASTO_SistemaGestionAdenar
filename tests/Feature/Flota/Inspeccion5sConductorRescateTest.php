@@ -591,7 +591,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
                 ->where('inspecciones.data.0.conductores.0.puntaje', 11)
                 ->where('inspecciones.data.1.conductores.0.nombre', $conductorRuta->nombre_completo)
-                ->where('inspecciones.data.1.conductores.0.estado', 'no_aplica'));
+                ->where('inspecciones.data.1.conductores.0.estado', 'no_aplica')
+                ->where('inspecciones.data.1.conductores.0.reemplazado_por', $conductorRescate->nombre_completo));
     }
 
     public function test_admin_can_select_any_active_conductor_as_manual_rescue(): void
@@ -667,6 +668,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorOriginal->nombre_completo)
                 ->where('inspecciones.data.0.conductores.0.estado', 'no_aplica')
+                ->where('inspecciones.data.0.conductores.0.reemplazado_por', $conductorManual->nombre_completo)
                 ->where('inspecciones.data.1.conductores.0.nombre', $conductorManual->nombre_completo)
                 ->where('inspecciones.data.1.conductores.0.estado', 'pendiente'));
     }
