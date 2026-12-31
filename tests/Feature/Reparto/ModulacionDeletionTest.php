@@ -217,6 +217,63 @@ class ModulacionDeletionTest extends TestCase
         ]);
     }
 
+    public function test_guardar_planeacion_actualiza_el_vehiculo_de_una_inspeccion_5s_si_cambia_la_placa(): void
+    {
+        $modulacion = Modulacion::create([
+            'fecha' => '2026-12-28',
+            'centro' => 'UC',
+        ]);
+        $vehiculoAnterior = Vehiculo::create([
+            'placa' => 'UC520',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $vehiculoNuevo = Vehiculo::create([
+            'placa' => 'UC521',
+            'centro' => 'UC',
+            'is_active' => true,
+        ]);
+        $item = ModulacionItem::create([
+            'modulacion_id' => $modulacion->id,
+            'placa' => $vehiculoAnterior->placa,
+            'tripulacion' => [],
+            'viajes' => [],
+        ]);
+        $inspeccion = VehiculoInspeccion5s::create([
+            'modulacion_id' => $modulacion->id,
+            'modulacion_item_id' => $item->id,
+            'vehiculo_id' => $vehiculoAnterior->id,
+            'fecha' => $modulacion->fecha,
+            'centro' => 'UC',
+        ]);
+
+        $this->actingAs($this->usuarioAdministrador())
+            ->post(route('reparto.modulacion.storeBatch'), [
+                'modulacion_id' => $modulacion->id,
+                'modo' => 'editar',
+                'fecha' => $modulacion->fecha,
+                'centro' => 'UC',
+                'rutas' => [[
+                    'id' => $item->id,
+                    'placa' => $vehiculoNuevo->placa,
+                    'tripulacion' => [],
+                    'viajes' => [],
+                ]],
+                'novedades' => [],
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('modulacion_items', [
+            'id' => $item->id,
+            'placa' => $vehiculoNuevo->placa,
+        ]);
+        $this->assertDatabaseHas('vehiculo_inspecciones_5s', [
+            'id' => $inspeccion->id,
+            'vehiculo_id' => $vehiculoNuevo->id,
+            'centro' => 'UC',
+        ]);
+    }
+
     public function test_guardar_planeacion_no_elimina_una_ruta_uc_con_inspeccion_5s(): void
     {
         $modulacion = Modulacion::create([

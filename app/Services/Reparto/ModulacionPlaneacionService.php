@@ -5,6 +5,7 @@ namespace App\Services\Reparto;
 use App\Models\Flota\Vehiculo;
 use App\Models\Flota\VehiculoInspeccion5s;
 use App\Models\Reparto\Modulacion;
+use App\Models\Reparto\ModulacionItem;
 use App\Models\Reparto\ModulacionNovedad;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -306,6 +307,7 @@ class ModulacionPlaneacionService
 
             if ($item) {
                 $item->update($datos);
+                $this->sincronizarVehiculoInspeccion($item, $modulacion->centro);
             } else {
                 $item = $modulacion->items()->create($datos);
             }
@@ -314,6 +316,18 @@ class ModulacionPlaneacionService
         }
 
         $modulacion->items()->whereNotIn('id', $idsConservados)->delete();
+    }
+
+    private function sincronizarVehiculoInspeccion(ModulacionItem $item, string $centro): void
+    {
+        VehiculoInspeccion5s::query()
+            ->where('modulacion_item_id', $item->id)
+            ->update([
+                'vehiculo_id' => Vehiculo::query()
+                    ->where('placa', $item->placa)
+                    ->value('id'),
+                'centro' => $centro,
+            ]);
     }
 
     private function normalizarPlaca(mixed $placa): string
