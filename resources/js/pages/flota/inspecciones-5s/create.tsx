@@ -93,7 +93,6 @@ interface Props {
     asignaciones_historial?: AsignacionHistorial[];
     kilometraje_actual?: number | null;
     kilometraje_anterior?: number | null;
-    kilometros_recorridos_dia?: number | null;
     firma_conductor_url?: string | null;
     nombre_firma_conductor?: string;
     puede_firmar_conductor?: boolean;
@@ -247,6 +246,40 @@ type InspeccionForm = ReturnType<typeof useInspeccionForm>;
 // ─── Hook: evidencias ──────────────────────────────────────────────────────
 
 const MAX_EVIDENCIAS = 5;
+const MAX_FOTO_BYTES = 5 * 1024 * 1024;
+const OPTIMIZAR_DESDE_BYTES = 2 * 1024 * 1024;
+
+async function optimizarEvidencia(file: File): Promise<File> {
+    if (file.size <= OPTIMIZAR_DESDE_BYTES || !file.type.startsWith('image/')) return file;
+
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) {
+        image.close();
+        throw new Error('No fue posible preparar la fotografía.');
+    }
+
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((result) => {
+            if (result) resolve(result);
+            else reject(new Error('No fue posible preparar la fotografía.'));
+        }, 'image/jpeg', 0.82);
+    });
+
+    if (blob.size >= file.size) return file;
+
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, {
+        type: 'image/jpeg',
+        lastModified: file.lastModified,
+    });
+}
 
 type Foto = {
     key: string;
@@ -422,17 +455,11 @@ function InspeccionPendiente({ fecha, centro, placa, placa_adicional, tripulante
 
 // ─── Resumen ───────────────────────────────────────────────────────────────
 
-function ResumenInspeccion({
-    props,
-    form,
-}: {
-    props: Props;
-    form: InspeccionForm;
-}) {
+function ResumenInspeccion({ props, form }: { props: Props; form: InspeccionForm }) {
     const { responsable_nombre, fecha, centro, placa, placa_adicional } = props;
     const cargoConductor = props.tripulantes[0]?.cargo;
     const tripulantesAdicionales = props.tripulantes.slice(1);
-    const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null, kilometros_recorridos_dia = null } = props;
+    const { kilometraje_requerido = true, solo_lectura = false, kilometraje_anterior = null } = props;
     const { data, setData, errors, clearErrors } = form;
     const rescateSeleccionado = props.es_rescate === true;
     const rescateNuevo = rescateSeleccionado && props.inspeccion_id == null;
@@ -503,20 +530,6 @@ function ResumenInspeccion({
                             Kilometraje anterior:{' '}
                             {kilometraje_anterior === null ? 'Sin registro anterior' : `${kilometraje_anterior.toLocaleString('es-CO')} km`}
                         </p>
-                    </div>
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="kilometros_recorridos_dia">Kilómetros recorridos hoy (MyGeotab)</Label>
-                        <Input
-                            id="kilometros_recorridos_dia"
-                            type="text"
-                            readOnly
-                            value={
-                                kilometros_recorridos_dia === null
-                                    ? 'Sin datos registrados'
-                                    : `${kilometros_recorridos_dia.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} km`
-                            }
-                            className="bg-muted"
-                        />
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t pt-3">
@@ -652,12 +665,45 @@ function Miniatura({ foto, onAmpliar, onEliminar }: { foto: Foto; onAmpliar: () 
     );
 }
 
-function Evidencias({ form, existentes, soloLectura }: { form: InspeccionForm; existentes: EvidenciaExistente[]; soloLectura: boolean }) {
+function Evidencias({
+    form,
+    existentes,
+    soloLectura,
+    onPreparingChange,
+}: {
+    form: InspeccionForm;
+    existentes: EvidenciaExistente[];
+    soloLectura: boolean;
+    onPreparingChange: (preparing: boolean) => void;
+}) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [porEliminar, setPorEliminar] = useState<Foto | null>(null);
     const [ampliada, setAmpliada] = useState<string | null>(null);
     const [camaraAbierta, setCamaraAbierta] = useState(false);
+    const [errorLocal, setErrorLocal] = useState<string | null>(null);
+    const [preparando, setPreparando] = useState(false);
     const { fotos, total, agregar } = useEvidencias(form, existentes);
+
+    const prepararYAgregar = async (files: File[]) => {
+        const nuevos = files.slice(0, Math.max(0, MAX_EVIDENCIAS - total));
+        setErrorLocal(null);
+        if (nuevos.length === 0) return;
+
+        setPreparando(true);
+        onPreparingChange(true);
+        try {
+            const optimizadas = await Promise.all(nuevos.map(optimizarEvidencia));
+            if (optimizadas.some((file) => file.size > MAX_FOTO_BYTES)) {
+                throw new Error('Cada fotografía debe pesar menos de 5 MB. Elige una imagen más pequeña.');
+            }
+            agregar(optimizadas);
+        } catch (error) {
+            setErrorLocal(error instanceof Error ? error.message : 'No fue posible preparar la fotografía.');
+        } finally {
+            setPreparando(false);
+            onPreparingChange(false);
+        }
+    };
 
     const confirmarEliminacion = () => {
         porEliminar?.eliminar();
@@ -688,15 +734,16 @@ function Evidencias({ form, existentes, soloLectura }: { form: InspeccionForm; e
                             accept="image/jpeg,image/png,image/webp"
                             multiple
                             className="hidden"
-                            onChange={(e) => {
-                                agregar(Array.from(e.target.files ?? []));
-                                e.target.value = ''; // permite volver a elegir la misma foto
+                            onChange={(event) => {
+                                void prepararYAgregar(Array.from(event.target.files ?? []));
+                                event.target.value = '';
                             }}
                         />
                         <div className="grid gap-2 sm:grid-cols-2">
                             <button
                                 type="button"
                                 onClick={() => setCamaraAbierta(true)}
+                                disabled={preparando}
                                 className="border-sidebar-border/70 text-muted-foreground hover:border-primary/50 hover:text-primary dark:border-sidebar-border flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-4 text-sm transition-colors"
                             >
                                 <Camera className="h-4 w-4" />
@@ -705,6 +752,7 @@ function Evidencias({ form, existentes, soloLectura }: { form: InspeccionForm; e
                             <button
                                 type="button"
                                 onClick={() => inputRef.current?.click()}
+                                disabled={preparando}
                                 className="border-sidebar-border/70 text-muted-foreground hover:border-primary/50 hover:text-primary dark:border-sidebar-border flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-4 text-sm transition-colors"
                             >
                                 <Upload className="h-4 w-4" />
@@ -720,12 +768,28 @@ function Evidencias({ form, existentes, soloLectura }: { form: InspeccionForm; e
                         {form.errors.evidencias}
                     </p>
                 )}
+                {Object.entries(form.errors)
+                    .filter(([field]) => /^evidencias\.\d+$/.test(field))
+                    .map(([field, message]) => (
+                        <p key={field} className="flex items-center gap-1 text-[11px] text-red-500">
+                            <AlertCircle className="h-3.5 w-3.5" />
+                            Foto {Number(field.split('.')[1]) + 1}: {message}
+                        </p>
+                    ))}
+                {errorLocal && (
+                    <p className="flex items-center gap-1 text-[11px] text-red-500">
+                        <AlertCircle className="h-3.5 w-3.5" />
+                        {errorLocal}
+                    </p>
+                )}
+                {preparando && <p className="text-[11px] text-muted-foreground">Preparando fotografías…</p>}
+                {!soloLectura && <p className="text-[11px] text-muted-foreground">Máximo 5 fotos; cada una debe quedar en menos de 5 MB. Las fotos grandes se optimizan antes de subir.</p>}
             </div>
 
             <CameraCaptureDialog
                 open={camaraAbierta}
                 onOpenChange={setCamaraAbierta}
-                onCapture={(file) => agregar([file])}
+                onCapture={(file) => void prepararYAgregar([file])}
                 titulo="Tomar fotografía de evidencia"
             />
 
@@ -913,14 +977,16 @@ function modoDe({ solo_lectura, inspeccion_id }: Props): keyof typeof TEXTOS {
 export default function Inspeccion5sCreate(props: Props) {
     const { solo_lectura = false, inspeccion_pendiente = false, evidencias_existentes = [] } = props;
     const form = useInspeccionForm(props);
+    const [preparandoEvidencias, setPreparandoEvidencias] = useState(false);
     const [exitoAbierto, setExitoAbierto] = useState(Boolean(props.flash?.success));
     const [rescateAbierto, setRescateAbierto] = useState(Boolean(props.flash?.rescate_success));
     const textos = TEXTOS[modoDe(props)];
-    const titulo = solo_lectura && inspeccion_pendiente
-        ? 'Jornada pendiente de inspección 5S'
-        : props.conductor_rescate_id != null
-          ? 'Diligenciar inspección 5S de rescate'
-          : textos.titulo;
+    const titulo =
+        solo_lectura && inspeccion_pendiente
+            ? 'Jornada pendiente de inspección 5S'
+            : props.conductor_rescate_id != null
+              ? 'Diligenciar inspección 5S de rescate'
+              : textos.titulo;
 
     useEffect(() => {
         if (props.flash?.success) setExitoAbierto(true);
@@ -948,18 +1014,26 @@ export default function Inspeccion5sCreate(props: Props) {
                     <InspeccionPendiente {...props} />
                 ) : (
                     <form
-                        onSubmit={form.handleSubmit}
+                        onSubmit={(event) => {
+                            if (preparandoEvidencias) {
+                                event.preventDefault();
+                                return;
+                            }
+                            void form.handleSubmit(event);
+                        }}
                         className="space-y-5"
                     >
                         <div className="grid gap-5 lg:grid-cols-3">
-                            <ResumenInspeccion
-                                props={props}
-                                form={form}
-                            />
+                            <ResumenInspeccion props={props} form={form} />
                             <CriteriosTable catalogo={props.catalogo_criterios} form={form} soloLectura={solo_lectura} />
                         </div>
 
-                        <Evidencias form={form} existentes={evidencias_existentes} soloLectura={solo_lectura} />
+                        <Evidencias
+                            form={form}
+                            existentes={evidencias_existentes}
+                            soloLectura={solo_lectura}
+                            onPreparingChange={setPreparandoEvidencias}
+                        />
 
                         <Seccion titulo="Observaciones generales">
                             <div className="p-5">
@@ -976,7 +1050,7 @@ export default function Inspeccion5sCreate(props: Props) {
                         </Seccion>
 
                         <Firmas props={props} form={form} />
-                        <Acciones props={props} processing={form.processing} />
+                        <Acciones props={props} processing={form.processing || preparandoEvidencias} />
                     </form>
                 )}
             </div>

@@ -5,11 +5,9 @@ namespace App\Services\Flota;
 use App\Models\Flota\Vehiculo;
 use App\Models\Flota\VehiculoInspeccion5sAsignacion;
 use App\Models\Flota\VehiculoInspeccion5s;
-use App\Models\Flota\VehiculoKilometroDiario;
 use App\Models\Reparto\Modulacion;
 use App\Models\Reparto\ModulacionItem;
 use App\Models\Seguridad\Colaborador;
-use App\Support\MygeotabPlaca;
 use Illuminate\Support\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -147,10 +145,6 @@ class InspeccionService5s
             ->where('centro', $datos['centro'])
             ->first();
 
-        $datos['kilometros_recorridos_dia'] = $this->kilometrosRecorridosDia(
-            $datos['placa'],
-            $datos['fecha']
-        );
         $datos['kilometraje_anterior'] = $this->kilometrajeAnterior(
             $datos['placa'],
             $datos['fecha']
@@ -260,19 +254,6 @@ class InspeccionService5s
             ]);
 
         return DB::query()->fromSub($evaluaciones->unionAll($legadas), 'lecturas');
-    }
-
-    private function kilometrosRecorridosDia(string $placa, string $fecha): ?float
-    {
-        $registro = VehiculoKilometroDiario::query()
-            ->where('fecha', $fecha)
-            ->get(['placa', 'distancia_km'])
-            ->first(function (VehiculoKilometroDiario $kilometros) use ($placa): bool {
-                return MygeotabPlaca::normalizar($kilometros->placa)
-                    === MygeotabPlaca::normalizar($placa);
-            });
-
-        return $registro ? round((float) $registro->distancia_km, 2) : null;
     }
 
     /**
@@ -587,35 +568,41 @@ class InspeccionService5s
             return collect();
         }
 
-        return $jornadasRescate
+        $items = $jornadasRescate
             ->flatMap(function (Modulacion $modulacion): Collection {
                 return $modulacion->items
-                    ->filter(function (ModulacionItem $item): bool {
-                        $inspeccion = VehiculoInspeccion5s::query()
-                            ->where('modulacion_item_id', $item->id)
-                            ->with(['asignaciones.evaluacion.evidencias', 'evidenciasRelativas'])
-                            ->first();
-
-                        if (! $inspeccion) {
-                            return true;
-                        }
-
-                        if (! $inspeccion->asignaciones()->exists()) {
-                            return ! $inspeccion->evidenciasRelativas->isNotEmpty();
-                        }
-
-                        return $inspeccion->asignaciones
-                            ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
-                                $asignacion->reemplazado_en === null
-                                && $asignacion->evaluacion !== null
-                                && mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'no_aplica')
-                            ->contains(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
-                                mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'realizada'
-                                || ! $asignacion->evaluacion->evidencias->isNotEmpty());
-                    })
                     ->each(fn (ModulacionItem $item) => $item->setRelation('modulacion', $modulacion));
             })
             ->unique('id')
+            ->values();
+
+        $inspeccionesPorItem = VehiculoInspeccion5s::query()
+            ->whereIn('modulacion_item_id', $items->pluck('id'))
+            ->with(['asignaciones.evaluacion.evidencias', 'evidenciasRelativas'])
+            ->get()
+            ->groupBy('modulacion_item_id');
+
+        return $items
+            ->filter(function (ModulacionItem $item) use ($inspeccionesPorItem): bool {
+                $inspeccion = $inspeccionesPorItem->get($item->id)?->first();
+
+                if (! $inspeccion) {
+                    return true;
+                }
+
+                if ($inspeccion->asignaciones->isEmpty()) {
+                    return ! $inspeccion->evidenciasRelativas->isNotEmpty();
+                }
+
+                return $inspeccion->asignaciones
+                    ->filter(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                        $asignacion->reemplazado_en === null
+                        && $asignacion->evaluacion !== null
+                        && mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'no_aplica')
+                    ->contains(fn (VehiculoInspeccion5sAsignacion $asignacion) =>
+                        mb_strtolower(trim((string) $asignacion->evaluacion->estado), 'UTF-8') !== 'realizada'
+                        || ! $asignacion->evaluacion->evidencias->isNotEmpty());
+            })
             ->values();
     }
 
@@ -643,8 +630,12 @@ class InspeccionService5s
     private function datosDelItem(ModulacionItem $item): array
     {
         $modulacion = $item->modulacion;
+        $placa = $this->normalizarPlaca($item->placa);
         $vehiculo = Vehiculo::withTrashed()
-            ->whereRaw('UPPER(TRIM(placa)) = ?', [$this->normalizarPlaca($item->placa)])
+            ->where('placa', $placa)
+            ->first(['id', 'centro']);
+        $vehiculo ??= Vehiculo::withTrashed()
+            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placa])
             ->first(['id', 'centro']);
 
         return [

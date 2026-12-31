@@ -35,6 +35,7 @@ interface InspeccionResumen {
     puntaje: number | null;
     porcentaje: number | null;
     estado: 'realizada' | 'pendiente';
+    puede_editar?: boolean;
 }
 
 interface ConductorInspeccion {
@@ -230,10 +231,7 @@ export default function Inspeccion5sHistorial({
             ? inspeccion.conductores.map((conductor, conductorIndex) => ({ inspeccion, conductor, conductorIndex }))
             : [{ inspeccion, conductor: null, conductorIndex: 0 }],
     );
-    const mismaPlacaMismoDia = (
-        a: (typeof filasBase)[number],
-        b: (typeof filasBase)[number],
-    ) =>
+    const mismaPlacaMismoDia = (a: (typeof filasBase)[number], b: (typeof filasBase)[number]) =>
         a.inspeccion.fecha === b.inspeccion.fecha &&
         a.inspeccion.centro === b.inspeccion.centro &&
         a.inspeccion.placa.trim().toUpperCase() === b.inspeccion.placa.trim().toUpperCase();
@@ -333,11 +331,33 @@ export default function Inspeccion5sHistorial({
                     <CardContent className="grid min-w-0 grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-5">
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Desde</Label>
-                            <Input type="date" min={fechaMinima} value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="h-9 text-sm" />
+                            <Input
+                                type="date"
+                                min={fechaMinima}
+                                max={hoy}
+                                value={fechaDesde}
+                                onChange={(event) => {
+                                    const valor = event.target.value;
+                                    setFechaDesde(valor);
+                                    if (valor && fechaHasta && valor > fechaHasta) setFechaHasta(valor);
+                                }}
+                                className="h-9 text-sm"
+                            />
                         </div>
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Hasta</Label>
-                            <Input type="date" min={fechaMinima} value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} className="h-9 text-sm" />
+                            <Input
+                                type="date"
+                                min={fechaDesde || fechaMinima}
+                                max={hoy}
+                                value={fechaHasta}
+                                onChange={(event) => {
+                                    const valor = event.target.value;
+                                    setFechaHasta(valor);
+                                    if (valor && fechaDesde && valor < fechaDesde) setFechaDesde(valor);
+                                }}
+                                className="h-9 text-sm"
+                            />
                         </div>
                         <div className="grid gap-1.5">
                             <Label className="text-xs">Placa</Label>
@@ -436,7 +456,7 @@ export default function Inspeccion5sHistorial({
                                         rescateSeleccionado.id,
                                         vehiculoRescateSeleccionado.modulacion_item_id,
                                     ])}
-                                    className="inline-flex h-10 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                                    className="inline-flex h-10 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:outline-none"
                                 >
                                     Diligenciar 5S
                                 </Link>
@@ -545,7 +565,8 @@ export default function Inspeccion5sHistorial({
                                                                                     <Eye className="h-4 w-4" />
                                                                                 </Link>
                                                                                 {(puedeGestionar ||
-                                                                                    conductor.colaborador_id === colaborador_id_actual) && (
+                                                                                    (conductor.colaborador_id === colaborador_id_actual &&
+                                                                                        insp.fecha === hoy)) && (
                                                                                     <Link
                                                                                         href={route('flota.inspecciones-5s.asignaciones.edit', [
                                                                                             insp.id,
@@ -572,14 +593,16 @@ export default function Inspeccion5sHistorial({
                                                                             >
                                                                                 <Eye className="h-4 w-4" />
                                                                             </Link>
-                                                                            <Link
-                                                                                href={route('flota.inspecciones-5s.edit', insp.id)}
-                                                                                className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
-                                                                                title="Editar inspección"
-                                                                                aria-label={`Editar inspección ${insp.placa}`}
-                                                                            >
-                                                                                <Pencil className="h-4 w-4" />
-                                                                            </Link>
+                                                                            {(puedeGestionar || (insp.puede_editar && insp.fecha === hoy)) && (
+                                                                                <Link
+                                                                                    href={route('flota.inspecciones-5s.edit', insp.id)}
+                                                                                    className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 w-8 items-center justify-center rounded-md transition-colors"
+                                                                                    title="Editar inspección"
+                                                                                    aria-label={`Editar inspección ${insp.placa}`}
+                                                                                >
+                                                                                    <Pencil className="h-4 w-4" />
+                                                                                </Link>
+                                                                            )}
                                                                         </>
                                                                     )}
                                                                     {puedeGestionar && conductorIndex === 0 && (
@@ -677,7 +700,8 @@ export default function Inspeccion5sHistorial({
                     <AlertDialogHeader>
                         <AlertDialogTitle>¿Eliminar la inspección de {inspeccionAEliminar?.placa}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Esta acción eliminará permanentemente la inspección y sus evaluaciones, criterios, evidencias y firmas. No se puede deshacer.
+                            Esta acción eliminará permanentemente la inspección y sus evaluaciones, criterios, evidencias y firmas. No se puede
+                            deshacer.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

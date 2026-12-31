@@ -51,4 +51,37 @@ class Inspeccion5sPermisosTest extends TestCase
                 ->assertRedirect(route('flota.inspecciones-5s.historial'));
         }
     }
+
+    public function test_historial_rechaza_rangos_futuros_o_invertidos(): void
+    {
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $hoy = now('America/Bogota')->toDateString();
+        $manana = now('America/Bogota')->addDay()->toDateString();
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $manana,
+                'fecha_hasta' => $manana,
+            ]))
+            ->assertSessionHasErrors(['fecha_desde', 'fecha_hasta']);
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $hoy,
+                'fecha_hasta' => '2026-12-17',
+            ]))
+            ->assertSessionHasErrors(['fecha_hasta']);
+    }
+
+    public function test_create_requires_item_and_date(): void
+    {
+        $flota = User::factory()->create();
+        $flota->assignRole(Role::findOrCreate('Flota', 'web'));
+
+        $this->actingAs($flota)
+            ->get(route('flota.inspecciones-5s.create'))
+            ->assertSessionHasErrors(['modulacion_item_id', 'fecha']);
+    }
 }

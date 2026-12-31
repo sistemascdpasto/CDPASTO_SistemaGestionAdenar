@@ -489,11 +489,34 @@ class Inspeccion5sCriteriosTest extends TestCase
 
         $inspeccion = VehiculoInspeccion5s::query()->firstOrFail();
         $evaluacion = $inspeccion->asignaciones()->with('evaluacion')->firstOrFail()->evaluacion;
+        $evidencia = $evaluacion->evidencias()->firstOrFail();
         $this->assertNull($inspeccion->kilometraje_actual);
         $this->assertSame(98500, $evaluacion->kilometraje_actual);
         $this->assertSame($user->name, $inspeccion->nombre_firma_conductor);
         $this->assertSame($user->id, $inspeccion->firma_conductor_user_id);
+        $this->assertSame($inspeccion->id, $evidencia->inspeccion_id);
+        $this->assertSame($evaluacion->id, $evidencia->evaluacion_id);
+        $this->assertSame('evidencia-completada.jpg', $evidencia->nombre_original);
+        Storage::disk('public')->assertExists($evidencia->archivo_path);
         Storage::disk('public')->assertExists($inspeccion->firma_conductor_path);
+
+        $asignacion = $inspeccion->asignaciones()->firstOrFail();
+        $this->actingAs($user)
+            ->get(route('flota.inspecciones-5s.asignaciones.edit', [$inspeccion->id, $asignacion->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('solo_lectura', false)
+                ->where('inspeccion_id', $inspeccion->id)
+                ->where('asignacion_id', $asignacion->id));
+
+        $this->actingAs($user)
+            ->put(route('flota.inspecciones-5s.asignaciones.update', [$inspeccion->id, $asignacion->id]), [
+                'observaciones_generales' => 'Edición posterior al registro',
+                'criterios' => $this->criteriosFormulario(),
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.asignaciones.show', [$inspeccion->id, $asignacion->id]));
+
+        $this->assertSame('Edición posterior al registro', $evaluacion->fresh()->observaciones);
 
         $this->get(route('flota.inspecciones-5s.index'))
             ->assertOk()

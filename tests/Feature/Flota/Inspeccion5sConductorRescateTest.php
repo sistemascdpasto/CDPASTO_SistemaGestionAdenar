@@ -310,11 +310,13 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('inspecciones.data', 1)
-                ->has('inspecciones.data.0.conductores', 3)
+                ->has('inspecciones.data', 3)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->has('inspecciones.data.1.conductores', 1)
+                ->has('inspecciones.data.2.conductores', 1)
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorPrincipal->nombre_completo)
-                ->where('inspecciones.data.0.conductores.1.nombre', $conductorComplementario->nombre_completo)
-                ->where('inspecciones.data.0.conductores.2.nombre', $conductorTerciario->nombre_completo)
+                ->where('inspecciones.data.1.conductores.0.nombre', $conductorComplementario->nombre_completo)
+                ->where('inspecciones.data.2.conductores.0.nombre', $conductorTerciario->nombre_completo)
                 ->where('inspecciones.data.0.conductor_pendiente', [
                     $conductorPrincipal->nombre_completo,
                     $conductorComplementario->nombre_completo,
@@ -369,14 +371,16 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('inspecciones.data', 1)
-                ->has('inspecciones.data.0.conductores', 3)
+                ->has('inspecciones.data', 3)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->has('inspecciones.data.1.conductores', 1)
+                ->has('inspecciones.data.2.conductores', 1)
                 ->where('inspecciones.data.0.conductores.0.asignacion_id', $asignacionPrincipal->id)
-                ->where('inspecciones.data.0.conductores.1.nombre', $conductorComplementario->nombre_completo)
-                ->where('inspecciones.data.0.conductores.1.estado', 'pendiente')
-                ->where('inspecciones.data.0.conductores.1.asignacion_id', null)
-                ->where('inspecciones.data.0.conductores.2.nombre', $conductorTerciario->nombre_completo)
-                ->where('inspecciones.data.0.conductores.2.estado', 'pendiente'));
+                ->where('inspecciones.data.1.conductores.0.nombre', $conductorComplementario->nombre_completo)
+                ->where('inspecciones.data.1.conductores.0.estado', 'pendiente')
+                ->where('inspecciones.data.1.conductores.0.asignacion_id', null)
+                ->where('inspecciones.data.2.conductores.0.nombre', $conductorTerciario->nombre_completo)
+                ->where('inspecciones.data.2.conductores.0.estado', 'pendiente'));
     }
 
     public function test_rescue_driver_can_view_all_pending_vehicles_in_history_for_the_same_center_and_day(): void
@@ -428,7 +432,7 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('puedeGestionar', false)
-                ->where('inspecciones.total', 2)
+                ->where('inspecciones.total', 3)
                 ->where('resumen.faltantes', 3));
 
         $this->actingAs($usuarioRescate)
@@ -765,8 +769,8 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('resumen.realizadas', 2)
                 ->where('resumen.faltantes', 1)
-                ->where('inspecciones.total', 1)
-                ->has('inspecciones.data', 1)
+                ->where('inspecciones.total', 3)
+                ->has('inspecciones.data', 3)
                 ->where('inspecciones.data.0.conductores.0.nombre', $conductorA->nombre_completo)
                 ->where('inspecciones.data.0.conductores.0.asignacion_id', $asignacionA->id)
                 ->where('inspecciones.data.0.conductores.0.tiene_evaluacion', true)
@@ -774,12 +778,11 @@ class Inspeccion5sConductorRescateTest extends TestCase
                 ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
                 ->where('inspecciones.data.0.conductores.0.puntaje', 9)
                 ->where('inspecciones.data.0.conductores.0.porcentaje', 82)
-                ->where('inspecciones.data.0.conductores.1.nombre', $conductorB->nombre_completo)
-                ->where('inspecciones.data.0.conductores.1.estado', 'realizada')
-                ->where('inspecciones.data.0.conductores.1.puntaje', 7)
-                ->where('inspecciones.data.0.conductores.2.nombre', $conductorPendiente->nombre_completo)
-                ->where('inspecciones.data.0.conductores.2.estado', 'pendiente')
-                ->where('inspecciones.data.0.conductor_pendiente.0', $conductorPendiente->nombre_completo));
+                ->where('inspecciones.data.1.conductores.0.nombre', $conductorB->nombre_completo)
+                ->where('inspecciones.data.1.conductores.0.estado', 'realizada')
+                ->where('inspecciones.data.1.conductores.0.puntaje', 7)
+                ->where('inspecciones.data.2.conductores.0.nombre', $conductorPendiente->nombre_completo)
+                ->where('inspecciones.data.2.conductores.0.estado', 'pendiente'));
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.historial', [
@@ -789,10 +792,11 @@ class Inspeccion5sConductorRescateTest extends TestCase
             ]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('inspecciones.data', 1)
-                ->has('inspecciones.data.0.conductores', 2)
+                ->has('inspecciones.data', 2)
+                ->has('inspecciones.data.0.conductores', 1)
+                ->has('inspecciones.data.1.conductores', 1)
                 ->where('inspecciones.data.0.conductores.0.estado', 'realizada')
-                ->where('inspecciones.data.0.conductores.1.estado', 'realizada'));
+                ->where('inspecciones.data.1.conductores.0.estado', 'realizada'));
 
         $this->actingAs($flota)
             ->get(route('flota.inspecciones-5s.historial', [
