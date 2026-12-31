@@ -673,7 +673,9 @@ class Inspeccion5sController extends Controller
                 $servicio,
                 $vehiculoId,
                 $validated['fecha'],
-                (int) $validated['kilometraje_actual']
+                (int) $validated['kilometraje_actual'],
+                kilometrajeAnteriorCalculado: $datosFormulario['kilometraje_anterior'],
+                anteriorYaConsultado: true
             );
         }
 
@@ -772,24 +774,6 @@ class Inspeccion5sController extends Controller
                 );
             }
 
-            $asignacionesOriginales = collect();
-            if (! $inspeccionExistente) {
-                foreach ($conductoresObligadosIds as $obligadoId) {
-                    $asignacionPlanificada = $inspeccion->asignaciones()->firstOrCreate(
-                        [
-                            'colaborador_id' => $obligadoId,
-                            'tipo' => 'original',
-                        ],
-                        [
-                            'asignado_en' => $itemBloqueado->created_at ?? now(),
-                        ]
-                    );
-                    $asignacionesOriginales->push($asignacionPlanificada);
-                    $asignacionPlanificada->evaluacion()->firstOrCreate([
-                        'estado' => 'pendiente',
-                    ]);
-                }
-            }
             foreach ($conductoresObligadosIds as $obligadoId) {
                 $asignacionPlanificada = $inspeccion->asignaciones()
                     ->where('colaborador_id', $obligadoId)
@@ -1728,9 +1712,13 @@ class Inspeccion5sController extends Controller
         int $vehiculoId,
         string $fecha,
         int $kilometraje,
-        ?int $inspeccionId = null
+        ?int $inspeccionId = null,
+        ?int $kilometrajeAnteriorCalculado = null,
+        bool $anteriorYaConsultado = false
     ): void {
-        $anterior = $servicio->kilometrajeAnteriorPorVehiculo($vehiculoId, $fecha, $inspeccionId);
+        $anterior = $anteriorYaConsultado
+            ? $kilometrajeAnteriorCalculado
+            : $servicio->kilometrajeAnteriorPorVehiculo($vehiculoId, $fecha, $inspeccionId);
 
         if ($anterior !== null && $kilometraje < $anterior) {
             throw ValidationException::withMessages([

@@ -145,26 +145,11 @@ class InspeccionService5s
             ->where('centro', $datos['centro'])
             ->first();
 
-        $datos['kilometraje_anterior'] = $this->kilometrajeAnterior(
-            $datos['placa'],
-            $datos['fecha']
-        );
+        $datos['kilometraje_anterior'] = $datos['vehiculo_id'] !== null
+            ? $this->kilometrajeAnteriorPorVehiculo((int) $datos['vehiculo_id'], $datos['fecha'])
+            : null;
 
         return $datos;
-    }
-
-    private function kilometrajeAnterior(string $placa, string $fecha): ?int
-    {
-        $placaNormalizada = strtoupper(trim($placa));
-        $vehiculoId = Vehiculo::withTrashed()
-            ->whereRaw('UPPER(TRIM(placa)) = ?', [$placaNormalizada])
-            ->value('id');
-
-        if ($vehiculoId === null) {
-            return null;
-        }
-
-        return $this->kilometrajeAnteriorPorVehiculo((int) $vehiculoId, $fecha);
     }
 
     public function kilometrajeAnteriorPorVehiculo(
@@ -172,12 +157,7 @@ class InspeccionService5s
         string $fecha,
         ?int $inspeccionIgnorada = null
     ): ?int {
-        $lectura = $this->lecturasKilometraje($vehiculoId)
-            ->whereDate('fecha', '<', $fecha)
-            ->when(
-                $inspeccionIgnorada !== null,
-                fn (Builder $query) => $query->where('inspeccion_id', '!=', $inspeccionIgnorada)
-            )
+        $lectura = $this->lecturasKilometraje($vehiculoId, $fecha, '<', $inspeccionIgnorada)
             ->orderByDesc('fecha')
             ->orderByDesc('registrado_en')
             ->orderByDesc('inspeccion_id')
@@ -191,12 +171,7 @@ class InspeccionService5s
         string $fecha,
         ?int $inspeccionIgnorada = null
     ): ?int {
-        $lectura = $this->lecturasKilometraje($vehiculoId)
-            ->whereDate('fecha', '>', $fecha)
-            ->when(
-                $inspeccionIgnorada !== null,
-                fn (Builder $query) => $query->where('inspeccion_id', '!=', $inspeccionIgnorada)
-            )
+        $lectura = $this->lecturasKilometraje($vehiculoId, $fecha, '>', $inspeccionIgnorada)
             ->orderBy('fecha')
             ->orderBy('registrado_en')
             ->orderBy('inspeccion_id')
@@ -205,7 +180,12 @@ class InspeccionService5s
         return $lectura !== null ? (int) $lectura : null;
     }
 
-    private function lecturasKilometraje(int $vehiculoId): Builder
+    private function lecturasKilometraje(
+        int $vehiculoId,
+        string $fecha,
+        string $operadorFecha,
+        ?int $inspeccionIgnorada
+    ): Builder
     {
         $evaluaciones = DB::table('vehiculo_inspeccion_5s_evaluaciones as evaluaciones')
             ->join(
@@ -221,6 +201,11 @@ class InspeccionService5s
                 'asignaciones.inspeccion_id'
             )
             ->where('inspecciones.vehiculo_id', $vehiculoId)
+            ->where('inspecciones.fecha', $operadorFecha, $fecha)
+            ->when(
+                $inspeccionIgnorada !== null,
+                fn (Builder $query) => $query->where('inspecciones.id', '!=', $inspeccionIgnorada)
+            )
             ->whereNotNull('evaluaciones.kilometraje_actual')
             ->select([
                 'inspecciones.id as inspeccion_id',
@@ -233,6 +218,11 @@ class InspeccionService5s
 
         $legadas = DB::table('vehiculo_inspecciones_5s as inspecciones')
             ->where('inspecciones.vehiculo_id', $vehiculoId)
+            ->where('inspecciones.fecha', $operadorFecha, $fecha)
+            ->when(
+                $inspeccionIgnorada !== null,
+                fn (Builder $query) => $query->where('inspecciones.id', '!=', $inspeccionIgnorada)
+            )
             ->whereNotNull('inspecciones.kilometraje_actual')
             ->whereNotExists(function (Builder $query): void {
                 $query->selectRaw('1')

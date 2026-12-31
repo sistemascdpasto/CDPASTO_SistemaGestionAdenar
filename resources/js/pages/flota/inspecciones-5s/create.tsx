@@ -181,6 +181,19 @@ function useInspeccionForm(props: Props) {
         setDefaultsRef.current('kilometraje_actual', kilometraje);
     }, [inspeccion_id, props.kilometraje_actual, setData]);
 
+    useEffect(() => {
+        setData((current) => ({
+            ...current,
+            criterios: criteriosIniciales(props.criterios),
+            kilometraje_actual: String(props.kilometraje_actual ?? ''),
+            observaciones_generales: props.observaciones_generales ?? '',
+            evidencias: [],
+            evidencias_eliminar: [],
+            firma_conductor: null,
+            firma_flota: null,
+        }));
+    }, [props.asignacion_id, props.inspeccion_id, props.criterios, props.kilometraje_actual, props.observaciones_generales, setData]);
+
     const actualizarCriterio = (key: CriterioKey, cambios: Partial<CriterioData>) => {
         setData('criterios', { ...data.criterios, [key]: { ...data.criterios[key], ...cambios } });
         clearErrors();

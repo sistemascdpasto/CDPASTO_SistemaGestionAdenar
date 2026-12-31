@@ -92,6 +92,21 @@ class Inspeccion5sCriteriosTest extends TestCase
         ));
     }
 
+    public function test_vehicle_date_index_migration_is_idempotent(): void
+    {
+        $migration = require database_path(
+            'migrations/2026_12_31_081700_add_vehicle_date_index_to_5s_inspections.php'
+        );
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertTrue(Schema::hasIndex(
+            'vehiculo_inspecciones_5s',
+            '5s_inspeccion_vehiculo_fecha_idx'
+        ));
+    }
+
     public function test_duplicate_values_are_cleared_from_the_parent_after_migration(): void
     {
         [, , $inspeccion] = $this->crearInspeccionExistente(now('America/Bogota')->subDay()->toDateString());
