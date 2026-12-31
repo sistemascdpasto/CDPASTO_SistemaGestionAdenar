@@ -631,6 +631,46 @@ class Inspeccion5sConductorRescateTest extends TestCase
         ]);
     }
 
+    public function test_manual_assignment_without_diligencing_replaces_original_and_keeps_rescue_pending(): void
+    {
+        $admin = $this->crearUsuarioConRol('Administrador');
+        $conductorOriginal = $this->crearConductor('Original');
+        $conductorManual = $this->crearConductor('Manual');
+        [$modulacion, $item] = $this->crearPlaneacion($conductorOriginal);
+
+        $this->actingAs($admin)
+            ->post(route('flota.inspecciones-5s.rescates.asignar'), [
+                'conductor_rescate_id' => $conductorManual->id,
+                'modulacion_item_id' => $item->id,
+            ])
+            ->assertRedirect(route('flota.inspecciones-5s.historial'));
+
+        $inspeccion = VehiculoInspeccion5s::query()->where('modulacion_item_id', $item->id)->firstOrFail();
+        $asignacionOriginal = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorOriginal->id)
+            ->firstOrFail();
+        $asignacionManual = $inspeccion->asignaciones()
+            ->where('colaborador_id', $conductorManual->id)
+            ->firstOrFail();
+
+        $this->assertNotNull($asignacionOriginal->reemplazado_en);
+        $this->assertSame('no_aplica', $asignacionOriginal->evaluacion->estado);
+        $this->assertSame('rescate', $asignacionManual->tipo);
+        $this->assertSame('pendiente', $asignacionManual->evaluacion->estado);
+
+        $this->actingAs($admin)
+            ->get(route('flota.inspecciones-5s.historial', [
+                'fecha_desde' => $modulacion->fecha,
+                'fecha_hasta' => $modulacion->fecha,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('inspecciones.data.0.conductores.0.nombre', $conductorOriginal->nombre_completo)
+                ->where('inspecciones.data.0.conductores.0.estado', 'no_aplica')
+                ->where('inspecciones.data.1.conductores.0.nombre', $conductorManual->nombre_completo)
+                ->where('inspecciones.data.1.conductores.0.estado', 'pendiente'));
+    }
+
     public function test_history_does_not_offer_a_vehicle_for_a_rescue_with_a_completed_evaluation(): void
     {
         $admin = $this->crearUsuarioConRol('Administrador');

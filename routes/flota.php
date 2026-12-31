@@ -157,6 +157,8 @@ Route::middleware(['auth', 'active', 'role:Colaborador|Reparto|Administrador|Flo
             ->name('inspecciones-5s.rescates.create');
         Route::post('inspecciones-5s/rescates', [Inspeccion5sController::class, 'store'])
             ->name('inspecciones-5s.rescates.store');
+        Route::post('inspecciones-5s/rescates/asignar', [Inspeccion5sController::class, 'asignarRescateManual'])
+            ->name('inspecciones-5s.rescates.asignar');
         Route::post('inspecciones-5s', [Inspeccion5sController::class, 'store'])
             ->name('inspecciones-5s.store');
         Route::get('inspecciones-5s/{id}/edit', [Inspeccion5sController::class, 'edit'])

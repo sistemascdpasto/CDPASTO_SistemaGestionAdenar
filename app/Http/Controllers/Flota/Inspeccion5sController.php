@@ -212,6 +212,98 @@ class Inspeccion5sController extends Controller
         ]);
     }
 
+    public function asignarRescateManual(Request $request, InspeccionService5s $servicio): RedirectResponse
+    {
+        abort_unless($this->esGestion($request), 403);
+
+        $validated = $request->validate([
+            'conductor_rescate_id' => ['required', 'integer', 'exists:colaboradores,id'],
+            'modulacion_item_id' => ['required', 'integer', 'exists:modulacion_items,id'],
+        ]);
+
+        $rescate = Colaborador::query()
+            ->where('is_active', true)
+            ->findOrFail($validated['conductor_rescate_id']);
+        abort_unless($this->esConductor($rescate), 422);
+
+        $item = ModulacionItem::with('modulacion')->findOrFail($validated['modulacion_item_id']);
+        $fecha = substr((string) $item->modulacion?->fecha, 0, 10);
+        abort_unless($item->modulacion !== null && $fecha !== '' && $fecha <= $this->hoy(), 422);
+        abort_unless(filled(trim((string) ($item->doc_tras ?? ''))), 422);
+
+        $datos = $servicio->datosFormulario((int) $item->id, $fecha, (int) $rescate->id);
+        abort_unless((bool) $datos, 404);
+
+        $usuarioId = (int) $request->user()->id;
+        $conductoresObligadosIds = $this->idsConductoresPlanificados($item);
+        DB::transaction(function () use ($item, $datos, $rescate, $usuarioId, $conductoresObligadosIds): void {
+            $inspeccion = VehiculoInspeccion5s::query()
+                ->where('modulacion_item_id', $item->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $inspeccion) {
+                $inspeccion = VehiculoInspeccion5s::create([
+                    'modulacion_id' => $item->modulacion_id,
+                    'modulacion_item_id' => $item->id,
+                    'vehiculo_id' => $datos['vehiculo_id'],
+                    'fecha' => $datos['fecha'],
+                    'fecha_hora' => now(),
+                    'centro' => $datos['centro'],
+                    'colaborador_id' => $item->colaborador_id,
+                    'estado' => 'borrador',
+                ]);
+            }
+
+            $ahora = now();
+            foreach ($conductoresObligadosIds as $conductorId) {
+                $asignacionOriginal = $inspeccion->asignaciones()
+                    ->where('colaborador_id', $conductorId)
+                    ->where('tipo', 'original')
+                    ->latest('asignado_en')
+                    ->first();
+                if (! $asignacionOriginal) {
+                    $asignacionOriginal = $inspeccion->asignaciones()->create([
+                        'colaborador_id' => $conductorId,
+                        'tipo' => 'original',
+                        'asignado_en' => $ahora,
+                    ]);
+                }
+                $asignacionOriginal->evaluacion()->firstOrCreate([], ['estado' => 'pendiente']);
+            }
+
+            foreach ($inspeccion->asignaciones()->where('tipo', 'original')->whereNull('reemplazado_en')->get() as $original) {
+                $original->update(['reemplazado_en' => $ahora]);
+                $original->evaluacion?->update([
+                    'estado' => 'no_aplica',
+                    'fecha_realizacion' => null,
+                    'realizado_por_colaborador_id' => null,
+                ]);
+            }
+
+            $asignacionRescate = $inspeccion->asignaciones()
+                ->where('colaborador_id', $rescate->id)
+                ->whereNull('reemplazado_en')
+                ->latest('asignado_en')
+                ->first();
+
+            if (! $asignacionRescate) {
+                $asignacionRescate = $inspeccion->asignaciones()->create([
+                    'colaborador_id' => $rescate->id,
+                    'tipo' => 'rescate',
+                    'asignado_en' => $ahora,
+                    'asignado_por' => $usuarioId,
+                ]);
+            }
+
+            $asignacionRescate->evaluacion()->firstOrCreate([], ['estado' => 'pendiente']);
+        });
+
+        return redirect()
+            ->route('flota.inspecciones-5s.historial')
+            ->with('success', "Conductor de rescate {$rescate->nombre_completo} asignado correctamente.");
+    }
+
     // ── Editar inspección ─────────────────────────────────────────────────────
 
     public function edit(
